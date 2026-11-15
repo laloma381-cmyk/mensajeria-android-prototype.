@@ -133,12 +133,10 @@ for select using (exists (
 
 drop policy if exists "creator add members" on public.conversation_members;
 create policy "creator add members" on public.conversation_members
-for insert with check (
-  auth.uid() = user_id or exists (
-    select 1 from public.conversations c
-    where c.id = conversation_id and c.created_by = auth.uid()
-  )
-);
+for insert with check (exists (
+  select 1 from public.conversations c
+  where c.id = conversation_id and c.created_by = auth.uid()
+));
 
 -- Messages are visible only to conversation members, not to administrators by default.
 drop policy if exists "members read messages" on public.messages;
