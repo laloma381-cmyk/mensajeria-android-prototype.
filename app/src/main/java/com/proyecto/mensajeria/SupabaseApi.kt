@@ -36,7 +36,7 @@ class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(text).optString("message").ifBlank { JSONObject(text).optString("msg") } }.getOrNull()
-                throw IOException(message?.ifBlank { null } ?: "Error de servidor (${response.code}).")
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "Error de servidor (${response.code}).")
             }
             return if (text.isBlank()) null else if (text.trimStart().startsWith("[")) JSONObject().put("data", JSONArray(text)) else JSONObject(text)
         }
