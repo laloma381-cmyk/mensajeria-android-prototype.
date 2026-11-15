@@ -5,7 +5,7 @@ plugins {
 }
 
 val cajumaUrl = System.getenv("CAJUMA_SUPABASE_URL") ?: "https://cxdfejzmeqrjhzupdhdb.supabase.co"
-val cajumaAnonKey = System.getenv("CAJUMA_SUPABASE_ANON_KEY") ?: ""
+val cajumaAnonKey = System.getenv("CAJUMA_SUPABASE_ANON_KEY") ?: "sb_publishable_ehPHgUjPgr89ECFdmcTufw_aoOPPx9R"
 
 android {
     namespace = "com.proyecto.mensajeria"
