@@ -62,7 +62,10 @@ as $$ select exists (select 1 from public.conversation_members cm
   where cm.conversation_id=target_conversation and cm.user_id=auth.uid()); $$;
 create or replace function public.is_admin()
 returns boolean language sql stable security definer set search_path = ''
-as $$ select exists (select 1 from public.profiles p where p.id=auth.uid() and p.role='admin'); $$;
+as $ select exists (select 1 from public.profiles p where p.id=auth.uid() and p.role='admin'); $;
+create or replace function public.is_conversation_creator(target_conversation uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $ select exists (select 1 from public.conversations c where c.id=target_conversation and c.created_by=auth.uid()); $;
 
 alter table public.profiles enable row level security;
 alter table public.conversations enable row level security;
@@ -88,7 +91,7 @@ drop policy if exists "members read memberships" on public.conversation_members;
 create policy "members read memberships" on public.conversation_members for select to authenticated using (public.is_conversation_member(conversation_id));
 drop policy if exists "creator adds conversation members" on public.conversation_members;
 create policy "creator adds conversation members" on public.conversation_members for insert to authenticated
-with check (exists (select 1 from public.conversations c where c.id=conversation_id and c.created_by=auth.uid()));
+with check (public.is_conversation_creator(conversation_id));
 drop policy if exists "users update own membership read marker" on public.conversation_members;
 create policy "users update own membership read marker" on public.conversation_members for update to authenticated
 using (user_id=auth.uid()) with check (user_id=auth.uid());
@@ -118,6 +121,7 @@ grant select,insert,update on public.messages to authenticated;
 grant select,insert,update on public.reports to authenticated;
 grant execute on function public.is_conversation_member(uuid) to authenticated;
 grant execute on function public.is_admin() to authenticated;
+grant execute on function public.is_conversation_creator(uuid) to authenticated;
 
 do $$
 begin
