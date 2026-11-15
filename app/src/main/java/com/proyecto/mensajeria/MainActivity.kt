@@ -70,6 +70,7 @@ private data class Msg(val text:String,val mine:Boolean)
    Column(horizontalAlignment=Alignment.CenterHorizontally) {
     Box(Modifier.size(88.dp).background(Mint.copy(alpha=.14f),RoundedCornerShape(26.dp)),contentAlignment=Alignment.Center){Icon(Icons.Default.Forum,null,tint=Mint,modifier=Modifier.size(45.dp))}
     Spacer(Modifier.height(22.dp))
+    Text("CAJUMA",color=Mint,fontSize=15.sp,fontWeight=FontWeight.Bold,letterSpacing=3.sp)
     Text("Tu mundo. Tus mensajes.",fontSize=26.sp,fontWeight=FontWeight.Bold,color=Txt)
     Text("Comunicación a tu manera",color=Muted)
     Spacer(Modifier.height(28.dp))
@@ -113,7 +114,7 @@ private data class Msg(val text:String,val mine:Boolean)
  Scaffold(containerColor=Bg,topBar={
   Column(Modifier.fillMaxWidth().background(Bg)){
    Row(Modifier.fillMaxWidth().padding(start=20.dp,end=12.dp,top=13.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-    Column(Modifier.weight(1f)){Text("MENSAJERÍA",color=Mint,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text(when(tab){"Chats"->"Tus conversaciones";"Contactos"->"Tu gente";"Llamadas"->"Llamadas";"IA"->"Asistente IA";else->"Mi perfil"},fontSize=25.sp,fontWeight=FontWeight.Bold,color=Txt)}
+    Column(Modifier.weight(1f)){Text("CAJUMA",color=Mint,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text(when(tab){"Chats"->"Tus conversaciones";"Contactos"->"Tu gente";"Llamadas"->"Llamadas";"IA"->"Asistente IA";else->"Mi perfil"},fontSize=25.sp,fontWeight=FontWeight.Bold,color=Txt)}
     IconButton(onClick={tab="Perfil"}){Box(Modifier.size(42.dp).background(Mint.copy(alpha=.15f),CircleShape),contentAlignment=Alignment.Center){Text(name.take(1).uppercase(),color=Mint,fontWeight=FontWeight.Bold)}}
    }
    if(tab=="Chats"||tab=="Contactos")Row(Modifier.fillMaxWidth().padding(horizontal=15.dp,vertical=4.dp).background(Panel,RoundedCornerShape(14.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){
@@ -148,7 +149,7 @@ private data class Msg(val text:String,val mine:Boolean)
    "Llamadas"->Column(Modifier.padding(pad).fillMaxSize().padding(18.dp)){
     Card(colors=CardDefaults.cardColors(containerColor=Panel)){Column(Modifier.padding(18.dp)){Icon(Icons.Default.VideoCall,null,tint=Mint,modifier=Modifier.size(36.dp));Text("Llamadas y videollamadas",color=Txt,fontSize=18.sp,fontWeight=FontWeight.Bold);Text("Interfaz preparada. El audio y vídeo reales necesitan conexión y servidor.",color=Muted,fontSize=12.sp)}}
     Text("RECIENTES",color=Muted,fontSize=11.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=18.dp))
-    listOf("Lucía","Mamá","Carlos").forEach{Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(42.dp).background(CardBg,CircleShape),contentAlignment=Alignment.Center){Text(it.take(1),color=Mint)};Column(Modifier.weight(1f).padding(start=12.dp)){Text(it,color=Txt,fontWeight=FontWeight.SemiBold);Text("Llamada de demostración · Ayer",color=Muted,fontSize=11.sp)};Icon(Icons.Default.Call,color=Mint,contentDescription=null)}}
+    listOf("Lucía","Mamá","Carlos").forEach{Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(42.dp).background(CardBg,CircleShape),contentAlignment=Alignment.Center){Text(it.take(1),color=Mint)};Column(Modifier.weight(1f).padding(start=12.dp)){Text(it,color=Txt,fontWeight=FontWeight.SemiBold);Text("Llamada de demostración · Ayer",color=Muted,fontSize=11.sp)};Icon(Icons.Default.Call,contentDescription=null,tint=Mint)}}
    }
    "IA"->Column(Modifier.padding(pad).fillMaxSize().padding(18.dp)){
     Card(colors=CardDefaults.cardColors(containerColor=Panel)){Column(Modifier.padding(18.dp)){Icon(Icons.Default.AutoAwesome,null,tint=Mint,modifier=Modifier.size(34.dp));Text("Tu asistente inteligente",color=Txt,fontSize=20.sp,fontWeight=FontWeight.Bold);Text("Ayuda para redactar, resumir y organizar tus conversaciones.",color=Muted,fontSize=12.sp)}}
