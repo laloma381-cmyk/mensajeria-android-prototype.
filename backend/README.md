@@ -1,35 +1,42 @@
-# CAJUMA backend
+# CAJUMA · Supabase backend
 
-This repository now includes the initial PostgreSQL schema for a Supabase-backed CAJUMA service.
+This branch adds the first real cloud-backed CAJUMA flow: email/password registration and login, user lookup by username, direct conversations, message sending and message history.
 
-## What this establishes
+## 1. Configure Supabase
 
-- Supabase Auth owns email/password registration, password hashing, email confirmation and password reset.
-- A profile is created automatically when a user registers.
-- Roles are `user` and `admin`; new accounts always start as `user`.
-- Conversations, memberships, messages and abuse reports have Row Level Security (RLS).
-- Administrators can review reports and suspend accounts.
-- Administrators do **not** receive blanket access to private message bodies. Any exceptional disclosure process must be separately justified, documented and legally reviewed.
+Project URL: `https://cxdfejzmeqrjhzupdhdb.supabase.co`
 
-## Setup (free Supabase project)
+1. Open the Supabase dashboard for project `cxdfejzmeqrjhzupdhdb`.
+2. Open **SQL Editor**.
+3. Open [backend/supabase/schema.sql](./supabase/schema.sql) from this repository and run the entire file.
+4. In **Authentication → Providers → Email**, enable email/password. Keep email confirmation enabled for public registration.
+5. In **Project Settings → API**, copy the publishable key (or legacy anon public key). Never use the `service_role` key in Android.
 
-1. Create a project at https://supabase.com/dashboard.
-2. Open **SQL Editor** in the project.
-3. Run the complete file `backend/supabase/schema.sql`.
-4. In **Authentication → URL Configuration**, configure the app's allowed redirect URLs when the Android deep-link flow is added.
-5. In **Authentication → Providers → Email**, enable email/password and email confirmation.
-6. Copy the Project URL and the publishable/anon key from **Project Settings → API**. These are the two client configuration values the Android app will need.
-7. Register your own CAJUMA account after the Android Auth screen is integrated. Verify its email, then promote only that account to admin by running the final SQL statement in `schema.sql` with your exact email address.
+## 2. Configure the Android build
 
-## Critical security rules
+In GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add:
 
-- Never put the Supabase `service_role` secret in the Android app, GitHub repository, APK, or client-side code.
-- Never store raw passwords. Supabase Auth handles password storage and verification.
-- Do not make a public admin-registration form. Admin promotion is a manual owner-only operation.
-- Keep RLS enabled. Do not use permissive public policies to make the app appear to work.
-- Publish a GDPR-compliant privacy notice, retention/deletion process, contact channel and terms before accepting public users. Collect only necessary data and define a lawful basis and retention periods.
-- This schema is a starting point, not a completed production security audit. Test RLS with separate normal-user and admin accounts before launch.
+- `CAJUMA_SUPABASE_URL` = `https://cxdfejzmeqrjhzupdhdb.supabase.co`
+- `CAJUMA_SUPABASE_ANON_KEY` = the publishable/anon public key copied from Supabase
 
-## Current app status
+The Android workflow reads these secrets into BuildConfig. The public anon/publishable key is protected by database RLS; it is not an admin credential. Do not add the service_role secret.
 
-The existing Android APK is still the interactive prototype. Adding this schema does not by itself connect the app to the internet. The next implementation step is to integrate Supabase Auth, database access, realtime message updates, moderation screens and secure configuration into Android, then build and test on two physical devices.
+## 3. Current implementation scope
+
+- Email/password sign-up and sign-in through Supabase Auth.
+- Profile row automatically created on registration.
+- Username lookup for starting a direct chat.
+- Direct conversation creation and membership.
+- Cloud message send and message history.
+- The open conversation refreshes messages every four seconds.
+
+This is an initial working messaging slice, not yet the full product. Group management, media/file uploads, push notifications, calls/video, AI, full profile editing, admin dashboard and production end-to-end encryption are not implemented in this branch.
+
+## 4. Security notes
+
+- Row Level Security is enabled for all public tables in the schema.
+- A user can read messages only in conversations they belong to.
+- Users cannot grant themselves admin privileges.
+- Admin promotion is a manual owner-only SQL operation after the owner has registered and verified their email.
+- The Android app must only contain the public publishable/anon key. Never put the Supabase service_role secret in the APK or repository.
+- Test with two separate email accounts and devices before inviting other users. Review RLS policies and privacy/legal requirements before public release.

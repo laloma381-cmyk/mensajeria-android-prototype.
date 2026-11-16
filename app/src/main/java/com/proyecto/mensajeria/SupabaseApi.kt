@@ -1,0 +1,120 @@
+package com.proyecto.mensajeria
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
+data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean)
+data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
+
+class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
+    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    var user: CajumaUser? = null
+        private set
+
+    private fun request(path: String, method: String = "GET", body: String? = null, token: String? = user?.accessToken, prefer: String? = null): JSONObject? {
+        if (projectUrl.isBlank() || anonKey.isBlank()) throw IOException("Falta configurar la clave pública de Supabase en GitHub.")
+        val builder = Request.Builder().url(projectUrl.trimEnd('/') + path)
+            .header("apikey", anonKey).header("Accept", "application/json")
+        if (token != null) builder.header("Authorization", "Bearer $token")
+        if (prefer != null) builder.header("Prefer", prefer)
+        when (method) {
+            "POST" -> builder.post((body ?: "{}").toRequestBody(jsonType))
+            "PATCH" -> builder.patch((body ?: "{}").toRequestBody(jsonType))
+            else -> builder.get()
+        }
+        http.newCall(builder.build()).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(text).optString("message").ifBlank { JSONObject(text).optString("msg") } }.getOrNull()
+                throw IOException(message?.takeIf { it.isNotBlank() } ?: "Error de servidor (${response.code}).")
+            }
+            return if (text.isBlank()) null else if (text.trimStart().startsWith("[")) JSONObject().put("data", JSONArray(text)) else JSONObject(text)
+        }
+    }
+
+    suspend fun signUp(email: String, password: String, displayName: String, username: String): String = withContext(Dispatchers.IO) {
+        val payload = JSONObject().put("email", email.trim()).put("password", password)
+            .put("data", JSONObject().put("display_name", displayName.trim()).put("username", username.trim().removePrefix("@")))
+        val result = request("/auth/v1/signup", "POST", payload.toString(), token = null)
+        val session = result?.optJSONObject("session")
+        val access = session?.optString("access_token").orEmpty()
+        val uid = result?.optJSONObject("user")?.optString("id").orEmpty()
+        if (access.isNotBlank() && uid.isNotBlank()) {
+            user = CajumaUser(uid, email.trim(), access, session?.optString("refresh_token").orEmpty())
+            "Cuenta creada. Ya puedes usar CAJUMA."
+        } else "Cuenta creada. Revisa tu correo y confirma la dirección antes de iniciar sesión."
+    }
+
+    suspend fun signIn(email: String, password: String) = withContext(Dispatchers.IO) {
+        val payload = JSONObject().put("email", email.trim()).put("password", password)
+        val result = request("/auth/v1/token?grant_type=password", "POST", payload.toString(), token = null)
+        val uid = result?.optJSONObject("user")?.optString("id").orEmpty()
+        val access = result?.optString("access_token").orEmpty()
+        if (uid.isBlank() || access.isBlank()) throw IOException("Supabase no ha devuelto una sesión válida.")
+        user = CajumaUser(uid, email.trim(), access, result?.optString("refresh_token").orEmpty())
+    }
+
+    suspend fun findUser(username: String): Pair<String, String> = withContext(Dispatchers.IO) {
+        val term = java.net.URLEncoder.encode(username.trim().removePrefix("@"), "UTF-8")
+        val result = request("/rest/v1/profiles?select=id,display_name,username&username=ilike.$term&limit=1")
+        val rows = result?.optJSONArray("data") ?: JSONArray()
+        if (rows.length() == 0) throw IOException("No existe ese usuario de CAJUMA.")
+        val row = rows.getJSONObject(0)
+        row.optString("id") to row.optString("display_name").ifBlank { row.optString("username") }
+    }
+
+    suspend fun createDirectConversation(username: String): CajumaConversation = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val (otherId, otherName) = findUser(username)
+        if (otherId == current.id) throw IOException("No puedes abrir un chat contigo mismo.")
+        val created = request("/rest/v1/conversations?select=id,title,is_group", "POST",
+            JSONObject().put("title", otherName).put("is_group", false).put("created_by", current.id).toString(),
+            prefer = "return=representation")
+        val row = created?.optJSONArray("data")?.optJSONObject(0) ?: throw IOException("No se pudo crear la conversación.")
+        val id = row.getString("id")
+        val members = JSONArray()
+            .put(JSONObject().put("conversation_id", id).put("user_id", current.id).put("member_role", "owner"))
+            .put(JSONObject().put("conversation_id", id).put("user_id", otherId))
+        request("/rest/v1/conversation_members", "POST", members.toString(), prefer = "return=minimal")
+        CajumaConversation(id, otherName, false)
+    }
+
+    suspend fun loadConversations(): List<CajumaConversation> = withContext(Dispatchers.IO) {
+        val current = user ?: return@withContext emptyList()
+        val memberships = request("/rest/v1/conversation_members?select=conversation_id&user_id=eq.${current.id}")?.optJSONArray("data") ?: JSONArray()
+        if (memberships.length() == 0) return@withContext emptyList()
+        val ids = (0 until memberships.length()).map { memberships.getJSONObject(it).getString("conversation_id") }
+        val inList = ids.joinToString(",")
+        val rows = request("/rest/v1/conversations?select=id,title,is_group,updated_at&id=in.($inList)&order=updated_at.desc")?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            CajumaConversation(row.getString("id"), row.optString("title").ifBlank { "Conversación" }, row.optBoolean("is_group"))
+        }
+    }
+
+    suspend fun loadMessages(conversationId: String): List<CajumaMessage> = withContext(Dispatchers.IO) {
+        val rows = request("/rest/v1/messages?select=id,sender_id,body,created_at&conversation_id=eq.$conversationId&deleted_at=is.null&order=created_at.asc&limit=200")?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            CajumaMessage(row.getString("id"), row.getString("sender_id"), row.getString("body"), row.optString("created_at"))
+        }
+    }
+
+    suspend fun sendMessage(conversationId: String, body: String) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id).put("body", body.trim())
+        request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=minimal")
+    }
+
+    fun signOut() { user = null }
+}
