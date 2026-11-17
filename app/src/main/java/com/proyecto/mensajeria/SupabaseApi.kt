@@ -38,7 +38,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         http.newCall(builder.build()).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                if (allowRefresh && response.code == 401 && token != null && path != "/auth/v1/token?grant_type=refresh_token" && path != "/auth/v1/logout") {
+                if (allowRefresh && response.code == 401 && token != null && path != "/auth/v1/token?grant_type=refresh_token") {
                     if (refreshSessionInternal()) return request(path, method, body, user?.accessToken, prefer, allowRefresh = false)
                 }
                 val message = runCatching { JSONObject(text).optString("message").ifBlank { JSONObject(text).optString("msg") } }.getOrNull()
