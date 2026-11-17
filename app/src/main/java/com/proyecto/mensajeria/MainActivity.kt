@@ -351,23 +351,56 @@ private fun CajumaApp(authCallback: Uri?) {
 
     if (showNewChat) {
         AlertDialog(
-            onDismissRequest = { showNewChat = false },
+            onDismissRequest = { if (!busy) showNewChat = false },
             title = { Text("Nuevo chat", color = Txt) },
             text = {
-                OutlinedTextField(newUsername, { newUsername = it }, label = { Text("Usuario de CAJUMA") }, placeholder = { Text("@usuario") }, singleLine = true)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Escribe el nombre de usuario exacto de la persona con la que quieres hablar.",
+                        color = Muted,
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = newUsername,
+                        onValueChange = { newUsername = it; notice = "" },
+                        label = { Text("Usuario de CAJUMA") },
+                        placeholder = { Text("@usuario") },
+                        singleLine = true,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (notice.isNotBlank()) {
+                        Text(notice, color = Color(0xFFFF8A80), fontSize = 13.sp)
+                    }
+                    if (busy) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Mint, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Buscando usuario y creando conversación…", color = Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    runTask {
-                        val chat = api.createDirectConversation(newUsername)
-                        conversations.add(0, chat)
-                        selected = chat
-                        newUsername = ""
-                        showNewChat = false
+                TextButton(
+                    enabled = !busy && newUsername.trim().removePrefix("@").isNotBlank(),
+                    onClick = {
+                        runTask {
+                            val chat = api.createDirectConversation(newUsername.trim())
+                            conversations.removeAll { it.id == chat.id }
+                            conversations.add(0, chat)
+                            selected = chat
+                            newUsername = ""
+                            showNewChat = false
+                        }
                     }
-                }) { Text("Crear", color = Mint) }
+                ) { Text(if (busy) "Creando…" else "Crear", color = Mint) }
             },
-            dismissButton = { TextButton(onClick = { showNewChat = false }) { Text("Cancelar", color = Muted) } },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { showNewChat = false; notice = "" }) {
+                    Text("Cancelar", color = Muted)
+                }
+            },
             containerColor = Panel
         )
     }
