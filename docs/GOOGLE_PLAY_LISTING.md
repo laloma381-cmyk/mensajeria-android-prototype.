@@ -11,7 +11,7 @@ Conecta a tu familia con mensajes y recuerdos compartidos.
 ## Descripción completa — versión objetivo
 **La familia, siempre cerca.**
 
-CAJUMA es un espacio de comunicación familiar para mantener el contacto con las personas que más quieres, compartir momentos y estar presente aunque estéis lejos.
+CAJUMA es un espacio de comunicación familiar gratuito para mantener el contacto con las personas que más quieres, compartir momentos y estar presente aunque estéis lejos. No hay cuotas ni suscripciones para utilizar el servicio. Para registrarte solo necesitas un correo electrónico y conexión a Internet: no pedimos número de teléfono.
 
 **💬 Conversaciones para toda la familia**
 - Chats privados y grupos familiares.
