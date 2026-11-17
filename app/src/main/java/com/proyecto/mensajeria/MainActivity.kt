@@ -270,7 +270,7 @@ private fun CajumaApp(authCallback: Uri?) {
                     IconButton(onClick = { runTask { conversations.clear(); conversations.addAll(api.loadConversations()) } }) {
                         androidx.compose.material3.Icon(Icons.Default.Refresh, "Actualizar", tint = Mint)
                     }
-                    TextButton(onClick = { api.signOut(); session = null; selected = null; conversations.clear() }) { Text("Salir", color = Muted) }
+                    TextButton(onClick = { runTask { try { api.signOut() } finally { session = null; selected = null; conversations.clear() } } }) { Text("Salir", color = Muted) }
                 }
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Mensajes", color = Txt, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
