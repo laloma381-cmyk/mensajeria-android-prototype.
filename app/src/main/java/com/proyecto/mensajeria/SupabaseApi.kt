@@ -1,5 +1,6 @@
 package com.proyecto.mensajeria
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -15,7 +16,8 @@ data class CajumaUser(val id: String, val email: String, val accessToken: String
 data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean)
 data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
 
-class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
+class SupabaseApi(context: Context, private val projectUrl: String, private val anonKey: String) {
+    private val sessionStore = CajumaSessionStore(context.applicationContext)
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     var user: CajumaUser? = null
@@ -36,6 +38,9 @@ class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
         http.newCall(builder.build()).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
+                if (response.code == 401 && token != null && path != "/auth/v1/token?grant_type=refresh_token" && path != "/auth/v1/logout") {
+                    if (refreshSessionInternal()) return request(path, method, body, user?.accessToken, prefer)
+                }
                 val message = runCatching { JSONObject(text).optString("message").ifBlank { JSONObject(text).optString("msg") } }.getOrNull()
                 throw IOException(message?.takeIf { it.isNotBlank() } ?: "Error de servidor (${response.code}).")
             }
@@ -53,17 +58,65 @@ class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
         val uid = result?.optJSONObject("user")?.optString("id").orEmpty()
         if (access.isNotBlank() && uid.isNotBlank()) {
             user = CajumaUser(uid, email.trim(), access, session?.optString("refresh_token").orEmpty())
+            sessionStore.save(user!!)
             "Cuenta creada. Ya puedes usar CAJUMA."
         } else "Cuenta creada. Revisa tu correo y confirma la dirección antes de iniciar sesión."
     }
 
     suspend fun restoreSession(accessToken: String, refreshToken: String) = withContext(Dispatchers.IO) {
-        val profile = request("/auth/v1/user", token = accessToken)
-            ?: throw IOException("Supabase no devolvió los datos del usuario.")
-        val uid = profile.optString("id")
-        val email = profile.optString("email")
-        if (uid.isBlank()) throw IOException("La sesión recibida no es válida.")
-        user = CajumaUser(uid, email, accessToken, refreshToken)
+        user = CajumaUser("", "", accessToken, refreshToken)
+        try {
+            val profile = request("/auth/v1/user", token = accessToken)
+                ?: throw IOException("Supabase no devolvió los datos del usuario.")
+            val uid = profile.optString("id")
+            val email = profile.optString("email")
+            if (uid.isBlank()) throw IOException("La sesión recibida no es válida.")
+            user = CajumaUser(uid, email, user?.accessToken ?: accessToken, user?.refreshToken ?: refreshToken)
+            sessionStore.save(user!!)
+        } catch (e: Exception) {
+            user = null
+            sessionStore.clear()
+            throw e
+        }
+    }
+
+    private fun refreshSessionInternal(): Boolean {
+        val current = user ?: return false
+        if (current.refreshToken.isBlank()) return false
+        return try {
+            val payload = JSONObject().put("refresh_token", current.refreshToken)
+            val result = request("/auth/v1/token?grant_type=refresh_token", "POST", payload.toString(), token = null)
+            val uid = result?.optJSONObject("user")?.optString("id").orEmpty().ifBlank { current.id }
+            val email = result?.optJSONObject("user")?.optString("email").orEmpty().ifBlank { current.email }
+            val access = result?.optString("access_token").orEmpty()
+            val refresh = result?.optString("refresh_token").orEmpty().ifBlank { current.refreshToken }
+            if (access.isBlank()) return false
+            user = CajumaUser(uid, email, access, refresh)
+            sessionStore.save(user!!)
+            true
+        } catch (_: Exception) {
+            user = null
+            sessionStore.clear()
+            false
+        }
+    }
+
+    suspend fun restoreSavedSession(): Boolean = withContext(Dispatchers.IO) {
+        val saved = sessionStore.read() ?: return@withContext false
+        user = saved
+        try {
+            val profile = request("/auth/v1/user", token = saved.accessToken)
+                ?: throw IOException("Sesión no válida.")
+            val uid = profile.optString("id")
+            if (uid.isBlank()) throw IOException("Sesión no válida.")
+            user = CajumaUser(uid, profile.optString("email"), user?.accessToken ?: saved.accessToken, user?.refreshToken ?: saved.refreshToken)
+            sessionStore.save(user!!)
+            true
+        } catch (_: Exception) {
+            user = null
+            sessionStore.clear()
+            false
+        }
     }
 
     suspend fun requestPasswordRecovery(email: String) = withContext(Dispatchers.IO) {
@@ -86,6 +139,7 @@ class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
         val access = result?.optString("access_token").orEmpty()
         if (uid.isBlank() || access.isBlank()) throw IOException("Supabase no ha devuelto una sesión válida.")
         user = CajumaUser(uid, email.trim(), access, result?.optString("refresh_token").orEmpty())
+        sessionStore.save(user!!)
     }
 
     suspend fun findUser(username: String): Pair<String, String> = withContext(Dispatchers.IO) {
@@ -140,5 +194,13 @@ class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
         request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=minimal")
     }
 
-    fun signOut() { user = null }
+    suspend fun signOut() = withContext(Dispatchers.IO) {
+        val current = user
+        try {
+            if (current != null) request("/auth/v1/logout", "POST", "{}", token = current.accessToken)
+        } finally {
+            user = null
+            sessionStore.clear()
+        }
+    }
 }
