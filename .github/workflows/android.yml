@@ -3,7 +3,7 @@ name: Android build
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "feature/cajuma-supabase-messaging" ]
+    branches: [ "main", "feature/cajuma-supabase-messaging", "feature/cajuma-familia-videochat-design" ]
   pull_request:
     branches: [ "main" ]
 
