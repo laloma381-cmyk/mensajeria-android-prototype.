@@ -4,8 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val cajumaUrl = System.getenv("CAJUMA_SUPABASE_URL") ?: "https://cxdfejzmeqrjhzupdhdb.supabase.co"
-val cajumaAnonKey = System.getenv("CAJUMA_SUPABASE_ANON_KEY") ?: "sb_publishable_ehPHgUjPgr89ECFdmcTufw_aoOPPx9R"
+val cajumaUrl = System.getenv("CAJUMA_SUPABASE_URL")?.takeIf { it.isNotBlank() } ?: "https://cxdfejzmeqrjhzupdhdb.supabase.co"
+val cajumaAnonKey = System.getenv("CAJUMA_SUPABASE_ANON_KEY")?.takeIf { it.isNotBlank() } ?: "sb_publishable_ehPHgUjPgr89ECFdmcTufw_aoOPPx9R"
 
 android {
     namespace = "com.proyecto.mensajeria"
