@@ -153,3 +153,23 @@ for insert to authenticated with check (
 create index if not exists call_participants_user_id_idx on public.call_participants(user_id);
 create index if not exists calls_created_by_idx on public.calls(created_by);
 create index if not exists conversation_media_uploaded_by_idx on public.conversation_media(uploaded_by);
+
+-- Keep auth.uid() evaluated once per statement for the RLS planner.
+drop policy if exists "users record own consent" on public.user_consents;
+create policy "users record own consent" on public.user_consents for insert to authenticated with check (user_id=(select auth.uid()));
+drop policy if exists "users read own consent" on public.user_consents;
+create policy "users read own consent" on public.user_consents for select to authenticated using (user_id=(select auth.uid()));
+drop policy if exists "members upload own media" on public.conversation_media;
+create policy "members upload own media" on public.conversation_media for insert to authenticated with check (uploaded_by=(select auth.uid()) and public.is_conversation_member(conversation_id));
+drop policy if exists "owners delete own media" on public.conversation_media;
+create policy "owners delete own media" on public.conversation_media for delete to authenticated using (uploaded_by=(select auth.uid()) and public.is_conversation_member(conversation_id));
+drop policy if exists "members start calls" on public.calls;
+create policy "members start calls" on public.calls for insert to authenticated with check (created_by=(select auth.uid()) and public.is_conversation_member(conversation_id));
+drop policy if exists "call creator updates call" on public.calls;
+create policy "call creator updates call" on public.calls for update to authenticated using (created_by=(select auth.uid()) and public.is_conversation_member(conversation_id)) with check (created_by=(select auth.uid()) and public.is_conversation_member(conversation_id));
+drop policy if exists "participants update own call status" on public.call_participants;
+create policy "participants update own call status" on public.call_participants for update to authenticated using (user_id=(select auth.uid())) with check (user_id=(select auth.uid()));
+drop policy if exists "CAJUMA family members upload media" on storage.objects;
+create policy "CAJUMA family members upload media" on storage.objects for insert to authenticated with check (bucket_id='cajuma-media' and owner_id=(select auth.uid()::text) and exists (select 1 from public.conversation_members cm where cm.conversation_id=((storage.foldername(name))[1])::uuid and cm.user_id=(select auth.uid())));
+drop policy if exists "CAJUMA owners delete own media" on storage.objects;
+create policy "CAJUMA owners delete own media" on storage.objects for delete to authenticated using (bucket_id='cajuma-media' and owner_id=(select auth.uid()::text) and exists (select 1 from public.conversation_members cm where cm.conversation_id=((storage.foldername(name))[1])::uuid and cm.user_id=(select auth.uid())));
