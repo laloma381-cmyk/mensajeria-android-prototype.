@@ -1,10 +1,10 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-
-import java.util.Base64
 
 val cajumaUrl = System.getenv("CAJUMA_SUPABASE_URL")?.takeIf { it.isNotBlank() } ?: "https://cxdfejzmeqrjhzupdhdb.supabase.co"
 val cajumaAnonKey = System.getenv("CAJUMA_SUPABASE_ANON_KEY")?.takeIf { it.isNotBlank() } ?: "sb_publishable_ehPHgUjPgr89ECFdmcTufw_aoOPPx9R"
