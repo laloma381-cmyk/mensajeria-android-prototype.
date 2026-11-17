@@ -94,9 +94,16 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             user = CajumaUser(uid, email, access, refresh)
             sessionStore.save(user!!)
             true
-        } catch (_: Exception) {
-            user = null
-            sessionStore.clear()
+        } catch (e: Exception) {
+            val message = e.message.orEmpty()
+            val refreshRejected = message.contains("Error de servidor (400)") ||
+                message.contains("Error de servidor (401)") ||
+                message.contains("Error de servidor (403)")
+            if (refreshRejected) {
+                user = null
+                sessionStore.clear()
+            }
+            // Preserve the encrypted refresh token on connectivity/server failures.
             false
         }
     }
