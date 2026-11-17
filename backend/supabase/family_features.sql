@@ -148,3 +148,8 @@ for insert to authenticated with check (
   where c.id=call_id and c.created_by=auth.uid() and cm.user_id=call_participants.user_id
  )
 );
+
+-- Indexes for foreign-key lookups used by membership and media policies.
+create index if not exists call_participants_user_id_idx on public.call_participants(user_id);
+create index if not exists calls_created_by_idx on public.calls(created_by);
+create index if not exists conversation_media_uploaded_by_idx on public.conversation_media(uploaded_by);
