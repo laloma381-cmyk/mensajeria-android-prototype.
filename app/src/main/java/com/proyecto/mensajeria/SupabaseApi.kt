@@ -217,7 +217,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun recordConsent() = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión para registrar la aceptación.")
-        val payload = JSONArray().put(JSONObject().put("user_id", current.id).put("terms_version", "1.0").put("privacy_version", "1.0").put("app_version", "0.6.0"))
+        val payload = JSONArray().put(JSONObject().put("user_id", current.id).put("terms_version", "1.0").put("privacy_version", "1.0").put("app_version", "0.7.0"))
         request("/rest/v1/user_consents", "POST", payload.toString(), prefer = "resolution=merge-duplicates,return=minimal")
     }
 
