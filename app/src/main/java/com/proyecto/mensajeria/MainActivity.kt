@@ -205,6 +205,7 @@ private fun CajumaApp(authCallback: Uri?) {
                 Text("CAJUMA", color = Mint, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 Text("La familia, siempre cerca", color = Txt, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Text("Chats, recuerdos y momentos compartidos", color = Muted, fontSize = 13.sp)
+                Text("Gratis · Solo necesitas correo electrónico e Internet · Sin número de teléfono", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(18.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -217,7 +218,7 @@ private fun CajumaApp(authCallback: Uri?) {
                     OutlinedTextField(displayName, { displayName = it }, Modifier.fillMaxWidth(), label = { Text("Nombre visible") }, singleLine = true)
                     OutlinedTextField(username, { username = it.trimStart('@') }, Modifier.fillMaxWidth(), label = { Text("Nombre de usuario único") }, singleLine = true)
                 }
-                OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, singleLine = true)
+                OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, placeholder = { Text("tu correo electrónico") }, singleLine = true)
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
