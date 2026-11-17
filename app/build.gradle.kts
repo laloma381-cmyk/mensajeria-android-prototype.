@@ -27,8 +27,8 @@ android {
         targetSdk = 35
         versionCode = 6
         versionName = "0.6.0"
-        buildConfigField("String", "SUPABASE_URL", "\\"$cajumaUrl\\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\\"$cajumaAnonKey\\"")
+        buildConfigField("String", "SUPABASE_URL", "\"$cajumaUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$cajumaAnonKey\"")
     }
 
     signingConfigs {
