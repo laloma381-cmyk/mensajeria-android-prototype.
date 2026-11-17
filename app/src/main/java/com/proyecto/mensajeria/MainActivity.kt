@@ -85,6 +85,9 @@ private fun CajumaApp(authCallback: Uri?) {
     var messageDraft by remember { mutableStateOf("") }
     var registerMode by remember { mutableStateOf(false) }
     var showNewChat by remember { mutableStateOf(false) }
+    var showNewGroup by remember { mutableStateOf(false) }
+    var groupTitle by remember { mutableStateOf("") }
+    var groupUsernames by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var legalAccepted by remember { mutableStateOf(false) }
@@ -305,6 +308,8 @@ private fun CajumaApp(authCallback: Uri?) {
                         Spacer(Modifier.width(5.dp))
                         Text("Nuevo chat")
                     }
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedButton(onClick = { showNewGroup = true }) { Text("Nuevo grupo", color = Mint) }
                 }
                 if (conversations.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -388,6 +393,36 @@ private fun CajumaApp(authCallback: Uri?) {
                 }
             },
             containerColor = Color.White
+        )
+    }
+
+    if (showNewGroup) {
+        AlertDialog(
+            onDismissRequest = { showNewGroup = false },
+            title = { Text("Crear grupo familiar", color = Txt) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(groupTitle, { groupTitle = it }, label = { Text("Nombre del grupo") }, singleLine = true)
+                    OutlinedTextField(groupUsernames, { groupUsernames = it }, label = { Text("Usuarios de CAJUMA") },
+                        placeholder = { Text("@usuario1, @usuario2") }, minLines = 2)
+                    Text("Escribe al menos dos nombres de usuario separados por comas.", color = Muted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runTask {
+                        val names = groupUsernames.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                        val group = api.createGroupConversation(groupTitle, names)
+                        conversations.add(0, group)
+                        selected = group
+                        groupTitle = ""
+                        groupUsernames = ""
+                        showNewGroup = false
+                    }
+                }, enabled = !busy) { Text("Crear grupo", color = Mint) }
+            },
+            dismissButton = { TextButton(onClick = { showNewGroup = false }) { Text("Cancelar", color = Muted) } },
+            containerColor = Panel
         )
     }
 
