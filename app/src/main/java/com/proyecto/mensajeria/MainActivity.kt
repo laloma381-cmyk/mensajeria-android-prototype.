@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 private val Bg = Color(0xFFFFF8ED)
-private val Panel = Color(0xFF0B7778)
+private val Panel = Color(0xFFFFFFFF)
 private val CardBg = Color(0xFFE7F1EC)
 private val Mint = Color(0xFF087F80)
 private val Muted = Color(0xFF637B79)
