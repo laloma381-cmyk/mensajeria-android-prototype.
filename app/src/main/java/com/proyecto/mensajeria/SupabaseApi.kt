@@ -175,6 +175,32 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         CajumaConversation(id, otherName, false)
     }
 
+    suspend fun createGroupConversation(title: String, usernames: List<String>): CajumaConversation = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val cleanTitle = title.trim()
+        if (cleanTitle.length < 2) throw IOException("Escribe un nombre para el grupo.")
+        val cleanNames = usernames.map { it.trim().removePrefix("@") }.filter { it.isNotBlank() }.distinct()
+        if (cleanNames.size < 2) throw IOException("Añade al menos dos usuarios, separados por comas.")
+        val memberIds = linkedSetOf(current.id)
+        for (name in cleanNames) {
+            val (id, _) = findUser(name)
+            if (id == current.id) throw IOException("No añadas tu propio usuario al grupo.")
+            memberIds.add(id)
+        }
+        val created = request("/rest/v1/conversations?select=id,title,is_group", "POST",
+            JSONObject().put("title", cleanTitle).put("is_group", true).put("created_by", current.id).toString(),
+            prefer = "return=representation")
+        val row = created?.optJSONArray("data")?.optJSONObject(0) ?: throw IOException("No se pudo crear el grupo.")
+        val id = row.getString("id")
+        val members = JSONArray()
+        memberIds.forEachIndexed { index, memberId ->
+            members.put(JSONObject().put("conversation_id", id).put("user_id", memberId)
+                .put("member_role", if (index == 0) "owner" else "member"))
+        }
+        request("/rest/v1/conversation_members", "POST", members.toString(), prefer = "return=minimal")
+        CajumaConversation(id, cleanTitle, true)
+    }
+
     suspend fun loadConversations(): List<CajumaConversation> = withContext(Dispatchers.IO) {
         val current = user ?: return@withContext emptyList()
         val memberships = request("/rest/v1/conversation_members?select=conversation_id&user_id=eq.${current.id}")?.optJSONArray("data") ?: JSONArray()
