@@ -45,7 +45,8 @@ class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
     suspend fun signUp(email: String, password: String, displayName: String, username: String): String = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("email", email.trim()).put("password", password)
             .put("data", JSONObject().put("display_name", displayName.trim()).put("username", username.trim().removePrefix("@")))
-        val result = request("/auth/v1/signup", "POST", payload.toString(), token = null)
+        val redirect = java.net.URLEncoder.encode("cajuma://auth-callback", "UTF-8")
+        val result = request("/auth/v1/signup?redirect_to=$redirect", "POST", payload.toString(), token = null)
         val session = result?.optJSONObject("session")
         val access = session?.optString("access_token").orEmpty()
         val uid = result?.optJSONObject("user")?.optString("id").orEmpty()
@@ -53,6 +54,15 @@ class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
             user = CajumaUser(uid, email.trim(), access, session?.optString("refresh_token").orEmpty())
             "Cuenta creada. Ya puedes usar CAJUMA."
         } else "Cuenta creada. Revisa tu correo y confirma la dirección antes de iniciar sesión."
+    }
+
+    suspend fun restoreSession(accessToken: String, refreshToken: String) = withContext(Dispatchers.IO) {
+        val profile = request("/auth/v1/user", token = accessToken)
+            ?: throw IOException("Supabase no devolvió los datos del usuario.")
+        val uid = profile.optString("id")
+        val email = profile.optString("email")
+        if (uid.isBlank()) throw IOException("La sesión recibida no es válida.")
+        user = CajumaUser(uid, email, accessToken, refreshToken)
     }
 
     suspend fun signIn(email: String, password: String) = withContext(Dispatchers.IO) {
