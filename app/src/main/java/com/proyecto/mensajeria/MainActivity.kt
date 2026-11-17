@@ -72,6 +72,9 @@ private fun CajumaApp(authCallback: Uri?) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var recoveryMode by remember { mutableStateOf(false) }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmNewPassword by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var newUsername by remember { mutableStateOf("") }
@@ -91,13 +94,20 @@ private fun CajumaApp(authCallback: Uri?) {
         }.toMap()
         val access = params["access_token"].orEmpty()
         val refresh = params["refresh_token"].orEmpty()
+        val callbackType = params["type"].orEmpty()
         val error = params["error_description"] ?: params["error"]
-        if (error != null) notice = "No se pudo confirmar el correo: " + Uri.decode(error.replace("+", "%20"))
+        if (error != null) notice = "El enlace no es válido o ha caducado. Solicita uno nuevo desde CAJUMA."
         else if (access.isNotBlank()) {
             busy = true
             runCatching { api.restoreSession(access, refresh) }
-                .onSuccess { session = api.user; notice = "Correo confirmado. Bienvenido a CAJUMA." }
-                .onFailure { notice = it.message ?: "Correo confirmado, pero no se pudo iniciar la sesión. Entra con tu correo y contraseña." }
+                .onSuccess {
+                    session = api.user
+                    if (callbackType == "recovery") {
+                        recoveryMode = true
+                        notice = "Verifica el enlace y establece tu nueva contraseña."
+                    } else notice = "Correo confirmado. Bienvenido a CAJUMA."
+                }
+                .onFailure { notice = it.message ?: "No se pudo validar el enlace. Solicita uno nuevo." }
             busy = false
         }
     }
@@ -133,7 +143,40 @@ private fun CajumaApp(authCallback: Uri?) {
     }
 
     Surface(Modifier.fillMaxSize(), color = Bg) {
-        if (session == null) {
+        if (recoveryMode) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("CAJUMA", color = Mint, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Spacer(Modifier.height(18.dp))
+                Text("Crear contraseña nueva", color = Txt, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("Introduce y confirma tu nueva contraseña.", color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(20.dp))
+                OutlinedTextField(newPassword, { newPassword = it }, Modifier.fillMaxWidth(), label = { Text("Nueva contraseña") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(confirmNewPassword, { confirmNewPassword = it }, Modifier.fillMaxWidth(), label = { Text("Repite la contraseña") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = {
+                        runTask {
+                            if (newPassword.length < 6) throw IllegalArgumentException("La contraseña debe tener al menos 6 caracteres.")
+                            if (newPassword != confirmNewPassword) throw IllegalArgumentException("Las contraseñas no coinciden.")
+                            api.updatePassword(newPassword)
+                            recoveryMode = false
+                            newPassword = ""
+                            confirmNewPassword = ""
+                            password = ""
+                            notice = "Contraseña actualizada. Ya puedes utilizar CAJUMA."
+                        }
+                    },
+                    Modifier.fillMaxWidth().height(50.dp),
+                    enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg)
+                ) { Text(if (busy) "Guardando…" else "Guardar contraseña", fontWeight = FontWeight.Bold) }
+                if (notice.isNotBlank()) Text(notice, color = if (notice.contains("actualizada")) Mint else Color(0xFFFF8A80), fontSize = 13.sp)
+            }
+        } else if (session == null) {
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
                 verticalArrangement = Arrangement.Center,
@@ -189,6 +232,18 @@ private fun CajumaApp(authCallback: Uri?) {
                 ) { Text(if (busy) "Conectando…" else if (registerMode) "Crear cuenta" else "Iniciar sesión", fontWeight = FontWeight.Bold) }
                 TextButton(onClick = { registerMode = !registerMode; notice = "" }) {
                     Text(if (registerMode) "Ya tengo cuenta · Iniciar sesión" else "Crear una cuenta nueva", color = Mint)
+                }
+                if (!registerMode) {
+                    TextButton(
+                        onClick = {
+                            runTask {
+                                if (email.isBlank()) throw IllegalArgumentException("Escribe primero tu correo electrónico.")
+                                api.requestPasswordRecovery(email)
+                                notice = "Te hemos enviado un enlace. Abre el correo en este móvil y pulsa Restablecer contraseña."
+                            }
+                        },
+                        enabled = !busy
+                    ) { Text("¿Has olvidado tu contraseña?", color = Mint) }
                 }
                 if (notice.isNotBlank()) Text(notice, color = if (notice.startsWith("Cuenta creada")) Mint else Color(0xFFFF8A80), fontSize = 13.sp)
                 Text("Las cuentas y los mensajes se gestionan en Supabase.", color = Muted, fontSize = 11.sp)
