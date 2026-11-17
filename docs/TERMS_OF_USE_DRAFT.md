@@ -2,10 +2,10 @@
 **Borrador para revisión legal — versión 1.0 — 17/11/2026**
 
 ## 1. Servicio
-CAJUMA ofrece herramientas de comunicación familiar mediante cuentas, conversaciones y, cuando estén activadas, intercambio de archivos y llamadas. Las funciones disponibles pueden variar por versión y disponibilidad técnica.
+CAJUMA ofrece herramientas de comunicación familiar mediante cuentas, conversaciones y, cuando estén activadas, intercambio de archivos y llamadas. El servicio se ofrece gratuitamente: no se cobra por descargar, registrarse ni utilizar sus funciones. No hay suscripciones ni pagos integrados previstos. El usuario necesita conexión a Internet y un dispositivo compatible. Las funciones disponibles pueden variar por versión y disponibilidad técnica.
 
 ## 2. Cuenta
-El usuario debe facilitar datos correctos, proteger sus credenciales y avisar si detecta un acceso no autorizado. Cada persona es responsable de la actividad realizada desde su cuenta.
+El usuario debe facilitar datos correctos, proteger sus credenciales y avisar si detecta un acceso no autorizado. El registro requiere correo electrónico y contraseña; no se exige número de teléfono ni tarjeta SIM. El correo se utiliza para confirmar la cuenta y gestionar su acceso. Cada persona es responsable de la actividad realizada desde su cuenta.
 
 ## 3. Uso permitido
 No se permite utilizar CAJUMA para acosar, amenazar, suplantar identidades, compartir contenido ilegal, vulnerar derechos de terceros, distribuir malware o interferir en el servicio.
