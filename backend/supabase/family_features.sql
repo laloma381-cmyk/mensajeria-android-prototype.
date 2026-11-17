@@ -106,3 +106,45 @@ grant select, insert, update on public.call_participants to authenticated;
 -- Issue short-lived room tokens only from a trusted Edge Function after checking membership.
 -- Configure private Supabase Storage bucket "cajuma-media" and its object policies separately.
 -- Enable Realtime for calls and call_participants only after validating the policies above.
+
+
+-- Private family media bucket and conversation-scoped object access.
+insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+values ('cajuma-media','cajuma-media',false,52428800,array['image/jpeg','image/png','image/webp','video/mp4','audio/mp4','audio/mpeg','audio/ogg','application/pdf'])
+on conflict (id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+
+drop policy if exists "CAJUMA family members read media" on storage.objects;
+create policy "CAJUMA family members read media" on storage.objects
+for select to authenticated using (
+ bucket_id='cajuma-media' and exists (
+  select 1 from public.conversation_members cm
+  where cm.conversation_id=((storage.foldername(name))[1])::uuid and cm.user_id=auth.uid()
+ )
+);
+drop policy if exists "CAJUMA family members upload media" on storage.objects;
+create policy "CAJUMA family members upload media" on storage.objects
+for insert to authenticated with check (
+ bucket_id='cajuma-media' and owner_id=(select auth.uid()::text) and exists (
+  select 1 from public.conversation_members cm
+  where cm.conversation_id=((storage.foldername(name))[1])::uuid and cm.user_id=auth.uid()
+ )
+);
+drop policy if exists "CAJUMA owners delete own media" on storage.objects;
+create policy "CAJUMA owners delete own media" on storage.objects
+for delete to authenticated using (
+ bucket_id='cajuma-media' and owner_id=(select auth.uid()::text) and exists (
+  select 1 from public.conversation_members cm
+  where cm.conversation_id=((storage.foldername(name))[1])::uuid and cm.user_id=auth.uid()
+ )
+);
+
+-- Only the call creator may invite people who are members of the same conversation.
+drop policy if exists "members invite call participants" on public.call_participants;
+create policy "members invite call participants" on public.call_participants
+for insert to authenticated with check (
+ exists (
+  select 1 from public.calls c
+  join public.conversation_members cm on cm.conversation_id=c.conversation_id
+  where c.id=call_id and c.created_by=auth.uid() and cm.user_id=call_participants.user_id
+ )
+);
