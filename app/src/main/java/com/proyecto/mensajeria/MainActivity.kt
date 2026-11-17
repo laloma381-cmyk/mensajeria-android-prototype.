@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -33,12 +35,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-private val Bg = Color(0xFF09131F)
-private val Panel = Color(0xFF142536)
-private val CardBg = Color(0xFF1B3043)
-private val Mint = Color(0xFF55E2BD)
-private val Muted = Color(0xFFA9BACB)
-private val Txt = Color(0xFFF4F8FC)
+private val Bg = Color(0xFFFFF8ED)
+private val Panel = Color(0xFFFFFFFF)
+private val CardBg = Color(0xFFE7F1EC)
+private val Mint = Color(0xFF087F80)
+private val Muted = Color(0xFF637B79)
+private val Txt = Color(0xFF183B3B)
 
 class MainActivity : ComponentActivity() {
     private var authCallback by mutableStateOf<Uri?>(null)
@@ -46,10 +48,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         authCallback = intent?.data
-        window.statusBarColor = android.graphics.Color.rgb(9, 19, 31)
-        window.navigationBarColor = android.graphics.Color.rgb(9, 19, 31)
+        window.statusBarColor = android.graphics.Color.rgb(11, 119, 120)
+        window.navigationBarColor = android.graphics.Color.rgb(255, 248, 237)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Bg, background = Bg, surface = Panel, onSurface = Txt)) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Mint, onPrimary = Color.White, background = Bg, surface = Color.White, onSurface = Txt)) {
                 CajumaApp(authCallback)
             }
         }
@@ -83,8 +85,15 @@ private fun CajumaApp(authCallback: Uri?) {
     var messageDraft by remember { mutableStateOf("") }
     var registerMode by remember { mutableStateOf(false) }
     var showNewChat by remember { mutableStateOf(false) }
+    var showNewGroup by remember { mutableStateOf(false) }
+    var groupTitle by remember { mutableStateOf("") }
+    var groupUsernames by remember { mutableStateOf("") }
+    var groupError by remember { mutableStateOf("") }
+    var chatError by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+    var legalAccepted by remember { mutableStateOf(false) }
+    var showLegalInfo by remember { mutableStateOf(false) }
 
 
     LaunchedEffect(Unit) {
@@ -157,7 +166,7 @@ private fun CajumaApp(authCallback: Uri?) {
     Surface(Modifier.fillMaxSize(), color = Bg) {
         if (recoveryMode) {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 28.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -190,7 +199,7 @@ private fun CajumaApp(authCallback: Uri?) {
             }
         } else if (session == null) {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 28.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -199,13 +208,22 @@ private fun CajumaApp(authCallback: Uri?) {
                 }
                 Spacer(Modifier.height(18.dp))
                 Text("CAJUMA", color = Mint, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                Text("Mensajería real, entre personas", color = Txt, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(22.dp))
+                Text("La familia, siempre cerca", color = Txt, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("Chats, recuerdos y momentos compartidos", color = Muted, fontSize = 13.sp)
+                Text("Gratis · Solo necesitas correo electrónico e Internet · Sin número de teléfono", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(18.dp))
+                Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("Tu familia, más cerca", color = Txt, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("Un espacio para conversar y compartir recuerdos con las personas importantes.", color = Muted, fontSize = 13.sp)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
                 if (registerMode) {
                     OutlinedTextField(displayName, { displayName = it }, Modifier.fillMaxWidth(), label = { Text("Nombre visible") }, singleLine = true)
                     OutlinedTextField(username, { username = it.trimStart('@') }, Modifier.fillMaxWidth(), label = { Text("Nombre de usuario único") }, singleLine = true)
                 }
-                OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, singleLine = true)
+                OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, placeholder = { Text("tu correo electrónico") }, singleLine = true)
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
@@ -223,15 +241,36 @@ private fun CajumaApp(authCallback: Uri?) {
                         }
                     }
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = legalAccepted, onCheckedChange = { legalAccepted = it })
+                    Column(Modifier.weight(1f)) {
+                        Text("He leído y acepto las Condiciones de uso y la Política de privacidad.", color = Txt, fontSize = 12.sp)
+                        Text("Consultar documentos", color = Mint, fontSize = 12.sp, modifier = Modifier.clickable { showLegalInfo = true })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (notice.isNotBlank()) {
+                    Text(
+                        notice,
+                        color = if (notice.startsWith("Cuenta creada")) Mint else Color(0xFFB3261E),
+                        fontSize = 13.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                }
                 Button(
                     onClick = {
                         runTask {
-                            if (email.isBlank() || password.length < 6) throw IllegalArgumentException("Introduce un correo y una contraseña de al menos 6 caracteres.")
+                            if (email.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) throw IllegalArgumentException("Introduce un correo electrónico válido.")
+                            if (password.length < 6) throw IllegalArgumentException("La contraseña debe tener al menos 6 caracteres.")
                             if (registerMode) {
+                                if (!legalAccepted) throw IllegalArgumentException("Debes aceptar las condiciones y la política de privacidad para crear una cuenta.")
                                 if (displayName.isBlank() || username.isBlank()) throw IllegalArgumentException("Completa el nombre y el usuario.")
                                 notice = api.signUp(email, password, displayName, username)
-                                if (api.user != null) session = api.user
+                                if (api.user != null) {
+                                    api.recordConsent()
+                                    session = api.user
+                                }
                             } else {
                                 api.signIn(email, password)
                                 session = api.user
@@ -257,7 +296,6 @@ private fun CajumaApp(authCallback: Uri?) {
                         enabled = !busy
                     ) { Text("¿Has olvidado tu contraseña?", color = Mint) }
                 }
-                if (notice.isNotBlank()) Text(notice, color = if (notice.startsWith("Cuenta creada")) Mint else Color(0xFFFF8A80), fontSize = 13.sp)
                 Text("Las cuentas y los mensajes se gestionan en Supabase.", color = Muted, fontSize = 11.sp)
             }
         } else if (selected == null) {
@@ -272,12 +310,17 @@ private fun CajumaApp(authCallback: Uri?) {
                     }
                     TextButton(onClick = { runTask { try { api.signOut() } finally { session = null; selected = null; conversations.clear() } } }) { Text("Salir", color = Muted) }
                 }
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Mensajes", color = Txt, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Button(onClick = { showNewChat = true }, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg)) {
-                        androidx.compose.material3.Icon(Icons.Default.Add, null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Nuevo chat")
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Mensajes", color = Txt, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { chatError = ""; showNewChat = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                            androidx.compose.material3.Icon(Icons.Default.Add, null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Nuevo chat", maxLines = 1)
+                        }
+                        OutlinedButton(onClick = { groupError = ""; showNewGroup = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                            Text("Nuevo grupo", color = Mint, maxLines = 1)
+                        }
                     }
                 }
                 if (conversations.isEmpty()) {
@@ -349,23 +392,145 @@ private fun CajumaApp(authCallback: Uri?) {
         }
     }
 
-    if (showNewChat) {
+    if (showLegalInfo) {
+        var legalTab by remember { mutableStateOf("terms") }
+        val terms = """CONDICIONES DE USO DE CAJUMA — BORRADOR
+
+1. Servicio: CAJUMA ofrece herramientas de comunicación familiar mediante cuentas y conversaciones. El servicio se plantea como gratuito, sin suscripciones ni pagos integrados. Se necesita Internet y un dispositivo compatible.
+
+2. Cuenta: el registro requiere correo electrónico y contraseña. No se exige número de teléfono ni tarjeta SIM. El usuario debe facilitar datos correctos y proteger sus credenciales.
+
+3. Uso permitido: no se permite acosar, amenazar, suplantar identidades, compartir contenido ilegal, vulnerar derechos de terceros, distribuir malware ni interferir en el servicio.
+
+4. Contenido: el usuario conserva los derechos sobre lo que comparte y declara tener permiso para hacerlo. CAJUMA necesita autorización técnica para alojar, transmitir y mostrar ese contenido a los destinatarios elegidos.
+
+5. Privacidad y permisos: el tratamiento de datos se explica en la Política de privacidad. Cámara, micrófono y archivos solo deben solicitarse cuando se utilice la función correspondiente.
+
+6. Seguridad: se aplican medidas razonables, pero no se garantiza disponibilidad continua ni ausencia absoluta de riesgos. CAJUMA no es un servicio de emergencias.
+
+7. Bloqueo y denuncia: las cuentas podrán limitarse ante abusos, riesgos de seguridad o incumplimientos.
+
+8. Baja: el usuario podrá solicitar la eliminación de su cuenta mediante el mecanismo que se habilite. Puede haber datos sujetos a conservación legal.
+
+9. Cambios: las condiciones podrán actualizarse y los cambios relevantes se comunicarán.
+
+10. Responsable y contacto: PENDIENTE DE COMPLETAR: nombre legal o empresa, dirección postal, correo de contacto y legislación aplicable.
+
+IMPORTANTE: documento en BORRADOR. No es todavía un documento legal definitivo. Deben completarse los datos pendientes y revisarse antes del lanzamiento."""
+        val privacy = """POLÍTICA DE PRIVACIDAD DE CAJUMA — BORRADOR
+
+1. Responsable: PENDIENTE: nombre legal o empresa, dirección postal, correo de privacidad y correo de soporte.
+
+2. Datos tratados: correo e identificador de cuenta; nombre visible y usuario; mensajes, fechas y participantes; archivos que el usuario decida compartir; metadatos técnicos de llamadas si se habilitan; y datos técnicos necesarios para seguridad y diagnóstico.
+
+3. Finalidades: crear y proteger cuentas, prestar mensajería y funciones solicitadas, compartir archivos, gestionar llamadas cuando estén disponibles, prevenir abusos y atender solicitudes.
+
+4. Proveedores y transferencias: infraestructura prevista: Supabase para autenticación, base de datos y almacenamiento. Proveedor de llamadas y notificaciones: pendiente de confirmar. Deben completarse encargados, ubicaciones y garantías antes de publicar.
+
+5. Conservación: los datos se conservarán solo el tiempo necesario para prestar el servicio, cumplir obligaciones legales, resolver disputas y proteger la plataforma. Los plazos concretos están pendientes de definir.
+
+6. Seguridad: se aplican controles de autenticación y autorización. No se afirma cifrado de extremo a extremo.
+
+7. Derechos: podrán ejercerse los derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad cuando correspondan. Contacto de privacidad: pendiente. También se puede reclamar ante la Agencia Española de Protección de Datos (AEPD).
+
+8. Menores: antes de permitir cuentas de menores deben definirse edad mínima, consentimiento parental cuando sea exigible y medidas específicas de protección.
+
+9. Eliminación: debe habilitarse un proceso visible en la aplicación para solicitar la eliminación de la cuenta y los datos asociados.
+
+10. Cambios y contacto: URL pública, fecha de vigencia y correo de contacto: pendientes.
+
+IMPORTANTE: documento en BORRADOR. No es una política definitiva. Deben completarse los campos y comprobarse todos los flujos reales de datos antes del lanzamiento."""
         AlertDialog(
-            onDismissRequest = { showNewChat = false },
-            title = { Text("Nuevo chat", color = Txt) },
+            onDismissRequest = { showLegalInfo = false },
+            title = { Text("Documentos de CAJUMA", color = Txt) },
             text = {
-                OutlinedTextField(newUsername, { newUsername = it }, label = { Text("Usuario de CAJUMA") }, placeholder = { Text("@usuario") }, singleLine = true)
+                Column(Modifier.heightIn(max = 430.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { legalTab = "terms" }) { Text("Condiciones", color = if (legalTab == "terms") Mint else Muted) }
+                        TextButton(onClick = { legalTab = "privacy" }) { Text("Privacidad", color = if (legalTab == "privacy") Mint else Muted) }
+                    }
+                    Text(
+                        if (legalTab == "terms") terms else privacy,
+                        color = Txt,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLegalInfo = false }) { Text("Cerrar", color = Mint) } },
+            containerColor = Color.White
+        )
+    }
+
+    if (showNewGroup) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showNewGroup = false },
+            title = { Text("Crear grupo familiar", color = Txt) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(groupTitle, { groupTitle = it }, label = { Text("Nombre del grupo") }, singleLine = true)
+                    OutlinedTextField(groupUsernames, { groupUsernames = it }, label = { Text("Usuarios de CAJUMA") },
+                        placeholder = { Text("@usuario1, @usuario2") }, minLines = 2)
+                    Text("Añade al menos dos cuentas CAJUMA existentes, separadas por comas. No incluyas tu propio usuario.", color = Muted, fontSize = 12.sp)
+                    if (groupError.isNotBlank()) Text(groupError, color = Color(0xFFB3261E), fontSize = 12.sp)
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint)
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    runTask {
-                        val chat = api.createDirectConversation(newUsername)
-                        conversations.add(0, chat)
-                        selected = chat
-                        newUsername = ""
-                        showNewChat = false
+                    scope.launch {
+                        busy = true
+                        groupError = ""
+                        try {
+                            val names = groupUsernames.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.removePrefix("@").lowercase() }
+                            if (groupTitle.trim().length < 2) throw IllegalArgumentException("Escribe un nombre de grupo de al menos 2 caracteres.")
+                            if (names.size < 2) throw IllegalArgumentException("Añade dos usuarios CAJUMA distintos, además de tu cuenta.")
+                            val group = api.createGroupConversation(groupTitle, names)
+                            conversations.add(0, group)
+                            selected = group
+                            groupTitle = ""
+                            groupUsernames = ""
+                            showNewGroup = false
+                        } catch (e: Exception) {
+                            groupError = e.message ?: "No se pudo crear el grupo."
+                        } finally { busy = false }
                     }
-                }) { Text("Crear", color = Mint) }
+                }, enabled = !busy) { Text(if (busy) "Creando…" else "Crear grupo", color = Mint) }
+            },
+            dismissButton = { TextButton(onClick = { showNewGroup = false }) { Text("Cancelar", color = Muted) } },
+            containerColor = Panel
+        )
+    }
+
+    if (showNewChat) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showNewChat = false },
+            title = { Text("Nuevo chat", color = Txt) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(newUsername, { newUsername = it; chatError = "" }, modifier = Modifier.fillMaxWidth(), label = { Text("Usuario de CAJUMA") }, placeholder = { Text("@usuario") }, singleLine = true)
+                    Text("La otra persona debe tener una cuenta CAJUMA creada y confirmada.", color = Muted, fontSize = 12.sp)
+                    if (chatError.isNotBlank()) Text(chatError, color = Color(0xFFB3261E), fontSize = 12.sp)
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        busy = true
+                        chatError = ""
+                        try {
+                            if (newUsername.trim().isBlank()) throw IllegalArgumentException("Escribe el nombre de usuario.")
+                            val chat = api.createDirectConversation(newUsername)
+                            conversations.add(0, chat)
+                            selected = chat
+                            newUsername = ""
+                            showNewChat = false
+                        } catch (e: Exception) {
+                            chatError = e.message ?: "No se pudo crear el chat."
+                        } finally { busy = false }
+                    }
+                }, enabled = !busy) { Text(if (busy) "Creando…" else "Crear", color = Mint) }
             },
             dismissButton = { TextButton(onClick = { showNewChat = false }) { Text("Cancelar", color = Muted) } },
             containerColor = Panel

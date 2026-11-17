@@ -161,18 +161,28 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun createDirectConversation(username: String): CajumaConversation = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión de nuevo.")
-        val (otherId, otherName) = findUser(username)
-        if (otherId == current.id) throw IOException("No puedes abrir un chat contigo mismo.")
-        val created = request("/rest/v1/conversations?select=id,title,is_group", "POST",
-            JSONObject().put("title", otherName).put("is_group", false).put("created_by", current.id).toString(),
-            prefer = "return=representation")
-        val row = created?.optJSONArray("data")?.optJSONObject(0) ?: throw IOException("No se pudo crear la conversación.")
-        val id = row.getString("id")
-        val members = JSONArray()
-            .put(JSONObject().put("conversation_id", id).put("user_id", current.id).put("member_role", "owner"))
-            .put(JSONObject().put("conversation_id", id).put("user_id", otherId))
-        request("/rest/v1/conversation_members", "POST", members.toString(), prefer = "return=minimal")
-        CajumaConversation(id, otherName, false)
+        val clean = username.trim().removePrefix("@")
+        if (clean.isBlank()) throw IOException("Escribe el usuario de CAJUMA.")
+        val payload = JSONObject().put("p_username", clean)
+        val result = request("/rest/v1/rpc/cajuma_create_direct_conversation", "POST", payload.toString())
+        val row = result?.optJSONArray("data")?.optJSONObject(0)
+            ?: result?.takeIf { it.has("id") }
+            ?: throw IOException("Supabase no devolvió la conversación creada.")
+        CajumaConversation(row.getString("id"), row.optString("title").ifBlank { clean }, false)
+    }
+
+    suspend fun createGroupConversation(title: String, usernames: List<String>): CajumaConversation = withContext(Dispatchers.IO) {
+        user ?: throw IOException("Inicia sesión de nuevo.")
+        val cleanTitle = title.trim()
+        if (cleanTitle.length < 2) throw IOException("Escribe un nombre para el grupo.")
+        val cleanNames = usernames.map { it.trim().removePrefix("@").lowercase() }.filter { it.isNotBlank() }.distinct()
+        if (cleanNames.size < 2) throw IOException("Añade al menos dos usuarios distintos, además de tu cuenta.")
+        val payload = JSONObject().put("p_title", cleanTitle).put("p_usernames", JSONArray(cleanNames))
+        val result = request("/rest/v1/rpc/cajuma_create_group_conversation", "POST", payload.toString())
+        val row = result?.optJSONArray("data")?.optJSONObject(0)
+            ?: result?.takeIf { it.has("id") }
+            ?: throw IOException("Supabase no devolvió el grupo creado.")
+        CajumaConversation(row.getString("id"), row.optString("title").ifBlank { cleanTitle }, true)
     }
 
     suspend fun loadConversations(): List<CajumaConversation> = withContext(Dispatchers.IO) {
@@ -198,8 +208,17 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun sendMessage(conversationId: String, body: String) = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión de nuevo.")
-        val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id).put("body", body.trim())
+        val cleanBody = body.trim()
+        if (cleanBody.isBlank()) throw IOException("Escribe un mensaje antes de enviarlo.")
+        val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id)
+            .put("body", cleanBody).put("content", cleanBody)
         request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=minimal")
+    }
+
+    suspend fun recordConsent() = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión para registrar la aceptación.")
+        val payload = JSONArray().put(JSONObject().put("user_id", current.id).put("terms_version", "1.0").put("privacy_version", "1.0").put("app_version", "0.7.0"))
+        request("/rest/v1/user_consents", "POST", payload.toString(), prefer = "resolution=merge-duplicates,return=minimal")
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {

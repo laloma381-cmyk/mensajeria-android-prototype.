@@ -3,7 +3,7 @@ name: Android build
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "feature/cajuma-supabase-messaging" ]
+    branches: [ "main", "feature/cajuma-supabase-messaging", "feature/cajuma-familia-videochat-design" ]
   pull_request:
     branches: [ "main" ]
 
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cajuma-android-${{ github.ref }}
+  group: cajuma-android-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
