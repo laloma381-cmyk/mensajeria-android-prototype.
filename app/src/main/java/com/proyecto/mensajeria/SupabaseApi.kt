@@ -23,7 +23,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     var user: CajumaUser? = null
         private set
 
-    private fun request(path: String, method: String = "GET", body: String? = null, token: String? = user?.accessToken, prefer: String? = null): JSONObject? {
+    private fun request(path: String, method: String = "GET", body: String? = null, token: String? = user?.accessToken, prefer: String? = null, allowRefresh: Boolean = true): JSONObject? {
         if (projectUrl.isBlank() || anonKey.isBlank()) throw IOException("Falta configurar la clave pública de Supabase en GitHub.")
         val builder = Request.Builder().url(projectUrl.trimEnd('/') + path)
             .header("apikey", anonKey).header("Accept", "application/json")
@@ -38,8 +38,8 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         http.newCall(builder.build()).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                if (response.code == 401 && token != null && path != "/auth/v1/token?grant_type=refresh_token" && path != "/auth/v1/logout") {
-                    if (refreshSessionInternal()) return request(path, method, body, user?.accessToken, prefer)
+                if (allowRefresh && response.code == 401 && token != null && path != "/auth/v1/token?grant_type=refresh_token" && path != "/auth/v1/logout") {
+                    if (refreshSessionInternal()) return request(path, method, body, user?.accessToken, prefer, allowRefresh = false)
                 }
                 val message = runCatching { JSONObject(text).optString("message").ifBlank { JSONObject(text).optString("msg") } }.getOrNull()
                 throw IOException(message?.takeIf { it.isNotBlank() } ?: "Error de servidor (${response.code}).")
@@ -113,8 +113,9 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             sessionStore.save(user!!)
             true
         } catch (_: Exception) {
+            // Keep the encrypted session on transient network failures. An invalid refresh
+            // token is already cleared by refreshSessionInternal().
             user = null
-            sessionStore.clear()
             false
         }
     }
