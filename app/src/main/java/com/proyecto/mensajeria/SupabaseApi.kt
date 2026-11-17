@@ -29,6 +29,7 @@ class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
         if (prefer != null) builder.header("Prefer", prefer)
         when (method) {
             "POST" -> builder.post((body ?: "{}").toRequestBody(jsonType))
+            "PUT" -> builder.put((body ?: "{}").toRequestBody(jsonType))
             "PATCH" -> builder.patch((body ?: "{}").toRequestBody(jsonType))
             else -> builder.get()
         }
