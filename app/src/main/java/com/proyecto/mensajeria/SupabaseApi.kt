@@ -65,6 +65,19 @@ class SupabaseApi(private val projectUrl: String, private val anonKey: String) {
         user = CajumaUser(uid, email, accessToken, refreshToken)
     }
 
+    suspend fun requestPasswordRecovery(email: String) = withContext(Dispatchers.IO) {
+        if (email.isBlank()) throw IOException("Introduce tu correo electrónico.")
+        val redirect = java.net.URLEncoder.encode("cajuma://auth-callback", "UTF-8")
+        val payload = JSONObject().put("email", email.trim())
+        request("/auth/v1/recover?redirect_to=$redirect", "POST", payload.toString(), token = null)
+    }
+
+    suspend fun updatePassword(newPassword: String) = withContext(Dispatchers.IO) {
+        if (newPassword.length < 6) throw IOException("La contraseña debe tener al menos 6 caracteres.")
+        val current = user ?: throw IOException("El enlace de recuperación no ha iniciado una sesión válida.")
+        request("/auth/v1/user", "PUT", JSONObject().put("password", newPassword).toString(), token = current.accessToken)
+    }
+
     suspend fun signIn(email: String, password: String) = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("email", email.trim()).put("password", password)
         val result = request("/auth/v1/token?grant_type=password", "POST", payload.toString(), token = null)
