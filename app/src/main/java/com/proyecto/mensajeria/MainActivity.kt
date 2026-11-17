@@ -381,17 +381,71 @@ private fun CajumaApp(authCallback: Uri?) {
     }
 
     if (showLegalInfo) {
+        var legalTab by remember { mutableStateOf("terms") }
+        val terms = """CONDICIONES DE USO DE CAJUMA — BORRADOR
+
+1. Servicio: CAJUMA ofrece herramientas de comunicación familiar mediante cuentas y conversaciones. El servicio se plantea como gratuito, sin suscripciones ni pagos integrados. Se necesita Internet y un dispositivo compatible.
+
+2. Cuenta: el registro requiere correo electrónico y contraseña. No se exige número de teléfono ni tarjeta SIM. El usuario debe facilitar datos correctos y proteger sus credenciales.
+
+3. Uso permitido: no se permite acosar, amenazar, suplantar identidades, compartir contenido ilegal, vulnerar derechos de terceros, distribuir malware ni interferir en el servicio.
+
+4. Contenido: el usuario conserva los derechos sobre lo que comparte y declara tener permiso para hacerlo. CAJUMA necesita autorización técnica para alojar, transmitir y mostrar ese contenido a los destinatarios elegidos.
+
+5. Privacidad y permisos: el tratamiento de datos se explica en la Política de privacidad. Cámara, micrófono y archivos solo deben solicitarse cuando se utilice la función correspondiente.
+
+6. Seguridad: se aplican medidas razonables, pero no se garantiza disponibilidad continua ni ausencia absoluta de riesgos. CAJUMA no es un servicio de emergencias.
+
+7. Bloqueo y denuncia: las cuentas podrán limitarse ante abusos, riesgos de seguridad o incumplimientos.
+
+8. Baja: el usuario podrá solicitar la eliminación de su cuenta mediante el mecanismo que se habilite. Puede haber datos sujetos a conservación legal.
+
+9. Cambios: las condiciones podrán actualizarse y los cambios relevantes se comunicarán.
+
+10. Responsable y contacto: PENDIENTE DE COMPLETAR: nombre legal o empresa, dirección postal, correo de contacto y legislación aplicable.
+
+IMPORTANTE: documento en BORRADOR. No es todavía un documento legal definitivo. Deben completarse los datos pendientes y revisarse antes del lanzamiento."""
+        val privacy = """POLÍTICA DE PRIVACIDAD DE CAJUMA — BORRADOR
+
+1. Responsable: PENDIENTE: nombre legal o empresa, dirección postal, correo de privacidad y correo de soporte.
+
+2. Datos tratados: correo e identificador de cuenta; nombre visible y usuario; mensajes, fechas y participantes; archivos que el usuario decida compartir; metadatos técnicos de llamadas si se habilitan; y datos técnicos necesarios para seguridad y diagnóstico.
+
+3. Finalidades: crear y proteger cuentas, prestar mensajería y funciones solicitadas, compartir archivos, gestionar llamadas cuando estén disponibles, prevenir abusos y atender solicitudes.
+
+4. Proveedores y transferencias: infraestructura prevista: Supabase para autenticación, base de datos y almacenamiento. Proveedor de llamadas y notificaciones: pendiente de confirmar. Deben completarse encargados, ubicaciones y garantías antes de publicar.
+
+5. Conservación: los datos se conservarán solo el tiempo necesario para prestar el servicio, cumplir obligaciones legales, resolver disputas y proteger la plataforma. Los plazos concretos están pendientes de definir.
+
+6. Seguridad: se aplican controles de autenticación y autorización. No se afirma cifrado de extremo a extremo.
+
+7. Derechos: podrán ejercerse los derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad cuando correspondan. Contacto de privacidad: pendiente. También se puede reclamar ante la Agencia Española de Protección de Datos (AEPD).
+
+8. Menores: antes de permitir cuentas de menores deben definirse edad mínima, consentimiento parental cuando sea exigible y medidas específicas de protección.
+
+9. Eliminación: debe habilitarse un proceso visible en la aplicación para solicitar la eliminación de la cuenta y los datos asociados.
+
+10. Cambios y contacto: URL pública, fecha de vigencia y correo de contacto: pendientes.
+
+IMPORTANTE: documento en BORRADOR. No es una política definitiva. Deben completarse los campos y comprobarse todos los flujos reales de datos antes del lanzamiento."""
         AlertDialog(
             onDismissRequest = { showLegalInfo = false },
-            title = { Text("Privacidad y condiciones", color = Txt) },
-            text = { Text("Al continuar aceptas las Condiciones de uso y la Política de privacidad de CAJUMA (versiones 1.0). Supabase gestiona cuentas, perfiles y mensajes. Los permisos de cámara, micrófono y archivos se solicitarán cuando utilices esas funciones. No se debe afirmar que las llamadas tienen cifrado de extremo a extremo ni que el servicio está disponible permanentemente. Antes de publicar, el responsable debe completar y publicar los documentos legales definitivos y sus datos de contacto.", color = Txt, fontSize = 13.sp) },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/laloma381-cmyk/mensajeria-android-prototype./blob/feature/cajuma-familia-videochat-design/docs/TERMS_OF_USE_DRAFT.md"))) }) { Text("Condiciones", color = Mint) }
-                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/laloma381-cmyk/mensajeria-android-prototype./blob/feature/cajuma-familia-videochat-design/docs/PRIVACY_POLICY_DRAFT.md"))) }) { Text("Privacidad", color = Mint) }
-                    TextButton(onClick = { showLegalInfo = false }) { Text("Cerrar", color = Mint) }
+            title = { Text("Documentos de CAJUMA", color = Txt) },
+            text = {
+                Column(Modifier.heightIn(max = 430.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { legalTab = "terms" }) { Text("Condiciones", color = if (legalTab == "terms") Mint else Muted) }
+                        TextButton(onClick = { legalTab = "privacy" }) { Text("Privacidad", color = if (legalTab == "privacy") Mint else Muted) }
+                    }
+                    Text(
+                        if (legalTab == "terms") terms else privacy,
+                        color = Txt,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                    )
                 }
             },
+            confirmButton = { TextButton(onClick = { showLegalInfo = false }) { Text("Cerrar", color = Mint) } },
             containerColor = Color.White
         )
     }
