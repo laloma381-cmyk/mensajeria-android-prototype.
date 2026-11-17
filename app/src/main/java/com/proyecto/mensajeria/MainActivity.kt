@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -33,12 +35,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-private val Bg = Color(0xFF09131F)
-private val Panel = Color(0xFF142536)
-private val CardBg = Color(0xFF1B3043)
-private val Mint = Color(0xFF55E2BD)
-private val Muted = Color(0xFFA9BACB)
-private val Txt = Color(0xFFF4F8FC)
+private val Bg = Color(0xFFFFF8ED)
+private val Panel = Color(0xFF0B7778)
+private val CardBg = Color(0xFFE7F1EC)
+private val Mint = Color(0xFF087F80)
+private val Muted = Color(0xFF637B79)
+private val Txt = Color(0xFF183B3B)
 
 class MainActivity : ComponentActivity() {
     private var authCallback by mutableStateOf<Uri?>(null)
@@ -46,10 +48,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         authCallback = intent?.data
-        window.statusBarColor = android.graphics.Color.rgb(9, 19, 31)
-        window.navigationBarColor = android.graphics.Color.rgb(9, 19, 31)
+        window.statusBarColor = android.graphics.Color.rgb(11, 119, 120)
+        window.navigationBarColor = android.graphics.Color.rgb(255, 248, 237)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Bg, background = Bg, surface = Panel, onSurface = Txt)) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Mint, onPrimary = Color.White, background = Bg, surface = Color.White, onSurface = Txt)) {
                 CajumaApp(authCallback)
             }
         }
@@ -85,6 +87,8 @@ private fun CajumaApp(authCallback: Uri?) {
     var showNewChat by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+    var legalAccepted by remember { mutableStateOf(false) }
+    var showLegalInfo by remember { mutableStateOf(false) }
 
 
     LaunchedEffect(Unit) {
@@ -199,8 +203,16 @@ private fun CajumaApp(authCallback: Uri?) {
                 }
                 Spacer(Modifier.height(18.dp))
                 Text("CAJUMA", color = Mint, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                Text("Mensajería real, entre personas", color = Txt, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(22.dp))
+                Text("La familia, siempre cerca", color = Txt, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("Chats, recuerdos y momentos compartidos", color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(18.dp))
+                Card(colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("Tu familia, más cerca", color = Txt, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("Un espacio para conversar y compartir recuerdos con las personas importantes.", color = Muted, fontSize = 13.sp)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
                 if (registerMode) {
                     OutlinedTextField(displayName, { displayName = it }, Modifier.fillMaxWidth(), label = { Text("Nombre visible") }, singleLine = true)
                     OutlinedTextField(username, { username = it.trimStart('@') }, Modifier.fillMaxWidth(), label = { Text("Nombre de usuario único") }, singleLine = true)
@@ -223,17 +235,30 @@ private fun CajumaApp(authCallback: Uri?) {
                         }
                     }
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = legalAccepted, onCheckedChange = { legalAccepted = it })
+                    Column(Modifier.weight(1f)) {
+                        Text("He leído y acepto las Condiciones de uso y la Política de privacidad.", color = Txt, fontSize = 12.sp)
+                        Text("Consultar documentos", color = Mint, fontSize = 12.sp, modifier = Modifier.clickable { showLegalInfo = true })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
                         runTask {
+                            if (!legalAccepted) throw IllegalArgumentException("Debes aceptar las condiciones y la política de privacidad para continuar.")
                             if (email.isBlank() || password.length < 6) throw IllegalArgumentException("Introduce un correo y una contraseña de al menos 6 caracteres.")
                             if (registerMode) {
                                 if (displayName.isBlank() || username.isBlank()) throw IllegalArgumentException("Completa el nombre y el usuario.")
                                 notice = api.signUp(email, password, displayName, username)
-                                if (api.user != null) session = api.user
+                                if (api.user != null) {
+                                    api.recordConsent()
+                                    session = api.user
+                                }
                             } else {
                                 api.signIn(email, password)
+                                api.recordConsent()
                                 session = api.user
                             }
                         }
@@ -347,6 +372,16 @@ private fun CajumaApp(authCallback: Uri?) {
                 if (notice.isNotBlank()) Text(notice, color = Color(0xFFFF8A80), modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             }
         }
+    }
+
+    if (showLegalInfo) {
+        AlertDialog(
+            onDismissRequest = { showLegalInfo = false },
+            title = { Text("Privacidad y condiciones", color = Txt) },
+            text = { Text("Al continuar aceptas las Condiciones de uso y la Política de privacidad de CAJUMA (versiones 1.0). Supabase gestiona cuentas, perfiles y mensajes. Los permisos de cámara, micrófono y archivos se solicitarán cuando utilices esas funciones. No se debe afirmar que las llamadas tienen cifrado de extremo a extremo ni que el servicio está disponible permanentemente. Antes de publicar, el responsable debe completar y publicar los documentos legales definitivos y sus datos de contacto.", color = Txt, fontSize = 13.sp) },
+            confirmButton = { TextButton(onClick = { showLegalInfo = false }) { Text("Cerrar", color = Mint) } },
+            containerColor = Color.White
+        )
     }
 
     if (showNewChat) {
