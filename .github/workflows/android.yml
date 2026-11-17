@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cajuma-android-${{ github.ref }}
+  group: cajuma-android-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
