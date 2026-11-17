@@ -248,6 +248,14 @@ private fun CajumaApp(authCallback: Uri?) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                if (notice.isNotBlank()) {
+                    Text(
+                        notice,
+                        color = if (notice.startsWith("Cuenta creada")) Mint else Color(0xFFB3261E),
+                        fontSize = 13.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                }
                 Button(
                     onClick = {
                         runTask {
@@ -286,7 +294,6 @@ private fun CajumaApp(authCallback: Uri?) {
                         enabled = !busy
                     ) { Text("¿Has olvidado tu contraseña?", color = Mint) }
                 }
-                if (notice.isNotBlank()) Text(notice, color = if (notice.startsWith("Cuenta creada")) Mint else Color(0xFFFF8A80), fontSize = 13.sp)
                 Text("Las cuentas y los mensajes se gestionan en Supabase.", color = Muted, fontSize = 11.sp)
             }
         } else if (selected == null) {
