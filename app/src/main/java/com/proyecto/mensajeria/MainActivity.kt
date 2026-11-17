@@ -88,6 +88,8 @@ private fun CajumaApp(authCallback: Uri?) {
     var showNewGroup by remember { mutableStateOf(false) }
     var groupTitle by remember { mutableStateOf("") }
     var groupUsernames by remember { mutableStateOf("") }
+    var groupError by remember { mutableStateOf("") }
+    var chatError by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var legalAccepted by remember { mutableStateOf(false) }
@@ -308,15 +310,18 @@ private fun CajumaApp(authCallback: Uri?) {
                     }
                     TextButton(onClick = { runTask { try { api.signOut() } finally { session = null; selected = null; conversations.clear() } } }) { Text("Salir", color = Muted) }
                 }
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Mensajes", color = Txt, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Button(onClick = { showNewChat = true }, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg)) {
-                        androidx.compose.material3.Icon(Icons.Default.Add, null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Nuevo chat")
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Mensajes", color = Txt, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { chatError = ""; showNewChat = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                            androidx.compose.material3.Icon(Icons.Default.Add, null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Nuevo chat", maxLines = 1)
+                        }
+                        OutlinedButton(onClick = { groupError = ""; showNewGroup = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                            Text("Nuevo grupo", color = Mint, maxLines = 1)
+                        }
                     }
-                    Spacer(Modifier.width(6.dp))
-                    OutlinedButton(onClick = { showNewGroup = true }) { Text("Nuevo grupo", color = Mint) }
                 }
                 if (conversations.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -459,28 +464,38 @@ IMPORTANTE: documento en BORRADOR. No es una política definitiva. Deben complet
 
     if (showNewGroup) {
         AlertDialog(
-            onDismissRequest = { showNewGroup = false },
+            onDismissRequest = { if (!busy) showNewGroup = false },
             title = { Text("Crear grupo familiar", color = Txt) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(groupTitle, { groupTitle = it }, label = { Text("Nombre del grupo") }, singleLine = true)
                     OutlinedTextField(groupUsernames, { groupUsernames = it }, label = { Text("Usuarios de CAJUMA") },
                         placeholder = { Text("@usuario1, @usuario2") }, minLines = 2)
-                    Text("Escribe al menos dos nombres de usuario separados por comas.", color = Muted, fontSize = 12.sp)
+                    Text("Añade al menos dos cuentas CAJUMA existentes, separadas por comas. No incluyas tu propio usuario.", color = Muted, fontSize = 12.sp)
+                    if (groupError.isNotBlank()) Text(groupError, color = Color(0xFFB3261E), fontSize = 12.sp)
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    runTask {
-                        val names = groupUsernames.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                        val group = api.createGroupConversation(groupTitle, names)
-                        conversations.add(0, group)
-                        selected = group
-                        groupTitle = ""
-                        groupUsernames = ""
-                        showNewGroup = false
+                    scope.launch {
+                        busy = true
+                        groupError = ""
+                        try {
+                            val names = groupUsernames.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.removePrefix("@").lowercase() }
+                            if (groupTitle.trim().length < 2) throw IllegalArgumentException("Escribe un nombre de grupo de al menos 2 caracteres.")
+                            if (names.size < 2) throw IllegalArgumentException("Añade dos usuarios CAJUMA distintos, además de tu cuenta.")
+                            val group = api.createGroupConversation(groupTitle, names)
+                            conversations.add(0, group)
+                            selected = group
+                            groupTitle = ""
+                            groupUsernames = ""
+                            showNewGroup = false
+                        } catch (e: Exception) {
+                            groupError = e.message ?: "No se pudo crear el grupo."
+                        } finally { busy = false }
                     }
-                }, enabled = !busy) { Text("Crear grupo", color = Mint) }
+                }, enabled = !busy) { Text(if (busy) "Creando…" else "Crear grupo", color = Mint) }
             },
             dismissButton = { TextButton(onClick = { showNewGroup = false }) { Text("Cancelar", color = Muted) } },
             containerColor = Panel
@@ -489,21 +504,33 @@ IMPORTANTE: documento en BORRADOR. No es una política definitiva. Deben complet
 
     if (showNewChat) {
         AlertDialog(
-            onDismissRequest = { showNewChat = false },
+            onDismissRequest = { if (!busy) showNewChat = false },
             title = { Text("Nuevo chat", color = Txt) },
             text = {
-                OutlinedTextField(newUsername, { newUsername = it }, label = { Text("Usuario de CAJUMA") }, placeholder = { Text("@usuario") }, singleLine = true)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(newUsername, { newUsername = it; chatError = "" }, modifier = Modifier.fillMaxWidth(), label = { Text("Usuario de CAJUMA") }, placeholder = { Text("@usuario") }, singleLine = true)
+                    Text("La otra persona debe tener una cuenta CAJUMA creada y confirmada.", color = Muted, fontSize = 12.sp)
+                    if (chatError.isNotBlank()) Text(chatError, color = Color(0xFFB3261E), fontSize = 12.sp)
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint)
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    runTask {
-                        val chat = api.createDirectConversation(newUsername)
-                        conversations.add(0, chat)
-                        selected = chat
-                        newUsername = ""
-                        showNewChat = false
+                    scope.launch {
+                        busy = true
+                        chatError = ""
+                        try {
+                            if (newUsername.trim().isBlank()) throw IllegalArgumentException("Escribe el nombre de usuario.")
+                            val chat = api.createDirectConversation(newUsername)
+                            conversations.add(0, chat)
+                            selected = chat
+                            newUsername = ""
+                            showNewChat = false
+                        } catch (e: Exception) {
+                            chatError = e.message ?: "No se pudo crear el chat."
+                        } finally { busy = false }
                     }
-                }) { Text("Crear", color = Mint) }
+                }, enabled = !busy) { Text(if (busy) "Creando…" else "Crear", color = Mint) }
             },
             dismissButton = { TextButton(onClick = { showNewChat = false }) { Text("Cancelar", color = Muted) } },
             containerColor = Panel
