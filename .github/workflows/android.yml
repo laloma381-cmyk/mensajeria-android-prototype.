@@ -7,9 +7,17 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: cajuma-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,9 +34,15 @@ jobs:
         env:
           CAJUMA_SUPABASE_URL: ${{ secrets.CAJUMA_SUPABASE_URL }}
           CAJUMA_SUPABASE_ANON_KEY: ${{ secrets.CAJUMA_SUPABASE_ANON_KEY }}
-        run: gradle assembleDebug
+        run: gradle --no-daemon --stacktrace assembleDebug
+      - name: Verify APK
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: cajuma-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
