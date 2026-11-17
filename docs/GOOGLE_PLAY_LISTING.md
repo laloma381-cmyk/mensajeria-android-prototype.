@@ -1,37 +1,44 @@
-# CAJUMA — ficha de Google Play (borrador)
+# CAJUMA — ficha de Google Play
+
+**Borrador comercial para la versión completa. No publicar hasta que las funciones indicadas estén implementadas, probadas y disponibles en producción.**
 
 ## Nombre
 CAJUMA – Comunicación Familiar
 
 ## Frase breve (máx. 80 caracteres)
-Chats, fotos y videollamadas para estar cerca de tu familia.
+Conecta a tu familia con mensajes y recuerdos compartidos.
 
-## Descripción completa
-La familia, siempre cerca.
+## Descripción completa — versión objetivo
+**La familia, siempre cerca.**
 
-CAJUMA es un espacio de comunicación pensado para mantener a la familia conectada desde el móvil. Habla en privado, participa en grupos familiares y comparte los momentos que queréis recordar.
+CAJUMA es un espacio de comunicación familiar para mantener el contacto con las personas que más quieres, compartir momentos y estar presente aunque estéis lejos.
 
-**Habla con los tuyos**
-- Conversaciones privadas y grupos familiares.
+**💬 Conversaciones para toda la familia**
+- Chats privados y grupos familiares.
 - Mensajes para compartir noticias, planes y recuerdos.
-- Directorio para encontrar a tus familiares dentro de CAJUMA.
+- Directorio para encontrar a tus familiares y abrir una conversación.
 
-**Comparte momentos**
-- Comparte fotografías y vídeos en tus conversaciones.
-- Reúne los recuerdos familiares en un mismo espacio.
-- Mantén tus conversaciones organizadas.
+**📸 Fotos, vídeos y recuerdos**
+- Comparte fotografías, vídeos y notas de voz.
+- Consulta los archivos compartidos en las conversaciones.
+- Guarda los momentos familiares en una galería organizada.
 
-**Llamadas y videollamadas**
-- La experiencia está diseñada para incorporar llamadas individuales y grupales.
-- Las funciones de voz y vídeo solo deben anunciarse como disponibles cuando el servicio de llamadas esté desplegado y probado.
+**📹 Llamadas y videollamadas**
+- Llamadas de voz individuales.
+- Videollamadas entre dos personas.
+- Videollamadas grupales para reuniros desde distintos lugares.
+- Controles para activar o silenciar cámara y micrófono.
 
-**Privacidad y control**
-- Cuenta personal y acceso autenticado.
-- Controles de acceso a las conversaciones.
-- Información clara sobre las condiciones y el tratamiento de datos.
-- Puedes consultar la política de privacidad antes de registrarte.
+**🔒 Privacidad y control**
+- Acceso mediante cuenta personal.
+- Conversaciones y archivos protegidos mediante controles de acceso.
+- Condiciones de uso y política de privacidad disponibles antes del registro.
+- Opciones para gestionar la cuenta y solicitar su eliminación.
 
-CAJUMA no es un servicio de emergencias. La disponibilidad de funciones depende de la versión instalada y de la conexión a Internet.
+CAJUMA está diseñada para que la comunicación familiar sea sencilla y cercana. Necesitas conexión a Internet para utilizar las funciones en línea. CAJUMA no es un servicio de emergencias.
+
+## Texto prudente para la versión actual de pruebas
+CAJUMA permite crear una cuenta, iniciar sesión y mantener conversaciones privadas mediante mensajes de texto. Las funciones de grupos, galería, archivos multimedia y llamadas se incorporarán en próximas versiones y no deben anunciarse como disponibles hasta superar sus pruebas.
 
 ## Categoría sugerida
 Comunicación
@@ -39,5 +46,5 @@ Comunicación
 ## Etiquetas sugeridas
 Familia, mensajería, chat, fotos, videollamadas, comunicación
 
-## Nota antes de publicar
-No publicar esta ficha como descripción de funciones ya disponibles hasta completar pruebas reales. Confirmar proveedor de llamadas, notificaciones, subida multimedia, política de privacidad pública, datos del responsable, correo de soporte, clasificación de contenido, formulario Data safety y proceso de eliminación de cuenta.
+## Nota de publicación
+La descripción objetivo solo se publicará cuando todas las funciones enumeradas estén desplegadas y probadas. Confirmar notificaciones, almacenamiento, videollamadas, política de privacidad pública, datos del responsable, correo de soporte, clasificación de contenido, formulario Data safety y proceso de eliminación de cuenta.
