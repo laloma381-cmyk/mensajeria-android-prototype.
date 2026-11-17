@@ -164,7 +164,7 @@ private fun CajumaApp(authCallback: Uri?) {
     Surface(Modifier.fillMaxSize(), color = Bg) {
         if (recoveryMode) {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 28.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -197,7 +197,7 @@ private fun CajumaApp(authCallback: Uri?) {
             }
         } else if (session == null) {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 28.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -251,9 +251,10 @@ private fun CajumaApp(authCallback: Uri?) {
                 Button(
                     onClick = {
                         runTask {
-                            if (!legalAccepted) throw IllegalArgumentException("Debes aceptar las condiciones y la política de privacidad para continuar.")
-                            if (email.isBlank() || password.length < 6) throw IllegalArgumentException("Introduce un correo y una contraseña de al menos 6 caracteres.")
+                            if (email.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) throw IllegalArgumentException("Introduce un correo electrónico válido.")
+                            if (password.length < 6) throw IllegalArgumentException("La contraseña debe tener al menos 6 caracteres.")
                             if (registerMode) {
+                                if (!legalAccepted) throw IllegalArgumentException("Debes aceptar las condiciones y la política de privacidad para crear una cuenta.")
                                 if (displayName.isBlank() || username.isBlank()) throw IllegalArgumentException("Completa el nombre y el usuario.")
                                 notice = api.signUp(email, password, displayName, username)
                                 if (api.user != null) {
@@ -262,7 +263,6 @@ private fun CajumaApp(authCallback: Uri?) {
                                 }
                             } else {
                                 api.signIn(email, password)
-                                api.recordConsent()
                                 session = api.user
                             }
                         }
