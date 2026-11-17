@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +64,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun CajumaApp(authCallback: Uri?) {
-    val api = remember { SupabaseApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
+    val context = LocalContext.current
+    val api = remember { SupabaseApi(context, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<CajumaUser?>(null) }
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
@@ -84,6 +86,16 @@ private fun CajumaApp(authCallback: Uri?) {
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
 
+
+    LaunchedEffect(Unit) {
+        if (authCallback == null) {
+            busy = true
+            runCatching { api.restoreSavedSession() }
+                .onSuccess { restored -> if (restored) session = api.user }
+                .onFailure { notice = it.message ?: "No se pudo restaurar la sesión." }
+            busy = false
+        }
+    }
 
     LaunchedEffect(authCallback) {
         val callback = authCallback ?: return@LaunchedEffect
