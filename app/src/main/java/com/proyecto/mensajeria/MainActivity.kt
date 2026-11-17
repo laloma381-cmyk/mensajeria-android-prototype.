@@ -1,6 +1,8 @@
 package com.proyecto.mensajeria
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -15,6 +17,8 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -23,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -35,20 +40,29 @@ private val Muted = Color(0xFFA9BACB)
 private val Txt = Color(0xFFF4F8FC)
 
 class MainActivity : ComponentActivity() {
+    private var authCallback by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        authCallback = intent?.data
         window.statusBarColor = android.graphics.Color.rgb(9, 19, 31)
         window.navigationBarColor = android.graphics.Color.rgb(9, 19, 31)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Bg, background = Bg, surface = Panel, onSurface = Txt)) {
-                CajumaApp()
+                CajumaApp(authCallback)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        authCallback = intent.data
     }
 }
 
 @Composable
-private fun CajumaApp() {
+private fun CajumaApp(authCallback: Uri?) {
     val api = remember { SupabaseApi(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<CajumaUser?>(null) }
@@ -57,6 +71,7 @@ private fun CajumaApp() {
     val messages = remember { mutableStateListOf<CajumaMessage>() }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var displayName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var newUsername by remember { mutableStateOf("") }
@@ -65,6 +80,27 @@ private fun CajumaApp() {
     var showNewChat by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+
+
+    LaunchedEffect(authCallback) {
+        val callback = authCallback ?: return@LaunchedEffect
+        val raw = listOf(callback.encodedQuery.orEmpty(), callback.encodedFragment.orEmpty()).filter { it.isNotBlank() }.joinToString("&")
+        val params = raw.split("&").mapNotNull { part ->
+            val pieces = part.split("=", limit = 2)
+            if (pieces.size == 2) Uri.decode(pieces[0]) to Uri.decode(pieces[1]) else null
+        }.toMap()
+        val access = params["access_token"].orEmpty()
+        val refresh = params["refresh_token"].orEmpty()
+        val error = params["error_description"] ?: params["error"]
+        if (error != null) notice = "No se pudo confirmar el correo: " + Uri.decode(error.replace("+", "%20"))
+        else if (access.isNotBlank()) {
+            busy = true
+            runCatching { api.restoreSession(access, refresh) }
+                .onSuccess { session = api.user; notice = "Correo confirmado. Bienvenido a CAJUMA." }
+                .onFailure { notice = it.message ?: "Correo confirmado, pero no se pudo iniciar la sesión. Entra con tu correo y contraseña." }
+            busy = false
+        }
+    }
 
     fun runTask(task: suspend () -> Unit) {
         scope.launch {
@@ -115,7 +151,23 @@ private fun CajumaApp() {
                     OutlinedTextField(username, { username = it.trimStart('@') }, Modifier.fillMaxWidth(), label = { Text("Nombre de usuario único") }, singleLine = true)
                 }
                 OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, singleLine = true)
-                OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Contraseña") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Contraseña") },
+                    singleLine = true,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (passwordVisible) "Ocultar contraseña" else "Mostrar contraseña",
+                                tint = Mint
+                            )
+                        }
+                    }
+                )
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = {
