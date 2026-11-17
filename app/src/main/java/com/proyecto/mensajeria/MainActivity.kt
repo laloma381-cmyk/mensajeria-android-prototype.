@@ -379,7 +379,13 @@ private fun CajumaApp(authCallback: Uri?) {
             onDismissRequest = { showLegalInfo = false },
             title = { Text("Privacidad y condiciones", color = Txt) },
             text = { Text("Al continuar aceptas las Condiciones de uso y la Política de privacidad de CAJUMA (versiones 1.0). Supabase gestiona cuentas, perfiles y mensajes. Los permisos de cámara, micrófono y archivos se solicitarán cuando utilices esas funciones. No se debe afirmar que las llamadas tienen cifrado de extremo a extremo ni que el servicio está disponible permanentemente. Antes de publicar, el responsable debe completar y publicar los documentos legales definitivos y sus datos de contacto.", color = Txt, fontSize = 13.sp) },
-            confirmButton = { TextButton(onClick = { showLegalInfo = false }) { Text("Cerrar", color = Mint) } },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/laloma381-cmyk/mensajeria-android-prototype./blob/feature/cajuma-familia-videochat-design/docs/TERMS_OF_USE_DRAFT.md"))) }) { Text("Condiciones", color = Mint) }
+                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/laloma381-cmyk/mensajeria-android-prototype./blob/feature/cajuma-familia-videochat-design/docs/PRIVACY_POLICY_DRAFT.md"))) }) { Text("Privacidad", color = Mint) }
+                    TextButton(onClick = { showLegalInfo = false }) { Text("Cerrar", color = Mint) }
+                }
+            },
             containerColor = Color.White
         )
     }
