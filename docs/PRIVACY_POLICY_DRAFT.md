@@ -11,7 +11,7 @@ Contacto de soporte: [CORREO DE SOPORTE].
 
 ## 2. Datos que puede tratar la aplicación
 Según las funciones que el usuario utilice, CAJUMA puede tratar:
-- Datos de cuenta: correo electrónico, identificador de usuario, nombre visible y nombre de usuario.
+- Datos de cuenta: correo electrónico, identificador de usuario, nombre visible y nombre de usuario. El registro no solicita número de teléfono y CAJUMA no lo exige para crear o utilizar una cuenta.
 - Datos de perfil: fotografía y descripción, si el usuario las añade.
 - Comunicaciones: mensajes, fecha y hora, participantes y metadatos necesarios para entregar y mostrar conversaciones.
 - Archivos compartidos: fotografías, vídeos, audios y documentos que el usuario decida enviar.
