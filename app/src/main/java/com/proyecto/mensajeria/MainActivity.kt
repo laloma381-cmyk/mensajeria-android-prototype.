@@ -85,6 +85,7 @@ private fun CajumaApp(authCallback: Uri?) {
     var messageDraft by remember { mutableStateOf("") }
     var registerMode by remember { mutableStateOf(false) }
     var showNewChat by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf("Inicio") }
     var showNewGroup by remember { mutableStateOf(false) }
     var groupTitle by remember { mutableStateOf("") }
     var groupUsernames by remember { mutableStateOf("") }
@@ -299,54 +300,232 @@ private fun CajumaApp(authCallback: Uri?) {
                 Text("Las cuentas y los mensajes se gestionan en Supabase.", color = Muted, fontSize = 11.sp)
             }
         } else if (selected == null) {
-            Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().background(Panel).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxSize().background(Bg)) {
+                Row(
+                    Modifier.fillMaxWidth().background(Panel).padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column(Modifier.weight(1f)) {
-                        Text("CAJUMA", color = Mint, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text("Tus conversaciones", color = Txt, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("CAJUMA", color = Mint, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.5.sp, fontSize = 15.sp)
+                        Text(
+                            when (activeTab) {
+                                "Inicio" -> "Tu espacio familiar"
+                                "Chats" -> "Tus conversaciones"
+                                "Familia" -> "Tu familia"
+                                "Recuerdos" -> "Momentos compartidos"
+                                else -> "Tu cuenta"
+                            },
+                            color = Txt, fontSize = 21.sp, fontWeight = FontWeight.Bold
+                        )
                     }
-                    IconButton(onClick = { runTask { conversations.clear(); conversations.addAll(api.loadConversations()) } }) {
-                        androidx.compose.material3.Icon(Icons.Default.Refresh, "Actualizar", tint = Mint)
-                    }
-                    TextButton(onClick = { runTask { try { api.signOut() } finally { session = null; selected = null; conversations.clear() } } }) { Text("Salir", color = Muted) }
-                }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Mensajes", color = Txt, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { chatError = ""; showNewChat = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
-                            androidx.compose.material3.Icon(Icons.Default.Add, null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Nuevo chat", maxLines = 1)
-                        }
-                        OutlinedButton(onClick = { groupError = ""; showNewGroup = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
-                            Text("Nuevo grupo", color = Mint, maxLines = 1)
-                        }
+                    Box(Modifier.size(44.dp).background(CardBg, CircleShape), contentAlignment = Alignment.Center) {
+                        Text(session!!.email.take(1).uppercase(), color = Mint, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     }
                 }
-                if (conversations.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Todavía no tienes conversaciones. Pulsa «Nuevo chat» para buscar a alguien por su usuario.", color = Muted, modifier = Modifier.padding(28.dp))
-                    }
-                } else {
-                    LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
-                        items(conversations, key = { it.id }) { chat ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable { selected = chat }.padding(vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                when (activeTab) {
+                    "Inicio" -> LazyColumn(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        item {
+                            Card(
+                                Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(24.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF087F80))
                             ) {
-                                Box(Modifier.size(48.dp).background(CardBg, CircleShape), contentAlignment = Alignment.Center) {
-                                    Text(chat.title.take(1).uppercase(), color = Mint, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                                }
-                                Column(Modifier.weight(1f).padding(start = 13.dp)) {
-                                    Text(chat.title, color = Txt, fontWeight = FontWeight.SemiBold)
-                                    Text(if (chat.isGroup) "Grupo" else "Conversación privada", color = Muted, fontSize = 12.sp)
+                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("La familia, siempre cerca", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                    Text("Un lugar privado para hablar, compartir y guardar vuestros momentos.", color = Color.White.copy(alpha = .88f), fontSize = 13.sp)
+                                    Button(
+                                        onClick = { activeTab = "Chats"; showNewChat = true; chatError = "" },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Mint)
+                                    ) { Text("Empezar una conversación") }
                                 }
                             }
-                            HorizontalDivider(color = Txt.copy(alpha = .07f))
+                        }
+                        item { Text("Accesos rápidos", color = Txt, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                        item {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Card(Modifier.weight(1f).clickable { activeTab = "Chats" }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("💬", fontSize = 24.sp)
+                                        Text("Mensajes", color = Txt, fontWeight = FontWeight.Bold)
+                                        Text("${conversations.size} conversaciones", color = Muted, fontSize = 11.sp)
+                                    }
+                                }
+                                Card(Modifier.weight(1f).clickable { activeTab = "Familia" }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("👨‍👩‍👧‍👦", fontSize = 24.sp)
+                                        Text("Familia", color = Txt, fontWeight = FontWeight.Bold)
+                                        Text("Grupos y miembros", color = Muted, fontSize = 11.sp)
+                                    }
+                                }
+                                Card(Modifier.weight(1f).clickable { activeTab = "Recuerdos" }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("📷", fontSize = 24.sp)
+                                        Text("Álbum", color = Txt, fontWeight = FontWeight.Bold)
+                                        Text("Recuerdos", color = Muted, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                        item { Text("Tus últimos chats", color = Txt, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                        if (conversations.isEmpty()) {
+                            item {
+                                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("💬", fontSize = 32.sp)
+                                        Text("Aquí aparecerán tus conversaciones", color = Txt, fontWeight = FontWeight.SemiBold)
+                                        Text("Crea un chat o un grupo para empezar.", color = Muted, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        } else {
+                            items(conversations.take(5), key = { it.id }) { chat ->
+                                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable { selected = chat }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(44.dp).background(CardBg, CircleShape), contentAlignment = Alignment.Center) {
+                                        Text(chat.title.take(1).uppercase(), color = Mint, fontWeight = FontWeight.Bold)
+                                    }
+                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                        Text(chat.title, color = Txt, fontWeight = FontWeight.SemiBold)
+                                        Text(if (chat.isGroup) "Grupo familiar" else "Chat privado", color = Muted, fontSize = 12.sp)
+                                    }
+                                    Text("›", color = Mint, fontSize = 25.sp)
+                                }
+                            }
+                        }
+                    }
+                    "Chats" -> Column(Modifier.weight(1f).fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { chatError = ""; showNewChat = true }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color.White)) { Text("+ Nuevo chat") }
+                            OutlinedButton(onClick = { groupError = ""; showNewGroup = true }, Modifier.weight(1f)) { Text("+ Nuevo grupo", color = Mint) }
+                        }
+                        if (conversations.isEmpty()) {
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(28.dp)) {
+                                    Text("💬", fontSize = 44.sp)
+                                    Spacer(Modifier.height(10.dp))
+                                    Text("Todavía no tienes conversaciones", color = Txt, fontWeight = FontWeight.Bold)
+                                    Text("Busca a un familiar por su nombre de usuario o crea un grupo.", color = Muted, fontSize = 13.sp)
+                                }
+                            }
+                        } else {
+                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                                items(conversations, key = { it.id }) { chat ->
+                                    Row(Modifier.fillMaxWidth().clickable { selected = chat }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(48.dp).background(CardBg, CircleShape), contentAlignment = Alignment.Center) { Text(chat.title.take(1).uppercase(), color = Mint, fontWeight = FontWeight.Bold, fontSize = 19.sp) }
+                                        Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                                            Text(chat.title, color = Txt, fontWeight = FontWeight.SemiBold)
+                                            Text(if (chat.isGroup) "Grupo familiar" else "Conversación privada", color = Muted, fontSize = 12.sp)
+                                        }
+                                        Text("›", color = Mint, fontSize = 24.sp)
+                                    }
+                                    HorizontalDivider(color = Txt.copy(alpha = .08f))
+                                }
+                            }
+                        }
+                    }
+                    "Familia" -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item {
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.padding(18.dp)) {
+                                    Text("👨‍👩‍👧‍👦", fontSize = 34.sp)
+                                    Text("Un espacio para los tuyos", color = Txt, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                    Text("Crea grupos familiares e invita a las personas importantes para ti.", color = Muted, fontSize = 13.sp)
+                                    Spacer(Modifier.height(10.dp))
+                                    Button(onClick = { groupError = ""; showNewGroup = true }, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color.White)) { Text("Crear grupo familiar") }
+                                }
+                            }
+                        }
+                        item { Text("Tus grupos", color = Txt, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+                        val groups = conversations.filter { it.isGroup }
+                        if (groups.isEmpty()) item { Text("Todavía no has creado grupos.", color = Muted, fontSize = 13.sp) }
+                        items(groups, key = { it.id }) { group ->
+                            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable { selected = group }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("👥", fontSize = 25.sp)
+                                Text(group.title, Modifier.weight(1f).padding(start = 12.dp), color = Txt, fontWeight = FontWeight.SemiBold)
+                                Text("›", color = Mint, fontSize = 24.sp)
+                            }
+                        }
+                    }
+                    "Recuerdos" -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item {
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardBg), shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.padding(18.dp)) {
+                                    Text("📸", fontSize = 36.sp)
+                                    Text("Álbum familiar", color = Txt, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    Text("Un espacio para conservar fotos, vídeos y momentos compartidos.", color = Muted, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                        item {
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("🌿", fontSize = 34.sp)
+                                    Text("Vuestros recuerdos estarán aquí", color = Txt, fontWeight = FontWeight.SemiBold)
+                                    Text("El álbum visual está diseñado. La subida y sincronización de archivos se conectará en la siguiente fase.", color = Muted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    "Llamadas" -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item {
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE2F1EC)), shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.padding(18.dp)) {
+                                    Text("📹", fontSize = 36.sp)
+                                    Text("Llamadas familiares", color = Txt, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    Text("La experiencia de llamadas de voz y vídeo por Internet, sin necesitar tarjeta SIM.", color = Muted, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                        item {
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("☎", fontSize = 34.sp)
+                                    Text("Sin llamadas todavía", color = Txt, fontWeight = FontWeight.SemiBold)
+                                    Text("La pantalla está preparada. Falta integrar el servicio de videollamadas y las notificaciones de llamadas entrantes.", color = Muted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item {
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Mi cuenta", color = Txt, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                                    Text(session!!.email, color = Muted, fontSize = 13.sp)
+                                    Text("Acceso mediante correo electrónico. No necesitas número de teléfono ni tarjeta SIM.", color = Muted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        item {
+                            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("Privacidad y seguridad", color = Txt, fontWeight = FontWeight.Bold)
+                                    Text("Condiciones de uso · Política de privacidad · Permisos de la aplicación", color = Muted, fontSize = 12.sp)
+                                    TextButton(onClick = { showLegalInfo = true }) { Text("Consultar documentos", color = Mint) }
+                                }
+                            }
+                        }
+                        item {
+                            OutlinedButton(onClick = { runTask { conversations.clear(); conversations.addAll(api.loadConversations()) } }, Modifier.fillMaxWidth()) { Text("Actualizar conversaciones") }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = { runTask { try { api.signOut() } finally { session = null; selected = null; conversations.clear() } } }, Modifier.fillMaxWidth()) { Text("Cerrar sesión") }
+                            Text("CAJUMA · Comunicación familiar · Versión 0.8.0", Modifier.padding(top = 12.dp), color = Muted, fontSize = 11.sp)
                         }
                     }
                 }
-                if (notice.isNotBlank()) Text(notice, color = Color(0xFFFF8A80), modifier = Modifier.padding(12.dp))
+                NavigationBar(containerColor = Panel, contentColor = Mint) {
+                    listOf("Inicio", "Chats", "Familia", "Recuerdos", "Llamadas", "Perfil").forEach { tab ->
+                        NavigationBarItem(
+                            selected = activeTab == tab,
+                            onClick = { activeTab = tab },
+                            icon = { Text(when (tab) { "Inicio" -> "⌂"; "Chats" -> "✉"; "Familia" -> "♧"; "Recuerdos" -> "▧"; "Llamadas" -> "☎"; else -> "●" }, fontSize = 18.sp) },
+                            label = { Text(tab, fontSize = 9.sp, maxLines = 1) }
+                        )
+                    }
+                }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
