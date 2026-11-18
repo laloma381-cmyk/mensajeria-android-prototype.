@@ -8,10 +8,14 @@ import org.jitsi.meet.sdk.JitsiMeetConferenceOptions
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Refresh
@@ -38,6 +43,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import coil.compose.AsyncImage
 
 private val Bg = Color(0xFF09131F)
 private val Panel = Color(0xFF142536)
@@ -91,6 +97,7 @@ private fun CajumaApp(authCallback: Uri?) {
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
     val conversations = remember { mutableStateListOf<CajumaConversation>() }
     val messages = remember { mutableStateListOf<CajumaMessage>() }
+    val sharedImages = remember { mutableStateListOf<CajumaMedia>() }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -105,6 +112,16 @@ private fun CajumaApp(authCallback: Uri?) {
     var showNewChat by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val chat = selected
+        if (uri != null && chat != null) runTask {
+            api.uploadConversationImage(context, chat.id, uri)
+            sharedImages.clear()
+            sharedImages.addAll(api.loadConversationImages(chat.id))
+            notice = "Foto enviada al chat."
+        }
+    }
 
 
     LaunchedEffect(Unit) {
@@ -168,6 +185,9 @@ private fun CajumaApp(authCallback: Uri?) {
                     val fresh = api.loadMessages(conversationId)
                     messages.clear()
                     messages.addAll(fresh)
+                    val photos = api.loadConversationImages(conversationId)
+                    sharedImages.clear()
+                    sharedImages.addAll(photos)
                 }.onFailure { notice = it.message ?: "No se pudieron actualizar los mensajes." }
                 kotlinx.coroutines.delay(4000)
             }
@@ -349,6 +369,14 @@ private fun CajumaApp(authCallback: Uri?) {
                         androidx.compose.material3.Icon(Icons.Default.Refresh, "Actualizar", tint = Mint)
                     }
                 }
+                if (sharedImages.isNotEmpty()) {
+                    Text("Fotos compartidas", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sharedImages.forEach { photo ->
+                            AsyncImage(model = photo.url, contentDescription = photo.fileName, modifier = Modifier.size(112.dp).background(CardBg, RoundedCornerShape(12.dp)))
+                        }
+                    }
+                }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(messages, key = { it.id }) { msg ->
                         val mine = msg.senderId == session!!.id
@@ -362,6 +390,9 @@ private fun CajumaApp(authCallback: Uri?) {
                     }
                 }
                 Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) {
+                        androidx.compose.material3.Icon(Icons.Default.AddPhotoAlternate, "Adjuntar foto", tint = Mint)
+                    }
                     OutlinedTextField(messageDraft, { messageDraft = it }, Modifier.weight(1f), placeholder = { Text("Escribe un mensaje…") }, maxLines = 4)
                     IconButton(
                         enabled = messageDraft.isNotBlank() && !busy,
