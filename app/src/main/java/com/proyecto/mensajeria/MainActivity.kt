@@ -334,13 +334,13 @@ private fun CajumaApp(authCallback: Uri?) {
                         Text("Mensajes guardados en la nube", color = Muted, fontSize = 11.sp)
                     }
                     IconButton(onClick = {
-                        runCatching { launchCajumaCall(context, selected!!, audioOnly = true) }
+                        runCatching { launchCajumaCall(context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada desde esta pantalla."), selected!!, audioOnly = true) }
                             .onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
                     }) {
                         androidx.compose.material3.Icon(Icons.Default.Call, "Llamada de audio", tint = Mint)
                     }
                     IconButton(onClick = {
-                        runCatching { launchCajumaCall(context, selected!!, audioOnly = false) }
+                        runCatching { launchCajumaCall(context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada desde esta pantalla."), selected!!, audioOnly = false) }
                             .onFailure { notice = "No se pudo iniciar la videollamada: ${it.message ?: "error desconocido"}" }
                     }) {
                         androidx.compose.material3.Icon(Icons.Default.Videocam, "Videollamada", tint = Mint)
