@@ -163,19 +163,14 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     suspend fun createDirectConversation(username: String): CajumaConversation = withContext(Dispatchers.IO) {
-        val current = user ?: throw IOException("Inicia sesión de nuevo.")
-        val (otherId, otherName) = findUser(username)
-        if (otherId == current.id) throw IOException("No puedes abrir un chat contigo mismo.")
-        val created = request("/rest/v1/conversations?select=id,title,is_group", "POST",
-            JSONObject().put("title", otherName).put("is_group", false).put("created_by", current.id).toString(),
-            prefer = "return=representation")
-        val row = created?.optJSONArray("data")?.optJSONObject(0) ?: throw IOException("No se pudo crear la conversación.")
-        val id = row.getString("id")
-        val members = JSONArray()
-            .put(JSONObject().put("conversation_id", id).put("user_id", current.id).put("member_role", "owner"))
-            .put(JSONObject().put("conversation_id", id).put("user_id", otherId))
-        request("/rest/v1/conversation_members", "POST", members.toString(), prefer = "return=minimal")
-        CajumaConversation(id, otherName, false)
+        if (user == null) throw IOException("Inicia sesión de nuevo.")
+        val name = username.trim().removePrefix("@")
+        if (name.isBlank()) throw IOException("Escribe el nombre de usuario.")
+        val payload = JSONObject().put("p_username", name)
+        val created = request("/rest/v1/rpc/cajuma_create_direct_conversation", "POST", payload.toString())
+        val row = created?.optJSONArray("data")?.optJSONObject(0)
+            ?: throw IOException("Supabase no devolvió la conversación creada.")
+        CajumaConversation(row.getString("id"), row.optString("title").ifBlank { name }, row.optBoolean("is_group"))
     }
 
     suspend fun loadConversations(): List<CajumaConversation> = withContext(Dispatchers.IO) {
