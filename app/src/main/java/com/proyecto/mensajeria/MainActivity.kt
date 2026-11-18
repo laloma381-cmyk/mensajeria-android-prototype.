@@ -1,7 +1,7 @@
 package com.proyecto.mensajeria
 
 import android.os.Bundle
-import android.content.Context
+import android.app.Activity
 import java.net.URL
 import org.jitsi.meet.sdk.JitsiMeetActivity
 import org.jitsi.meet.sdk.JitsiMeetConferenceOptions
@@ -46,7 +46,7 @@ private val Mint = Color(0xFF55E2BD)
 private val Muted = Color(0xFFA9BACB)
 private val Txt = Color(0xFFF4F8FC)
 
-private fun launchCajumaCall(context: Context, conversation: CajumaConversation, audioOnly: Boolean) {
+private fun launchCajumaCall(context: Activity, conversation: CajumaConversation, audioOnly: Boolean) {
     val room = "cajuma-" + conversation.id.replace("-", "")
     val options = JitsiMeetConferenceOptions.Builder()
         .setServerURL(URL("https://meet.jit.si"))
