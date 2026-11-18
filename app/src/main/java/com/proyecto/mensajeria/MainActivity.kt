@@ -1,6 +1,10 @@
 package com.proyecto.mensajeria
 
 import android.os.Bundle
+import android.content.Context
+import java.net.URL
+import org.jitsi.meet.sdk.JitsiMeetActivity
+import org.jitsi.meet.sdk.JitsiMeetConferenceOptions
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -15,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Visibility
@@ -39,6 +45,20 @@ private val CardBg = Color(0xFF1B3043)
 private val Mint = Color(0xFF55E2BD)
 private val Muted = Color(0xFFA9BACB)
 private val Txt = Color(0xFFF4F8FC)
+
+private fun launchCajumaCall(context: Context, conversation: CajumaConversation, audioOnly: Boolean) {
+    val room = "cajuma-" + conversation.id.replace("-", "")
+    val options = JitsiMeetConferenceOptions.Builder()
+        .setServerURL(URL("https://meet.jit.si"))
+        .setRoom(room)
+        .setAudioOnly(audioOnly)
+        .setAudioMuted(false)
+        .setVideoMuted(audioOnly)
+        .setFeatureFlag("welcomepage.enabled", false)
+        .setConfigOverride("requireDisplayName", true)
+        .build()
+    JitsiMeetActivity.launch(context, options)
+}
 
 class MainActivity : ComponentActivity() {
     private var authCallback by mutableStateOf<Uri?>(null)
@@ -312,6 +332,18 @@ private fun CajumaApp(authCallback: Uri?) {
                     Column(Modifier.weight(1f)) {
                         Text(selected!!.title, color = Txt, fontWeight = FontWeight.Bold)
                         Text("Mensajes guardados en la nube", color = Muted, fontSize = 11.sp)
+                    }
+                    IconButton(onClick = {
+                        runCatching { launchCajumaCall(context, selected!!, audioOnly = true) }
+                            .onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
+                    }) {
+                        androidx.compose.material3.Icon(Icons.Default.Call, "Llamada de audio", tint = Mint)
+                    }
+                    IconButton(onClick = {
+                        runCatching { launchCajumaCall(context, selected!!, audioOnly = false) }
+                            .onFailure { notice = "No se pudo iniciar la videollamada: ${it.message ?: "error desconocido"}" }
+                    }) {
+                        androidx.compose.material3.Icon(Icons.Default.Videocam, "Videollamada", tint = Mint)
                     }
                     IconButton(onClick = { runTask { messages.clear(); messages.addAll(api.loadMessages(selected!!.id)) } }) {
                         androidx.compose.material3.Icon(Icons.Default.Refresh, "Actualizar", tint = Mint)
