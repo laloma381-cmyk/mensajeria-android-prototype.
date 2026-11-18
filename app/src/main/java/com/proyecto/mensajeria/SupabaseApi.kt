@@ -1,6 +1,8 @@
 package com.proyecto.mensajeria
 
 import android.content.Context
+import android.net.Uri
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -15,6 +17,7 @@ import java.util.concurrent.TimeUnit
 data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
 data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean)
 data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
+data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String)
 
 class SupabaseApi(context: Context, private val projectUrl: String, private val anonKey: String) {
     private val sessionStore = CajumaSessionStore(context.applicationContext)
@@ -202,6 +205,54 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=minimal")
     }
 
+    suspend fun uploadConversationImage(context: Context, conversationId: String, uri: Uri) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri)?.lowercase() ?: "image/jpeg"
+        if (mime !in setOf("image/jpeg", "image/png", "image/webp")) throw IOException("Selecciona una foto JPG, PNG o WEBP.")
+        val bytes = resolver.openInputStream(uri)?.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > 15 * 1024 * 1024) throw IOException("La foto supera el límite de 15 MB.")
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        } ?: throw IOException("No se pudo leer la foto seleccionada.")
+        if (bytes.isEmpty()) throw IOException("La foto está vacía.")
+        val extension = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+        val fileName = "photo-${System.currentTimeMillis()}.$extension"
+        val path = "$conversationId/${UUID.randomUUID()}-$fileName"
+        val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val upload = Request.Builder().url(projectUrl.trimEnd('/') + "/storage/v1/object/cajuma-media/" + encodedPath)
+            .header("apikey", anonKey).header("Authorization", "Bearer ${current.accessToken}")
+            .header("Content-Type", mime).header("x-upsert", "false")
+            .post(bytes.toRequestBody(mime.toMediaType())).build()
+        http.newCall(upload).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("No se pudo subir la foto (servidor ${response.code}).")
+        }
+        val metadata = JSONObject().put("conversation_id", conversationId).put("uploaded_by", current.id)
+            .put("storage_path", path).put("media_type", "image").put("file_name", fileName)
+            .put("mime_type", mime).put("size_bytes", bytes.size)
+        request("/rest/v1/conversation_media", "POST", metadata.toString(), prefer = "return=minimal")
+    }
+
+    suspend fun loadConversationImages(conversationId: String): List<CajumaMedia> = withContext(Dispatchers.IO) {
+        val rows = request("/rest/v1/conversation_media?select=id,storage_path,file_name,created_at&conversation_id=eq.$conversationId&media_type=eq.image&order=created_at.asc&limit=100")?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            val path = row.getString("storage_path")
+            val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+            val signed = request("/storage/v1/object/sign/cajuma-media/$encodedPath", "POST", JSONObject().put("expiresIn", 3600).toString())?.optString("signedURL").orEmpty()
+            if (signed.isBlank()) throw IOException("No se pudo generar el enlace privado de una foto.")
+            val url = projectUrl.trimEnd('/') + "/storage/v1" + if (signed.startsWith("/")) signed else "/$signed"
+            CajumaMedia(row.getString("id"), path, url, row.optString("file_name"), row.optString("created_at"))
+        }
+    }
     suspend fun signOut() = withContext(Dispatchers.IO) {
         val current = user
         try {
