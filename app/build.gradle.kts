@@ -4,8 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val cajumaUrl = System.getenv("CAJUMA_SUPABASE_URL")?.takeIf { it.isNotBlank() } ?: "https://cxdfejzmeqrjhzupdhdb.supabase.co"
-val cajumaAnonKey = System.getenv("CAJUMA_SUPABASE_ANON_KEY")?.takeIf { it.isNotBlank() } ?: "sb_publishable_ehPHgUjPgr89ECFdmcTufw_aoOPPx9R"
+// CAJUMA production Supabase project. The publishable key is intended for
+// mobile clients; access to user data is protected by Supabase RLS.
+val cajumaUrl = "https://cxdfejzmeqrjhzupdhdb.supabase.co"
+val cajumaAnonKey = "sb_publishable_ehPHgUjPgr89ECFdmcTufw_aoOPPx9R"
 
 android {
     namespace = "com.proyecto.mensajeria"
@@ -15,8 +17,8 @@ android {
         applicationId = "com.proyecto.mensajeria"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
         buildConfigField("String", "SUPABASE_URL", "\"$cajumaUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$cajumaAnonKey\"")
     }
