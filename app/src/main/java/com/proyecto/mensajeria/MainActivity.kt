@@ -94,6 +94,10 @@ private fun CajumaApp(authCallback: Uri?) {
     val api = remember { SupabaseApi(context, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<CajumaUser?>(null) }
+    var acceptedTerms by remember {
+        mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getBoolean("terms_accepted_v1", false))
+    }
+    var termsChecked by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
     val conversations = remember { mutableStateListOf<CajumaConversation>() }
     val messages = remember { mutableStateListOf<CajumaMessage>() }
@@ -195,7 +199,51 @@ private fun CajumaApp(authCallback: Uri?) {
     }
 
     Surface(Modifier.fillMaxSize(), color = Bg) {
-        if (recoveryMode) {
+        if (!acceptedTerms) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.Start
+            ) {
+                Text("CAJUMA", color = Mint, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Spacer(Modifier.height(18.dp))
+                Text("Antes de entrar", color = Txt, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Text("Lee y acepta las condiciones para utilizar CAJUMA.", color = Muted, fontSize = 14.sp)
+                Spacer(Modifier.height(18.dp))
+                Text("Términos de uso", color = Mint, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(
+                    "CAJUMA permite enviar mensajes y compartir contenido con otros usuarios. Debes utilizarla de forma legal y respetuosa, no enviar contenido ilícito, amenazante o que vulnere derechos de otras personas, y proteger tus credenciales. Eres responsable del contenido que compartes. No utilices la aplicación para emergencias. Las comunicaciones pueden depender de servicios externos y de la conexión a Internet.",
+                    color = Txt, fontSize = 13.sp, lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Privacidad", color = Mint, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(
+                    "Los datos de cuenta, mensajes y archivos se procesan mediante los servicios conectados a CAJUMA para prestar sus funciones. No compartas información sensible si no deseas que la reciban los participantes de la conversación. Puedes dejar de utilizar la aplicación cerrando sesión.",
+                    color = Txt, fontSize = 13.sp, lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = termsChecked,
+                        onCheckedChange = { termsChecked = it },
+                        colors = CheckboxDefaults.colors(checkedColor = Mint, checkmarkColor = Bg, uncheckedColor = Muted)
+                    )
+                    Text("He leído y acepto los términos y condiciones.", color = Txt, fontSize = 13.sp)
+                }
+                Button(
+                    onClick = {
+                        context.getSharedPreferences("cajuma_preferences", 0)
+                            .edit().putBoolean("terms_accepted_v1", true).apply()
+                        acceptedTerms = true
+                    },
+                    enabled = termsChecked,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg, disabledContainerColor = CardBg, disabledContentColor = Muted)
+                ) { Text("Aceptar y continuar", fontWeight = FontWeight.Bold) }
+                Text("No podrás acceder a chats ni a tu cuenta hasta aceptar.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+            }
+        } else if (recoveryMode) {
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
                 verticalArrangement = Arrangement.Center,
