@@ -113,6 +113,15 @@ private fun CajumaApp(authCallback: Uri?) {
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
 
+    fun runTask(task: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            notice = ""
+            try { task() } catch (e: Exception) { notice = e.message ?: "No se pudo completar la operación." }
+            finally { busy = false }
+        }
+    }
+
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val chat = selected
         if (uri != null && chat != null) runTask {
@@ -158,15 +167,6 @@ private fun CajumaApp(authCallback: Uri?) {
                 }
                 .onFailure { notice = it.message ?: "No se pudo validar el enlace. Solicita uno nuevo." }
             busy = false
-        }
-    }
-
-    fun runTask(task: suspend () -> Unit) {
-        scope.launch {
-            busy = true
-            notice = ""
-            try { task() } catch (e: Exception) { notice = e.message ?: "No se pudo completar la operación." }
-            finally { busy = false }
         }
     }
 
