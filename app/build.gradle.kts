@@ -9,6 +9,15 @@ plugins {
 val cajumaUrl = "https://cxdfejzmeqrjhzupdhdb.supabase.co"
 val cajumaAnonKey = "sb_publishable_ehPHgUjPgr89ECFdmcTufw_aoOPPx9R"
 
+val releaseStoreFile = System.getenv("CAJUMA_STORE_FILE")
+val releaseStorePassword = System.getenv("CAJUMA_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("CAJUMA_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("CAJUMA_KEY_PASSWORD")
+val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = "com.proyecto.mensajeria"
     compileSdk = 35
@@ -24,17 +33,21 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file(System.getenv("CAJUMA_STORE_FILE") ?: "")
-            storePassword = System.getenv("CAJUMA_STORE_PASSWORD")
-            keyAlias = System.getenv("CAJUMA_KEY_ALIAS")
-            keyPassword = System.getenv("CAJUMA_KEY_PASSWORD")
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
     buildTypes {
         getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
         }
     }
