@@ -518,6 +518,14 @@ private fun CajumaApp(authCallback: Uri?) {
                 onAddMemory = { memoryPicker.launch("image/*") },
                 stories = stories,
                 onCreateTextStory = { body, background -> runTask { api.createTextStory(body, background); stories.clear(); stories.addAll(api.loadStories()) } },
+                onReplyStory = { story, body -> runTask {
+                    val member = familyMembers.firstOrNull { it.id == story.userId } ?: throw IllegalArgumentException("No se encuentra el familiar para responder.")
+                    val chat = api.createDirectConversation(member.username)
+                    api.sendMessage(chat.id, body)
+                    conversations.removeAll { it.id == chat.id }
+                    conversations.add(0, chat.copy(lastMessage = body))
+                    selected = chat
+                } },
                 onDeleteConversation = { chat ->
                     runTask {
                         api.removeConversationForCurrentUser(chat.id)
@@ -774,6 +782,7 @@ private fun CajumaHomeScreen(
     onAddMemory: () -> Unit,
     stories: List<CajumaStory>,
     onCreateTextStory: (String, Int) -> Unit,
+    onReplyStory: (CajumaStory, String) -> Unit,
     onDeleteConversation: (CajumaConversation) -> Unit,
     onRefresh: () -> Unit,
     onSignOut: () -> Unit,
@@ -796,6 +805,7 @@ private fun CajumaHomeScreen(
     var composeStory by remember { mutableStateOf(false) }
     var storyDraft by remember { mutableStateOf("") }
     var storyColor by remember { mutableIntStateOf(0) }
+    var storyReply by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("Todos") }
     val snackbar = remember { SnackbarHostState() }
     val homeContext = LocalContext.current
@@ -1127,6 +1137,15 @@ private fun CajumaHomeScreen(
                 Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp)) {
                     LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth().height(3.dp), color = Color.White, trackColor = Color.Gray)
                     Text(story.ownerName, color = Color.White, modifier = Modifier.padding(top = 10.dp))
+                }
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = storyReply, onValueChange = { storyReply = it }, modifier = Modifier.weight(1f),
+                        placeholder = { Text("Responder al estado…") }, singleLine = true, shape = CircleShape,
+                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
+                    IconButton(onClick = {
+                        val reply = storyReply.trim()
+                        if (reply.isNotBlank()) { onReplyStory(story, reply); storyReply = ""; storyToView = null }
+                    }, enabled = storyReply.isNotBlank()) { Icon(Icons.Default.Send, "Enviar respuesta", tint = Color.White) }
                 }
                 Text("×", color = Color.White, fontSize = 32.sp, modifier = Modifier.align(Alignment.TopEnd).clickable { storyToView = null }.padding(12.dp))
             }
