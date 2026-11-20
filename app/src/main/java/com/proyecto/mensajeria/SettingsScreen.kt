@@ -45,6 +45,14 @@ private val SettingsTeal = Color(0xFF145E6E)
 private val SettingsMuted = Color(0xFF718187)
 private val SettingsInk = Color(0xFF172B32)
 
+private fun cleanRingtoneTitle(context: Context, uriValue: String): String {
+    if (uriValue.isBlank()) return "Predeterminado"
+    return runCatching {
+        RingtoneManager.getRingtone(context, Uri.parse(uriValue))?.getTitle(context)
+            ?.takeIf { it.isNotBlank() }
+    }.getOrNull() ?: "Tono personalizado"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CajumaSettingsScreen(
@@ -186,14 +194,14 @@ fun CajumaSettingsScreen(
                 SettingsToggle("Sonido de mensajes", messageSound) { messageSound = it; syncPreferences() }
                 SettingsToggle("Vibración", vibration) { vibration = it; syncPreferences() }
                 SettingsToggle("Sonido de llamadas entrantes", callSound) { callSound = it; syncPreferences() }
-                SettingsAction("Tono de notificación", messageTone.substringAfterLast('/').ifBlank { "Predeterminado" }) {
+                SettingsAction("Tono de notificación", cleanRingtoneTitle(context, messageTone)) {
                     messageTonePicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
                         putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
                         putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Tono de notificación")
                         putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(messageTone).takeIf { messageTone.isNotBlank() })
                     })
                 }
-                SettingsAction("Tono de llamada", callTone.substringAfterLast('/').ifBlank { "Predeterminado" }) {
+                SettingsAction("Tono de llamada", cleanRingtoneTitle(context, callTone)) {
                     callTonePicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
                         putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
                         putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Tono de llamada")
