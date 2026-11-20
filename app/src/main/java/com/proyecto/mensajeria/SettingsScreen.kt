@@ -104,7 +104,7 @@ fun CajumaSettingsScreen(
     }
     val messageTonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            messageTone = result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)?.toString().orEmpty()
+            messageTone = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)?.toString().orEmpty()
             syncPreferences()
         }
     }
