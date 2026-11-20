@@ -69,6 +69,8 @@ import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 
 private val Bg = Color(0xFF09131F)
 private val Panel = Color(0xFF142536)
@@ -907,8 +909,9 @@ private fun CajumaHomeScreen(
     }
 
     storyMedia?.let { media ->
+        val storyProgress = remember(media.id) { Animatable(0f) }
         androidx.compose.runtime.LaunchedEffect(media.id) {
-            kotlinx.coroutines.delay(5000)
+            storyProgress.animateTo(1f, animationSpec = tween(durationMillis = 5000))
             if (storyMedia?.id == media.id) storyMedia = null
         }
         Dialog(onDismissRequest = { storyMedia = null }) {
@@ -917,7 +920,7 @@ private fun CajumaHomeScreen(
                     contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().fillMaxHeight(.88f))
                 Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp)) {
                     LinearProgressIndicator(
-                        progress = { 1f }, modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+                        progress = { storyProgress.value }, modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
                         color = Color.White, trackColor = Color.White.copy(alpha = .35f)
                     )
                     Text(media.ownerName.ifBlank { "Recuerdo" }, color = Color.White, fontWeight = FontWeight.SemiBold,
