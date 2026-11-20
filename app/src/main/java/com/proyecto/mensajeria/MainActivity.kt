@@ -935,6 +935,17 @@ private fun CajumaHomeScreen(
                                 Box {
                                     IconButton(onClick = { selectedChatMenu = chat }) { Icon(Icons.Outlined.MoreVert, "Opciones", tint = muted) }
                                     DropdownMenu(selectedChatMenu?.id == chat.id, onDismissRequest = { selectedChatMenu = null }) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (chat.id in pinnedChatIds) "Desfijar arriba" else "Fijar arriba") },
+                                            onClick = {
+                                                val updated = pinnedChatIds.toMutableSet()
+                                                if (!updated.add(chat.id)) updated.remove(chat.id)
+                                                pinnedChatIds = updated
+                                                pinnedPrefs.edit().putStringSet("pinned_chat_ids", updated).apply()
+                                                selectedChatMenu = null
+                                            },
+                                            leadingIcon = { Icon(Icons.Outlined.MoreVert, null) }
+                                        )
                                         DropdownMenuItem(text = { Text("Eliminar conversación") },
                                             onClick = { selectedChatMenu = null; confirmDelete = chat },
                                             leadingIcon = { Icon(Icons.Default.Delete, null) })
