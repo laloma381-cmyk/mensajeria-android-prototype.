@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -365,6 +367,13 @@ private fun CajumaApp(authCallback: Uri?) {
                 onTabSelected = { homeTab = it },
                 onOpenChat = { selected = it },
                 onNewChat = { showNewChat = true },
+                onDeleteConversation = { chat ->
+                    runTask {
+                        api.removeConversationForCurrentUser(chat.id)
+                        conversations.removeAll { it.id == chat.id }
+                        notice = "Conversación eliminada de tu lista."
+                    }
+                },
                 onRefresh = { runTask { conversations.clear(); conversations.addAll(api.loadConversations()) } },
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; conversations.clear() } } }
             )
@@ -469,6 +478,7 @@ private fun CajumaHomeScreen(
     onTabSelected: (Int) -> Unit,
     onOpenChat: (CajumaConversation) -> Unit,
     onNewChat: () -> Unit,
+    onDeleteConversation: (CajumaConversation) -> Unit,
     onRefresh: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -477,6 +487,8 @@ private fun CajumaHomeScreen(
     val ink = Color(0xFF153A42)
     val soft = Color(0xFF71858A)
     val tabs = listOf("Chats", "Galería", "Familia", "Perfil")
+    var menuConversation by remember { mutableStateOf<CajumaConversation?>(null) }
+    var confirmDelete by remember { mutableStateOf<CajumaConversation?>(null) }
     Column(Modifier.fillMaxSize().background(cream)) {
         Row(
             Modifier.fillMaxWidth().background(teal).padding(horizontal = 20.dp, vertical = 17.dp),
@@ -549,7 +561,24 @@ private fun CajumaHomeScreen(
                                         Text(chat.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                         Text(if (chat.isGroup) "Grupo familiar" else "Conversación privada", color = soft, fontSize = 12.sp)
                                     }
-                                    Icon(Icons.Default.ArrowForward, contentDescription = "Abrir chat", tint = teal)
+                                    Box {
+                                        IconButton(onClick = { menuConversation = chat }) {
+                                            Icon(Icons.Default.MoreVert, contentDescription = "Opciones del chat", tint = soft)
+                                        }
+                                        DropdownMenu(
+                                            expanded = menuConversation?.id == chat.id,
+                                            onDismissRequest = { menuConversation = null }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("Eliminar conversación") },
+                                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                                                onClick = {
+                                                    menuConversation = null
+                                                    confirmDelete = chat
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -625,5 +654,22 @@ private fun CajumaHomeScreen(
                 )
             }
         }
+    }
+    confirmDelete?.let { chat ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Eliminar conversación", color = ink) },
+            text = { Text("Se quitará de tu lista. La otra persona conservará su copia del chat.", color = soft) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = null
+                    onDeleteConversation(chat)
+                }) { Text("Eliminar", color = Color(0xFFB3261E)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = null }) { Text("Cancelar", color = teal) }
+            },
+            containerColor = Color.White
+        )
     }
 }
