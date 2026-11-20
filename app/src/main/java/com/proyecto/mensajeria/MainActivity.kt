@@ -579,6 +579,10 @@ private fun CajumaApp(authCallback: Uri?) {
                 selectedTab = homeTab,
                 onTabSelected = { homeTab = it },
                 onOpenSettings = { showSettings = true },
+                onSwitchMode = {
+                    famiLinkMode = if (famiLinkMode == "infantil") "adulto" else "infantil"
+                    cajumaPrefs.edit().putString("familink_mode", famiLinkMode).apply()
+                },
                 onOpenChat = { selected = it },
                 onNewChat = { showNewChat = true },
                 onAddMemory = { memoryPicker.launch("image/*") },
@@ -630,6 +634,9 @@ private fun CajumaApp(authCallback: Uri?) {
                     } },
                     navigationIcon = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) } },
                     actions = {
+                        TextButton(onClick = onSwitchMode) {
+                            Text(if (famiLinkMode == "infantil") "Adulto" else "Infantil", color = Color(0xFF145E6E), fontSize = 11.sp)
+                        }
                         IconButton(onClick = {
                             runCatching {
                                 val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
@@ -908,7 +915,8 @@ private fun CajumaHomeScreen(
     onSignOut: () -> Unit,
     onFamilyChat: (CajumaProfile) -> Unit,
     onFamilyCall: (CajumaProfile, Boolean) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onSwitchMode: () -> Unit
 ) {
     val teal = Color(0xFF145E6E)
     val bg = Color(0xFFFDFBF7)
@@ -958,6 +966,9 @@ private fun CajumaHomeScreen(
                     Text("FamiLink · Conectados siempre", color = Color.White.copy(alpha = .88f), fontSize = 11.sp)
                 } },
                 actions = {
+                    TextButton(onClick = onSwitchMode) {
+                        Text(if (famiLinkMode == "infantil") "Modo adulto" else "Modo infantil", color = Color.White, fontSize = 11.sp)
+                    }
                     IconButton(onClick = onTakePhoto, enabled = !busy) {
                         Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color.White)
                     }
