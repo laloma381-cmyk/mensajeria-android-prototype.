@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -750,17 +751,23 @@ private fun CajumaHomeScreen(
     var storyMedia by remember { mutableStateOf<CajumaMedia?>(null) }
     var filter by remember { mutableStateOf("Todos") }
     val snackbar = remember { SnackbarHostState() }
+    val homeContext = LocalContext.current
+    val pinnedPrefs = remember { homeContext.getSharedPreferences("cajuma_preferences", 0) }
+    var pinnedChatIds by remember { mutableStateOf(pinnedPrefs.getStringSet("pinned_chat_ids", emptySet())?.toSet() ?: emptySet()) }
     LaunchedEffect(notice) { if (notice.isNotBlank()) snackbar.showSnackbar(notice) }
 
-    val visibleChats = conversations.filter { chat ->
-        (searchText.isBlank() || chat.title.contains(searchText, true)) &&
-            when (filter) {
-                "Familia" -> chat.isGroup
-                // No existe todavía un campo de lectura/no lectura en el modelo Supabase.
-                "No leídos" -> false
-                else -> true
-            }
-    }
+    val visibleChats = conversations
+        .distinctBy { chat -> if (chat.isGroup) "group:${chat.id}" else "direct:${chat.title.trim().lowercase()}" }
+        .filter { chat ->
+            (searchText.isBlank() || chat.title.contains(searchText, true)) &&
+                when (filter) {
+                    "Familia" -> chat.isGroup
+                    // Supabase todavía no expone un contador de no leídos para esta pantalla.
+                    "No leídos" -> false
+                    else -> true
+                }
+        }
+        .sortedWith(compareByDescending<CajumaConversation> { it.id in pinnedChatIds }.thenByDescending { it.lastMessageAt })
 
     Scaffold(
         containerColor = bg,
@@ -906,7 +913,10 @@ private fun CajumaHomeScreen(
                     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 5.dp)) {
                         items(visibleChats, key = { it.id }) { chat ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).background(Color.White)
-                                .clickable { onOpenChat(chat) }.padding(horizontal = 7.dp, vertical = 11.dp),
+                                .combinedClickable(
+                                    onClick = { onOpenChat(chat) },
+                                    onLongClick = { selectedChatMenu = chat }
+                                ).padding(horizontal = 7.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFE2EEF0)), contentAlignment = Alignment.Center) {
                                     Text(chat.title.take(1).uppercase(), color = teal, fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -918,9 +928,8 @@ private fun CajumaHomeScreen(
                                 }
                                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
                                     Text(chat.lastMessageAt.substringAfter("T", "").take(5), color = muted, fontSize = 10.sp)
-                                    Spacer(Modifier.height(5.dp))
-                                    Box(Modifier.size(21.dp).background(Color(0xFFE7EFF0), CircleShape), contentAlignment = Alignment.Center) {
-                                        Text("0", color = teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    if (chat.id in pinnedChatIds) {
+                                        Icon(Icons.Outlined.MoreVert, contentDescription = "Chat fijado", tint = teal, modifier = Modifier.size(15.dp))
                                     }
                                 }
                                 Box {
