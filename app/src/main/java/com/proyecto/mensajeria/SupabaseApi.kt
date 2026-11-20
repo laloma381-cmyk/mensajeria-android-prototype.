@@ -320,6 +320,47 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             .sortedByDescending { it.createdAt }
     }
 
+
+    suspend fun updateProfile(displayName: String, status: String, avatarUrl: String? = null) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val name = displayName.trim()
+        if (name.isBlank()) throw IOException("El nombre no puede estar vacío.")
+        val metadata = JSONObject().put("display_name", name).put("status", status.trim())
+        if (avatarUrl != null) metadata.put("avatar_url", avatarUrl)
+        request("/auth/v1/user", "PUT", JSONObject().put("data", metadata).toString())
+        val profile = JSONObject().put("display_name", name)
+        if (avatarUrl != null) profile.put("avatar_url", avatarUrl)
+        request("/rest/v1/profiles?id=eq.${current.id}", "PATCH", profile.toString(), prefer = "return=minimal")
+    }
+
+    suspend fun uploadProfileImage(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri)?.lowercase() ?: "image/jpeg"
+        if (mime !in setOf("image/jpeg", "image/png", "image/webp")) throw IOException("Selecciona una foto JPG, PNG o WEBP.")
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("No se pudo leer la foto.")
+        if (bytes.isEmpty() || bytes.size > 15 * 1024 * 1024) throw IOException("La foto debe ocupar menos de 15 MB.")
+        val ext = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+        val path = "profiles/${current.id}/avatar-${System.currentTimeMillis()}.$ext"
+        val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val req = Request.Builder().url(projectUrl.trimEnd('/') + "/storage/v1/object/cajuma-media/" + encoded)
+            .header("apikey", anonKey).header("Authorization", "Bearer ${current.accessToken}")
+            .header("Content-Type", mime).header("x-upsert", "true")
+            .post(bytes.toRequestBody(mime.toMediaType())).build()
+        http.newCall(req).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("No se pudo subir la foto de perfil (servidor ${response.code}).")
+        }
+        val signed = request("/storage/v1/object/sign/cajuma-media/$encoded", "POST",
+            JSONObject().put("expiresIn", 31536000).toString())?.optString("signedURL").orEmpty()
+        if (signed.isBlank()) throw IOException("La foto se subió, pero no se pudo generar su enlace.")
+        projectUrl.trimEnd('/') + "/storage/v1" + if (signed.startsWith("/")) signed else "/$signed"
+    }
+
+    suspend fun savePreferences(values: JSONObject) = withContext(Dispatchers.IO) {
+        if (user == null) throw IOException("Inicia sesión de nuevo.")
+        request("/auth/v1/user", "PUT", JSONObject().put("data", JSONObject().put("cajuma_preferences", values)).toString())
+    }
+
     suspend fun signOut() = withContext(Dispatchers.IO) {
         val current = user
         try {
