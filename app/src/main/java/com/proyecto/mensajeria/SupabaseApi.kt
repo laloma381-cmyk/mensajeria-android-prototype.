@@ -164,7 +164,9 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
             android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
         )
-        contextPrefs().edit().putString("oauth_pkce_code_verifier", verifier).apply()
+        if (!contextPrefs().edit().putString("oauth_pkce_code_verifier", verifier).commit()) {
+            throw IOException("No se pudo guardar la verificación segura de Google. Inténtalo de nuevo.")
+        }
         val redirect = java.net.URLEncoder.encode("cajuma://auth-callback", "UTF-8")
         val encodedChallenge = java.net.URLEncoder.encode(challenge, "UTF-8")
         return projectUrl.trimEnd('/') +
