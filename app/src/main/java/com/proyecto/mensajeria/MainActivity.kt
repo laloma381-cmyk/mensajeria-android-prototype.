@@ -897,8 +897,8 @@ private fun CajumaHomeScreen(
                     Text("CAJUMA · Siempre cerca", color = Color.White.copy(alpha = .88f), fontSize = 11.sp)
                 } },
                 actions = {
-                    IconButton(onClick = onAddMemory, enabled = !busy) {
-                        Icon(Icons.Outlined.PhotoCamera, "Cámara", tint = Color.White)
+                    IconButton(onClick = onTakePhoto, enabled = !busy) {
+                        Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color.White)
                     }
                     IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) searchText = "" }) {
                         Icon(Icons.Outlined.Search, "Buscar", tint = Color.White)
