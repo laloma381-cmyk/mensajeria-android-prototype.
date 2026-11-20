@@ -572,7 +572,8 @@ private fun CajumaApp(authCallback: Uri?) {
                 onOpenSettings = { showSettings = true },
                 onOpenChat = { selected = it },
                 onNewChat = { showNewChat = true },
-                onAddMemory = { memoryPicker.launch("image/*") },\n                onTakePhoto = { launchCamera("story") },
+                onAddMemory = { memoryPicker.launch("image/*") },
+                onTakePhoto = { launchCamera("story") },
                 stories = stories,
                 onCreateTextStory = { body, background -> runTask { api.createTextStory(body, background); stories.clear(); stories.addAll(api.loadStories()) } },
                 onReplyStory = { story, body -> runTask {
@@ -1194,7 +1195,8 @@ private fun CajumaHomeScreen(
                         .clickable { storyColor = index }.then(if (storyColor == index) Modifier.border(2.dp, ink, CircleShape) else Modifier)) }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { composeStory = false; onAddMemory() }, modifier = Modifier.weight(1f)) { Text("Galería") }\n                    OutlinedButton(onClick = { composeStory = false; onTakePhoto() }, modifier = Modifier.weight(1f)) { Text("Hacer foto") }
+                    OutlinedButton(onClick = { composeStory = false; onAddMemory() }, modifier = Modifier.weight(1f)) { Text("Galería") }
+                    OutlinedButton(onClick = { composeStory = false; onTakePhoto() }, modifier = Modifier.weight(1f)) { Text("Hacer foto") }
                     Button(onClick = { onCreateTextStory(storyDraft, storyColor); storyDraft = ""; composeStory = false },
                         enabled = storyDraft.isNotBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = teal)) { Text("Texto") }
                 }
