@@ -26,8 +26,10 @@ android {
         applicationId = "com.proyecto.mensajeria"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.7.0"
+        // GitHub Actions supplies an ever-increasing run number for every build.
+        // Local builds retain a valid fallback versionCode.
+        versionCode = System.getenv("CAJUMA_VERSION_CODE")?.toIntOrNull() ?: 7
+        versionName = "0.7.$versionCode"
         buildConfigField("String", "SUPABASE_URL", "\"$cajumaUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$cajumaAnonKey\"")
     }
