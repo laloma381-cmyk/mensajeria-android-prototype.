@@ -21,41 +21,72 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - name: Restore the permanent CAJUMA signing key
+
+      - name: Restore permanent CAJUMA signing key (if configured)
+        id: signing
         env:
           CAJUMA_SIGNING_CONFIG: ${{ secrets.CAJUMA_SIGNING_CONFIG }}
+        shell: bash
         run: |
-          if [ -z "$CAJUMA_SIGNING_CONFIG" ]; then
-            echo "::error::Falta el secreto CAJUMA_SIGNING_CONFIG. Configúralo una sola vez en GitHub Settings > Secrets and variables > Actions."
-            exit 1
+          set -euo pipefail
+          if [ -n "${CAJUMA_SIGNING_CONFIG:-}" ]; then
+            IFS='|' read -r KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD <<< "$CAJUMA_SIGNING_CONFIG"
+            if [ -z "${KEYSTORE_B64:-}" ] || [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+              echo "::error::CAJUMA_SIGNING_CONFIG existe, pero su contenido está incompleto. Debe tener: KEYSTORE_BASE64|STORE_PASSWORD|KEY_ALIAS|KEY_PASSWORD."
+              exit 1
+            fi
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/cajuma-release.jks"
+            test -s "$RUNNER_TEMP/cajuma-release.jks"
+            {
+              echo "CAJUMA_STORE_FILE=$RUNNER_TEMP/cajuma-release.jks"
+              echo "CAJUMA_STORE_PASSWORD=$STORE_PASSWORD"
+              echo "CAJUMA_KEY_ALIAS=$KEY_ALIAS"
+              echo "CAJUMA_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "variant=release" >> "$GITHUB_OUTPUT"
+            echo "apk_path=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=cajuma-release-apk" >> "$GITHUB_OUTPUT"
+            echo "Se usará la firma permanente de CAJUMA."
+          else
+            echo "::warning::No existe el secreto CAJUMA_SIGNING_CONFIG. Se compilará un APK DEBUG firmado automáticamente por Android/Gradle para pruebas."
+            echo "variant=debug" >> "$GITHUB_OUTPUT"
+            echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=cajuma-debug-apk" >> "$GITHUB_OUTPUT"
           fi
-          IFS='|' read -r KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD <<< "$CAJUMA_SIGNING_CONFIG"
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/cajuma-release.jks"
-          {
-            echo "CAJUMA_STORE_FILE=$RUNNER_TEMP/cajuma-release.jks"
-            echo "CAJUMA_STORE_PASSWORD=$STORE_PASSWORD"
-            echo "CAJUMA_KEY_ALIAS=$KEY_ALIAS"
-            echo "CAJUMA_KEY_PASSWORD=$KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
-      - name: Build permanently signed APK
-        run: gradle --no-daemon --stacktrace assembleRelease
-      - name: Verify APK
+
+      - name: Build APK
+        shell: bash
         run: |
-          test -s app/build/outputs/apk/release/app-release.apk
-          sha256sum app/build/outputs/apk/release/app-release.apk
+          set -euo pipefail
+          if [ "${{ steps.signing.outputs.variant }}" = "release" ]; then
+            gradle --no-daemon --stacktrace assembleRelease
+          else
+            gradle --no-daemon --stacktrace assembleDebug
+          fi
+
+      - name: Verify APK
+        env:
+          APK_PATH: ${{ steps.signing.outputs.apk_path }}
+        run: |
+          set -euo pipefail
+          test -s "$APK_PATH"
+          sha256sum "$APK_PATH"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: cajuma-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          name: ${{ steps.signing.outputs.artifact_name }}
+          path: ${{ steps.signing.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 14
