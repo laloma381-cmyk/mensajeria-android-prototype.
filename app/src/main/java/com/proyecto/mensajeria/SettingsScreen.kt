@@ -1,0 +1,328 @@
+package com.proyecto.mensajeria
+
+import android.app.Activity
+import android.app.AlertDialog as NativeAlertDialog
+import android.content.Context
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+private val SettingsTeal = Color(0xFF145E6E)
+private val SettingsMuted = Color(0xFF718187)
+private val SettingsInk = Color(0xFF172B32)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CajumaSettingsScreen(
+    api: SupabaseApi,
+    profile: CajumaProfile?,
+    email: String,
+    onBack: () -> Unit,
+    onProfileUpdated: (CajumaProfile?) -> Unit,
+    onSignOut: () -> Unit,
+    onThemeChanged: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("cajuma_preferences", Context.MODE_PRIVATE) }
+    var name by remember(profile?.displayName) { mutableStateOf(profile?.displayName.orEmpty()) }
+    var status by remember { mutableStateOf(prefs.getString("profile_status", "Disponible").orEmpty()) }
+    var fontSize by remember { mutableStateOf(prefs.getString("chat_font_size", "Mediano").orEmpty()) }
+    var wallpaper by remember { mutableStateOf(prefs.getString("chat_wallpaper", "Crema WhatsApp").orEmpty()) }
+    var appTheme by remember { mutableStateOf(prefs.getString("app_theme", "Automático").orEmpty()) }
+    var messageSound by remember { mutableStateOf(prefs.getBoolean("message_sound", true)) }
+    var vibration by remember { mutableStateOf(prefs.getBoolean("vibration", true)) }
+    var callSound by remember { mutableStateOf(prefs.getBoolean("call_sound", true)) }
+    var readReceipts by remember { mutableStateOf(prefs.getBoolean("read_receipts", true)) }
+    var lastSeen by remember { mutableStateOf(prefs.getBoolean("last_seen", true)) }
+    var mobilePhotos by remember { mutableStateOf(prefs.getBoolean("mobile_photo_download", false)) }
+    var messageTone by remember { mutableStateOf(prefs.getString("message_tone", "").orEmpty()) }
+    var callTone by remember { mutableStateOf(prefs.getString("call_tone", "").orEmpty()) }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
+    var passwordDialog by remember { mutableStateOf(false) }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var confirmLogout by remember { mutableStateOf(false) }
+    var confirmClearCache by remember { mutableStateOf(false) }
+    var profileUri by remember { mutableStateOf<Uri?>(null) }
+
+    fun syncPreferences() {
+        val values = JSONObject()
+            .put("chat_font_size", fontSize).put("chat_wallpaper", wallpaper).put("app_theme", appTheme)
+            .put("message_sound", messageSound).put("vibration", vibration).put("call_sound", callSound)
+            .put("message_tone", messageTone).put("call_tone", callTone)
+            .put("read_receipts", readReceipts).put("last_seen", lastSeen)
+            .put("mobile_photo_download", mobilePhotos).put("profile_status", status)
+        prefs.edit()
+            .putString("chat_font_size", fontSize).putString("chat_wallpaper", wallpaper).putString("app_theme", appTheme)
+            .putBoolean("message_sound", messageSound).putBoolean("vibration", vibration).putBoolean("call_sound", callSound)
+            .putString("message_tone", messageTone).putString("call_tone", callTone)
+            .putBoolean("read_receipts", readReceipts).putBoolean("last_seen", lastSeen)
+            .putBoolean("mobile_photo_download", mobilePhotos).putString("profile_status", status).apply()
+        scope.launch {
+            runCatching { api.savePreferences(values) }
+                .onFailure { notice = "Guardado en este teléfono. No se pudo sincronizar con Supabase: ${it.message}" }
+        }
+    }
+
+    val profilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) profileUri = uri
+    }
+    val messageTonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            messageTone = result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)?.toString().orEmpty()
+            syncPreferences()
+        }
+    }
+    val callTonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            callTone = result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)?.toString().orEmpty()
+            syncPreferences()
+        }
+    }
+
+    LaunchedEffect(profileUri) {
+        val uri = profileUri ?: return@LaunchedEffect
+        busy = true
+        runCatching {
+            val url = api.uploadProfileImage(context, uri)
+            api.updateProfile(name, status, url)
+            val old = profile
+            onProfileUpdated(CajumaProfile(old?.id.orEmpty(), old?.username.orEmpty(), name.trim(), url))
+            notice = "Foto de perfil actualizada."
+        }.onFailure { notice = it.message ?: "No se pudo actualizar la foto." }
+        busy = false
+        profileUri = null
+    }
+
+    Column(Modifier.fillMaxSize().background(Color(0xFFF5F7F7))) {
+        TopAppBar(
+            title = { Text("Ajustes", color = Color.White, fontWeight = FontWeight.Bold) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color.White) } },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = SettingsTeal)
+        )
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(104.dp).clip(CircleShape).background(Color(0xFFD8ECEF)).clickable { profilePicker.launch("image/*") },
+                        contentAlignment = Alignment.Center) {
+                        if (!profile?.avatarUrl.isNullOrBlank()) AsyncImage(profile!!.avatarUrl, "Foto de perfil",
+                            Modifier.fillMaxSize().clip(CircleShape))
+                        else Text(name.take(1).ifBlank { "C" }.uppercase(), color = SettingsTeal, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.align(Alignment.BottomEnd).size(30.dp).clip(CircleShape).background(SettingsTeal),
+                            contentAlignment = Alignment.Center) { Icon(Icons.Default.CameraAlt, "Cambiar foto", tint = Color.White, modifier = Modifier.size(17.dp)) }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre visible") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text(email, color = SettingsMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    OutlinedTextField(value = status, onValueChange = { status = it }, label = { Text("Estado / Info") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Button(onClick = {
+                        scope.launch {
+                            busy = true
+                            runCatching {
+                                api.updateProfile(name, status)
+                                prefs.edit().putString("profile_status", status).apply()
+                                onProfileUpdated(profile?.copy(displayName = name.trim()))
+                                notice = "Perfil actualizado."
+                            }.onFailure { notice = it.message ?: "No se pudo actualizar el perfil." }
+                            busy = false
+                        }
+                    }, enabled = !busy && name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Guardar perfil") }
+                }
+            }
+
+            SettingsSection("Chats y apariencia", Icons.Default.Palette) {
+                SettingsChoice("Tamaño de letra de los mensajes", fontSize, listOf("Pequeño", "Mediano", "Grande")) {
+                    fontSize = it; syncPreferences()
+                }
+                SettingsChoice("Fondo de las conversaciones", wallpaper,
+                    listOf("Crema WhatsApp", "Azul suave", "Verde menta", "Blanco puro")) {
+                    wallpaper = it; syncPreferences()
+                }
+                SettingsChoice("Tema de la aplicación", appTheme, listOf("Modo Claro", "Modo Oscuro", "Automático")) {
+                    appTheme = it; syncPreferences(); onThemeChanged()
+                }
+            }
+
+            SettingsSection("Notificaciones y tonos", Icons.Default.Notifications) {
+                SettingsToggle("Sonido de mensajes", messageSound) { messageSound = it; syncPreferences() }
+                SettingsToggle("Vibración", vibration) { vibration = it; syncPreferences() }
+                SettingsToggle("Sonido de llamadas entrantes", callSound) { callSound = it; syncPreferences() }
+                SettingsAction("Tono de notificación", messageTone.substringAfterLast('/').ifBlank { "Predeterminado" }) {
+                    messageTonePicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Tono de notificación")
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(messageTone).takeIf { messageTone.isNotBlank() })
+                    })
+                }
+                SettingsAction("Tono de llamada", callTone.substringAfterLast('/').ifBlank { "Predeterminado" }) {
+                    callTonePicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Tono de llamada")
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(callTone).takeIf { callTone.isNotBlank() })
+                    })
+                }
+            }
+
+            SettingsSection("Privacidad y seguridad", Icons.Default.Lock) {
+                SettingsToggle("Confirmaciones de lectura (doble check)", readReceipts) { readReceipts = it; syncPreferences() }
+                SettingsToggle("Mostrar última vez / En línea", lastSeen) { lastSeen = it; syncPreferences() }
+                SettingsAction("Cambiar contraseña", "Actualizar contraseña") { passwordDialog = true }
+            }
+
+            SettingsSection("Datos y almacenamiento", Icons.Default.CleaningServices) {
+                SettingsToggle("Descarga automática de fotos con datos móviles", mobilePhotos) { mobilePhotos = it; syncPreferences() }
+                SettingsAction("Limpiar caché de imágenes", "Liberar espacio") { confirmClearCache = true }
+            }
+
+            SettingsSection("Ayuda e información", Icons.Default.Info) {
+                SettingsValue("Aplicación", "CAJUMA")
+                val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "No disponible" }
+                SettingsValue("Versión", version)
+            }
+
+            Button(onClick = { confirmLogout = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
+                modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Icon(Icons.Default.Logout, null); Spacer(Modifier.width(8.dp)); Text("Cerrar sesión", fontWeight = FontWeight.Bold)
+            }
+            if (notice.isNotBlank()) Text(notice, color = SettingsMuted, fontSize = 12.sp)
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+
+    if (passwordDialog) AlertDialog(
+        onDismissRequest = { passwordDialog = false },
+        title = { Text("Cambiar contraseña") },
+        text = {
+            Column {
+                OutlinedTextField(newPassword, { newPassword = it }, label = { Text("Nueva contraseña") }, singleLine = true)
+                OutlinedTextField(confirmPassword, { confirmPassword = it }, label = { Text("Repetir contraseña") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    if (newPassword.length < 8 || newPassword != confirmPassword) {
+                        notice = "Usa al menos 8 caracteres y asegúrate de que ambas contraseñas coincidan."
+                    } else runCatching {
+                        api.updatePassword(newPassword)
+                        notice = "Contraseña actualizada."
+                        passwordDialog = false
+                        newPassword = ""; confirmPassword = ""
+                    }.onFailure { notice = it.message ?: "No se pudo cambiar la contraseña." }
+                }
+            }) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = { passwordDialog = false }) { Text("Cancelar") } }
+    )
+    if (confirmClearCache) AlertDialog(
+        onDismissRequest = { confirmClearCache = false },
+        title = { Text("Limpiar caché de imágenes") },
+        text = { Text("Se eliminarán archivos temporales de imágenes de este teléfono. Las fotos guardadas en tus conversaciones no se borrarán.") },
+        confirmButton = { TextButton(onClick = {
+            confirmClearCache = false
+            val deleted = runCatching { context.cacheDir.listFiles()?.filter { it.name.contains("image", true) || it.name.contains("coil", true) }?.sumOf { if (it.deleteRecursively()) 1 else 0 } ?: 0 }.getOrDefault(0)
+            notice = "Limpieza completada. Elementos de caché eliminados: $deleted."
+        }) { Text("Limpiar", color = Color(0xFFB3261E)) } },
+        dismissButton = { TextButton(onClick = { confirmClearCache = false }) { Text("Cancelar") } }
+    )
+    if (confirmLogout) AlertDialog(
+        onDismissRequest = { confirmLogout = false },
+        title = { Text("Cerrar sesión") },
+        text = { Text("¿Quieres salir de tu cuenta de CAJUMA en este teléfono?") },
+        confirmButton = { TextButton(onClick = { confirmLogout = false; onSignOut() }) { Text("Cerrar sesión", color = Color(0xFFB3261E)) } },
+        dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancelar") } }
+    )
+}
+
+@Composable
+private fun SettingsSection(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = SettingsTeal)
+                Text(title, color = SettingsInk, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 9.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = SettingsInk, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun SettingsChoice(title: String, selected: String, options: List<String>, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Text(title, color = SettingsInk, fontSize = 13.sp)
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(selected, modifier = Modifier.weight(1f)); Text("⌄")
+            }
+            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { expanded = false; onSelect(option) }) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsAction(title: String, detail: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(title, color = SettingsInk, fontSize = 14.sp); Text(detail, color = SettingsMuted, fontSize = 11.sp) }
+        Text("›", color = SettingsTeal, fontSize = 24.sp)
+    }
+}
+
+@Composable
+private fun SettingsValue(title: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = SettingsMuted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(value, color = SettingsInk, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
