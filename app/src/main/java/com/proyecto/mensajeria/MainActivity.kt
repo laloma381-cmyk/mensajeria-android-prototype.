@@ -249,8 +249,19 @@ private fun CajumaApp(authCallback: Uri?) {
         val refresh = params["refresh_token"].orEmpty()
         val callbackType = params["type"].orEmpty()
         val error = params["error_description"] ?: params["error"]
-        if (error != null) notice = "El enlace no es válido o ha caducado. Solicita uno nuevo desde CAJUMA."
-        else if (access.isNotBlank()) {
+        val code = params["code"].orEmpty()
+        if (error != null) {
+            notice = "Google no pudo completar el acceso: " + Uri.decode(error).take(180)
+        } else if (code.isNotBlank()) {
+            busy = true
+            runCatching { api.exchangePkceCode(code) }
+                .onSuccess {
+                    session = api.user
+                    notice = "Sesión iniciada correctamente. Bienvenido a CAJUMA."
+                }
+                .onFailure { notice = "No se pudo completar el acceso con Google: " + (it.message ?: "error de autenticación") }
+            busy = false
+        } else if (access.isNotBlank()) {
             busy = true
             runCatching { api.restoreSession(access, refresh) }
                 .onSuccess {
@@ -258,10 +269,12 @@ private fun CajumaApp(authCallback: Uri?) {
                     if (callbackType == "recovery") {
                         recoveryMode = true
                         notice = "Verifica el enlace y establece tu nueva contraseña."
-                    } else notice = "Correo confirmado. Bienvenido a CAJUMA."
+                    } else notice = "Sesión iniciada correctamente. Bienvenido a CAJUMA."
                 }
                 .onFailure { notice = friendlyCajumaError(it) }
             busy = false
+        } else {
+            notice = "La respuesta de Google no contiene un código de acceso. Vuelve a intentarlo."
         }
     }
 
