@@ -111,7 +111,8 @@ private fun CajumaApp(authCallback: Uri?) {
     val conversations = remember { mutableStateListOf<CajumaConversation>() }
     val messages = remember { mutableStateListOf<CajumaMessage>() }
     val sharedImages = remember { mutableStateListOf<CajumaMedia>() }
-    var email by remember { mutableStateOf("") }
+    val loginPrefs = remember { context.getSharedPreferences("cajuma_secure_session", 0) }
+    var email by remember { mutableStateOf(loginPrefs.getString("saved_login_email", "").orEmpty()) }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var rememberSession by remember { mutableStateOf(context.getSharedPreferences("cajuma_secure_session", 0).getBoolean("remember_session", true)) }
@@ -304,7 +305,10 @@ private fun CajumaApp(authCallback: Uri?) {
                     OutlinedTextField(displayName, { displayName = it }, Modifier.fillMaxWidth(), label = { Text("Nombre visible") }, singleLine = true)
                     OutlinedTextField(username, { username = it.trimStart('@') }, Modifier.fillMaxWidth(), label = { Text("Nombre de usuario único") }, singleLine = true)
                 }
-                OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, singleLine = true)
+                OutlinedTextField(email, { value ->
+                    email = value
+                    if (rememberSession && !registerMode) loginPrefs.edit().putString("saved_login_email", value.trim()).apply()
+                }, Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, singleLine = true)
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
@@ -349,6 +353,7 @@ private fun CajumaApp(authCallback: Uri?) {
                                 if (api.user != null) session = api.user
                             } else {
                                 api.signIn(email, password)
+                                if (rememberSession) loginPrefs.edit().putString("saved_login_email", email.trim()).apply()
                                 session = api.user
                             }
                         }
