@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 
 data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
 data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "")
-data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
+data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val imageUrl: String = "")
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
 data class CajumaProfile(val id: String, val username: String, val displayName: String, val avatarUrl: String)
 
@@ -148,6 +148,11 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         }
     }
 
+    fun googleOAuthUrl(): String {
+        val redirect = java.net.URLEncoder.encode("cajuma://auth-callback", "UTF-8")
+        return projectUrl.trimEnd('/') + "/auth/v1/authorize?provider=google&redirect_to=" + redirect
+    }
+
     suspend fun requestPasswordRecovery(email: String) = withContext(Dispatchers.IO) {
         if (email.isBlank()) throw IOException("Introduce tu correo electrónico.")
         val redirect = java.net.URLEncoder.encode("cajuma://auth-callback", "UTF-8")
@@ -243,10 +248,12 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     suspend fun loadMessages(conversationId: String): List<CajumaMessage> = withContext(Dispatchers.IO) {
-        val rows = request("/rest/v1/messages?select=id,sender_id,body,created_at&conversation_id=eq.$conversationId&deleted_at=is.null&order=created_at.asc&limit=200")?.optJSONArray("data") ?: JSONArray()
+        val rows = request("/rest/v1/messages?select=id,sender_id,body,created_at,media_path&conversation_id=eq.$conversationId&deleted_at=is.null&order=created_at.asc&limit=200")?.optJSONArray("data") ?: JSONArray()
         (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
-            CajumaMessage(row.getString("id"), row.getString("sender_id"), row.getString("body"), row.optString("created_at"))
+            val path = row.optString("media_path")
+            CajumaMessage(row.getString("id"), row.getString("sender_id"), row.optString("body"), row.optString("created_at"),
+                if (path.isBlank()) "" else signedMediaUrl(path))
         }
     }
 
@@ -301,6 +308,43 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             .put("storage_path", path).put("media_type", "image").put("file_name", fileName)
             .put("mime_type", mime).put("size_bytes", bytes.size)
         request("/rest/v1/conversation_media", "POST", metadata.toString(), prefer = "return=minimal")
+        request("/rest/v1/messages", "POST", JSONObject().put("conversation_id", conversationId)
+            .put("sender_id", current.id).put("body", "").put("media_path", path).toString(), prefer = "return=minimal")
+    }
+
+    private fun signedMediaUrl(path: String): String {
+        val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val signed = request("/storage/v1/object/sign/cajuma-media/$encoded", "POST",
+            JSONObject().put("expiresIn", 3600).toString())?.optString("signedURL").orEmpty()
+        if (signed.isBlank()) throw IOException("No se pudo generar el enlace de la foto.")
+        return projectUrl.trimEnd('/') + "/storage/v1" + if (signed.startsWith("/")) signed else "/$signed"
+    }
+
+    suspend fun deleteMessage(messageId: String) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val result = request("/rest/v1/messages?id=eq.$messageId&sender_id=eq." + current.id, "PATCH",
+            JSONObject().put("deleted_at", java.time.Instant.now().toString()).toString(), prefer = "return=representation")
+        if ((result?.optJSONArray("data")?.length() ?: 0) == 0) throw IOException("Solo puedes borrar tus propios mensajes.")
+    }
+
+    suspend fun createTextStory(body: String, backgroundIndex: Int) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        if (body.isBlank()) throw IOException("Escribe un texto para tu estado.")
+        request("/rest/v1/cajuma_stories", "POST", JSONObject().put("user_id", current.id)
+            .put("story_type", "text").put("body", body.trim()).put("background_index", backgroundIndex).toString(), prefer = "return=minimal")
+    }
+
+    suspend fun loadStories(): List<CajumaStory> = withContext(Dispatchers.IO) {
+        val rows = request("/rest/v1/cajuma_stories?select=id,user_id,story_type,body,background_index,media_path,created_at&order=created_at.desc&limit=100")?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            val uid = row.getString("user_id")
+            val profile = request("/rest/v1/profiles?select=display_name,username&id=eq.$uid&limit=1")?.optJSONArray("data")?.optJSONObject(0)
+            val path = row.optString("media_path")
+            CajumaStory(row.getString("id"), uid, profile?.optString("display_name").orEmpty().ifBlank { profile?.optString("username").orEmpty() },
+                row.optString("story_type"), row.optString("body"), row.optInt("background_index"),
+                if (path.isBlank()) "" else signedMediaUrl(path), row.optString("created_at"))
+        }
     }
 
     suspend fun loadConversationImages(conversationId: String): List<CajumaMedia> = withContext(Dispatchers.IO) {
