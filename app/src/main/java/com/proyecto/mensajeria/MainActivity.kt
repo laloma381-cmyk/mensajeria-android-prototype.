@@ -333,6 +333,8 @@ private fun CajumaApp(authCallback: Uri?) {
                             onCheckedChange = { enabled ->
                                 rememberSession = enabled
                                 api.setRememberSession(enabled)
+                                if (enabled) loginPrefs.edit().putString("saved_login_email", email.trim()).apply()
+                                else loginPrefs.edit().remove("saved_login_email").apply()
                             },
                             colors = CheckboxDefaults.colors(checkedColor = Mint, checkmarkColor = Bg, uncheckedColor = Muted)
                         )
