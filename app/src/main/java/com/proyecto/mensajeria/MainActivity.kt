@@ -2,6 +2,10 @@ package com.proyecto.mensajeria
 
 import android.os.Bundle
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
+import java.io.File
+import androidx.core.content.FileProvider
 import java.net.URL
 import org.jitsi.meet.sdk.JitsiMeetActivity
 import org.jitsi.meet.sdk.JitsiMeetConferenceOptions
@@ -222,7 +226,46 @@ private fun CajumaApp(authCallback: Uri?) {
             notice = ""
         }
     }
-    // El recuerdo se comparte en una conversación usando el almacenamiento privado actual.
+    // Captura real con la cámara del dispositivo mediante FileProvider.
+    var cameraPurpose by remember { mutableStateOf("story") }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val uri = pendingCameraUri
+        if (saved && uri != null) {
+            when (cameraPurpose) {
+                "chat" -> {
+                    val chat = selected
+                    if (chat != null) runTask {
+                        api.uploadConversationImage(context, chat.id, uri)
+                        sharedImages.clear(); sharedImages.addAll(api.loadConversationImages(chat.id))
+                        galleryImages.clear(); galleryImages.addAll(api.loadAllConversationImages())
+                    }
+                }
+                else -> runTask {
+                    api.uploadStoryImage(context, uri)
+                    stories.clear(); stories.addAll(api.loadStories())
+                    galleryImages.clear(); galleryImages.addAll(api.loadAllConversationImages())
+                }
+            }
+        } else if (!saved) notice = "No se ha guardado ninguna fotografía."
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val uri = pendingCameraUri
+        if (granted && uri != null) cameraLauncher.launch(uri)
+        else if (!granted) notice = "Debes permitir el acceso a la cámara para hacer fotos."
+    }
+    fun launchCamera(purpose: String) {
+        cameraPurpose = purpose
+        runCatching {
+            val directory = File(context.cacheDir, "camera").apply { mkdirs() }
+            val photo = File.createTempFile("cajuma_", ".jpg", directory)
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photo)
+        }.onSuccess { uri ->
+            pendingCameraUri = uri
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }.onFailure { notice = "No se pudo preparar la cámara: ${it.message ?: "error"}" }
+    }
+    // Selector de imágenes guardadas; se mantiene separado de la captura con cámara.
     val memoryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) runTask { api.uploadStoryImage(context, uri); stories.clear(); stories.addAll(api.loadStories()) }
     }
@@ -529,7 +572,7 @@ private fun CajumaApp(authCallback: Uri?) {
                 onOpenSettings = { showSettings = true },
                 onOpenChat = { selected = it },
                 onNewChat = { showNewChat = true },
-                onAddMemory = { memoryPicker.launch("image/*") },
+                onAddMemory = { memoryPicker.launch("image/*") },\n                onTakePhoto = { launchCamera("story") },
                 stories = stories,
                 onCreateTextStory = { body, background -> runTask { api.createTextStory(body, background); stories.clear(); stories.addAll(api.loadStories()) } },
                 onReplyStory = { story, body -> runTask {
@@ -627,7 +670,7 @@ private fun CajumaApp(authCallback: Uri?) {
                 Row(Modifier.fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Default.Add, "Adjuntar", tint = Color(0xFF145E6E)) }
-                        IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Default.CameraAlt, "Cámara y fotos", tint = Color(0xFF145E6E)) }
+                        IconButton(onClick = { launchCamera("chat") }, enabled = !busy) { Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color(0xFF145E6E)) }
                         OutlinedTextField(
                             value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f),
                             placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, singleLine = true, shape = CircleShape,
@@ -1151,7 +1194,7 @@ private fun CajumaHomeScreen(
                         .clickable { storyColor = index }.then(if (storyColor == index) Modifier.border(2.dp, ink, CircleShape) else Modifier)) }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { composeStory = false; onAddMemory() }, modifier = Modifier.weight(1f)) { Text("Foto / Cámara") }
+                    OutlinedButton(onClick = { composeStory = false; onAddMemory() }, modifier = Modifier.weight(1f)) { Text("Galería") }\n                    OutlinedButton(onClick = { composeStory = false; onTakePhoto() }, modifier = Modifier.weight(1f)) { Text("Hacer foto") }
                     Button(onClick = { onCreateTextStory(storyDraft, storyColor); storyDraft = ""; composeStory = false },
                         enabled = storyDraft.isNotBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = teal)) { Text("Texto") }
                 }
