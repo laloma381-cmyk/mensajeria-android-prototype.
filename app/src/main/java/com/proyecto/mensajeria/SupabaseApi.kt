@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit
 data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
 data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "")
 data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val imageUrl: String = "")
+data class CajumaStory(val id: String, val userId: String, val ownerName: String, val type: String, val body: String, val backgroundIndex: Int, val imageUrl: String, val createdAt: String)
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
 data class CajumaProfile(val id: String, val username: String, val displayName: String, val avatarUrl: String)
 
