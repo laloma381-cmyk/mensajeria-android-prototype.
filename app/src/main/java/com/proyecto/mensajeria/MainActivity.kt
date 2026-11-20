@@ -12,15 +12,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.ChatBubble
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -125,6 +136,8 @@ private fun CajumaApp(authCallback: Uri?) {
     }
     var termsChecked by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
+    var pendingMemoryUri by remember { mutableStateOf<Uri?>(null) }
+    var showMemoryDestination by remember { mutableStateOf(false) }
     val conversations = remember { mutableStateListOf<CajumaConversation>() }
     val messages = remember { mutableStateListOf<CajumaMessage>() }
     val sharedImages = remember { mutableStateListOf<CajumaMedia>() }
@@ -167,6 +180,11 @@ private fun CajumaApp(authCallback: Uri?) {
             notice = "Foto guardada en el chat y en Recuerdos compartidos."
         }
     }
+    // El recuerdo se comparte en una conversación usando el almacenamiento privado actual.
+    val memoryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) { pendingMemoryUri = uri; showMemoryDestination = true }
+    }
+
 
 
     LaunchedEffect(Unit) {
@@ -201,7 +219,7 @@ private fun CajumaApp(authCallback: Uri?) {
                         notice = "Verifica el enlace y establece tu nueva contraseña."
                     } else notice = "Correo confirmado. Bienvenido a CAJUMA."
                 }
-                .onFailure { notice = it.message ?: "No se pudo validar el enlace. Solicita uno nuevo." }
+                .onFailure { notice = friendlyCajumaError(it) }
             busy = false
         }
     }
@@ -213,7 +231,7 @@ private fun CajumaApp(authCallback: Uri?) {
                 conversations.addAll(api.loadConversations())
                 galleryImages.clear()
                 galleryImages.addAll(api.loadAllConversationImages())
-            }.onFailure { notice = it.message ?: "No se pudieron cargar los chats y recuerdos." }
+            }.onFailure { notice = friendlyCajumaError(it) }
         }
     }
 
@@ -416,6 +434,7 @@ private fun CajumaApp(authCallback: Uri?) {
                 onTabSelected = { homeTab = it },
                 onOpenChat = { selected = it },
                 onNewChat = { showNewChat = true },
+                onAddMemory = { memoryPicker.launch("image/*") },
                 onDeleteConversation = { chat ->
                     runTask {
                         api.removeConversationForCurrentUser(chat.id)
@@ -501,6 +520,41 @@ private fun CajumaApp(authCallback: Uri?) {
         }
     }
 
+
+    if (showMemoryDestination && pendingMemoryUri != null) {
+        AlertDialog(
+            onDismissRequest = { showMemoryDestination = false; pendingMemoryUri = null },
+            title = { Text("Guardar recuerdo", color = Txt) },
+            text = {
+                Column(Modifier.heightIn(max = 300.dp)) {
+                    Text("Elige en qué conversación quieres compartir esta foto. También aparecerá en Recuerdos.",
+                        color = Muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    if (conversations.isEmpty()) Text("Primero necesitas crear una conversación.", color = Muted)
+                    else LazyColumn {
+                        items(conversations, key = { it.id }) { chat ->
+                            TextButton(onClick = {
+                                val uri = pendingMemoryUri
+                                showMemoryDestination = false
+                                pendingMemoryUri = null
+                                if (uri != null) runTask {
+                                    api.uploadConversationImage(context, chat.id, uri)
+                                    galleryImages.clear()
+                                    galleryImages.addAll(api.loadAllConversationImages())
+                                    notice = "Foto compartida y guardada en Recuerdos."
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text(chat.title, color = Txt) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMemoryDestination = false; pendingMemoryUri = null }) {
+                Text("Cancelar", color = Mint)
+            } },
+            containerColor = Panel
+        )
+    }
+
     if (showNewChat) {
         AlertDialog(
             onDismissRequest = { showNewChat = false },
@@ -526,274 +580,241 @@ private fun CajumaApp(authCallback: Uri?) {
 }
 
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CajumaHomeScreen(
     conversations: List<CajumaConversation>,
+    galleryImages: List<CajumaMedia>,
     busy: Boolean,
     notice: String,
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
     onOpenChat: (CajumaConversation) -> Unit,
     onNewChat: () -> Unit,
+    onAddMemory: () -> Unit,
     onDeleteConversation: (CajumaConversation) -> Unit,
     onRefresh: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    val cream = Color(0xFFF7F8F8)
     val teal = Color(0xFF145E6E)
+    val bg = Color(0xFFF5F7F7)
     val ink = Color(0xFF172B32)
-    val soft = Color(0xFF718187)
+    val muted = Color(0xFF718187)
     val tabs = listOf("Chats", "Recuerdos", "Llamadas", "Familia")
-    var menuConversation by remember { mutableStateOf<CajumaConversation?>(null) }
-    var confirmDelete by remember { mutableStateOf<CajumaConversation?>(null) }
-    var topMenu by remember { mutableStateOf(false) }
     var searchVisible by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
-    var chatFilter by remember { mutableStateOf("Todos") }
+    var menuOpen by remember { mutableStateOf(false) }
+    var selectedChatMenu by remember { mutableStateOf<CajumaConversation?>(null) }
+    var confirmDelete by remember { mutableStateOf<CajumaConversation?>(null) }
+    var filter by remember { mutableStateOf("Todos") }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(notice) { if (notice.isNotBlank()) snackbar.showSnackbar(notice) }
 
     val visibleChats = conversations.filter { chat ->
-        val matchesSearch = searchText.isBlank() || chat.title.contains(searchText, ignoreCase = true)
-        val matchesFilter = when (chatFilter) {
-            "Familia" -> chat.isGroup
-            // El modelo actual no contiene un indicador de lectura por usuario.
-            "No leídos" -> false
-            else -> true
-        }
-        matchesSearch && matchesFilter
+        (searchText.isBlank() || chat.title.contains(searchText, true)) &&
+            when (filter) {
+                "Familia" -> chat.isGroup
+                // No existe todavía un campo de lectura/no lectura en el modelo Supabase.
+                "No leídos" -> false
+                else -> true
+            }
     }
 
-    Column(Modifier.fillMaxSize().background(cream)) {
-        Row(
-            Modifier.fillMaxWidth().background(teal).padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("CAJUMA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.1.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
-            IconButton(onClick = { onTabSelected(1) }) {
-                Icon(Icons.Default.CameraAlt, "Recuerdos", tint = Color.White)
-            }
-            IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) searchText = "" }) {
-                Icon(Icons.Default.Search, "Buscar", tint = Color.White)
-            }
-            Box {
-                IconButton(onClick = { topMenu = true }) {
-                    Icon(Icons.Default.MoreVert, "Menú", tint = Color.White)
-                }
-                DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
-                    DropdownMenuItem(text = { Text("Actualizar") },
-                        leadingIcon = { Icon(Icons.Default.Refresh, null) },
-                        onClick = { topMenu = false; onRefresh() })
-                    DropdownMenuItem(text = { Text("Cerrar sesión") },
-                        leadingIcon = { Icon(Icons.Default.Person, null) },
-                        onClick = { topMenu = false; onSignOut() })
-                }
-            }
-        }
-
-        if (searchVisible && selectedTab == 0) {
-            OutlinedTextField(
-                value = searchText, onValueChange = { searchText = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
-                placeholder = { Text("Buscar una conversación") }, singleLine = true,
-                leadingIcon = { Icon(Icons.Default.Search, null, tint = teal) },
-                shape = RoundedCornerShape(16.dp)
+    Scaffold(
+        containerColor = bg,
+        topBar = {
+            TopAppBar(
+                title = { Text("CAJUMA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold) },
+                actions = {
+                    IconButton(onClick = onAddMemory, enabled = !busy) {
+                        Icon(Icons.Outlined.PhotoCamera, "Cámara", tint = Color.White)
+                    }
+                    IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) searchText = "" }) {
+                        Icon(Icons.Outlined.Search, "Buscar", tint = Color.White)
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Outlined.MoreVert, "Menú", tint = Color.White)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text("Actualizar chats") },
+                                onClick = { menuOpen = false; onRefresh() },
+                                leadingIcon = { Icon(Icons.Default.Refresh, null) })
+                            DropdownMenuItem(text = { Text("Cerrar sesión") },
+                                onClick = { menuOpen = false; onSignOut() },
+                                leadingIcon = { Icon(Icons.Default.Person, null) })
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = teal)
             )
+        },
+        floatingActionButton = {
+            if (selectedTab == 0) FloatingActionButton(
+                onClick = onNewChat, containerColor = Color(0xFF145E6E), contentColor = Color.White
+            ) { Icon(Icons.Rounded.AddComment, "Nuevo mensaje") }
+        },
+        bottomBar = {
+            NavigationBar(containerColor = Color.White) {
+                val icons = listOf(Icons.Outlined.ChatBubble, Icons.Outlined.PhotoLibrary,
+                    Icons.Outlined.Call, Icons.Outlined.Groups)
+                tabs.forEachIndexed { i, label ->
+                    NavigationBarItem(
+                        selected = selectedTab == i, onClick = { onTabSelected(i) },
+                        icon = { Icon(icons[i], label) }, label = { Text(label, fontSize = 11.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = teal, selectedTextColor = teal,
+                            indicatorColor = Color(0xFFE2EEF0),
+                            unselectedIconColor = muted, unselectedTextColor = muted
+                        )
+                    )
+                }
+            }
+        },
+        snackbarHost = {
+            SnackbarHost(snackbar) { data ->
+                Snackbar(snackbarData = data, containerColor = Color(0xFF183B43), contentColor = Color.White)
+            }
         }
-
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).background(bg)) {
+            if (searchVisible && selectedTab == 0) {
+                OutlinedTextField(
+                    value = searchText, onValueChange = { searchText = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                    placeholder = { Text("Buscar una conversación") }, singleLine = true,
+                    leadingIcon = { Icon(Icons.Outlined.Search, null, tint = teal) }
+                )
+            }
             when (selectedTab) {
-                0 -> {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-                        Spacer(Modifier.height(12.dp))
-                        Text("Recuerdos de hoy", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("Los momentos de tu familia, siempre cerca", color = soft, fontSize = 12.sp)
-                        Spacer(Modifier.height(12.dp))
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.width(68.dp).clickable { onTabSelected(1) }) {
-                                Box(Modifier.size(62.dp).background(Color(0xFFE5EFF0), CircleShape),
-                                    contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.PhotoLibrary, null, tint = teal, modifier = Modifier.size(28.dp))
-                                    Box(Modifier.align(Alignment.BottomEnd).size(22.dp).background(teal, CircleShape),
-                                        contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Add, "Añadir recuerdo", tint = Color.White, modifier = Modifier.size(16.dp))
+                0 -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Recuerdos de hoy", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                        item(key = "add-memory") {
+                            Column(Modifier.width(70.dp).clickable(enabled = !busy) { onAddMemory() },
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(66.dp), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0xFFE8F0F1))
+                                        .border(2.dp, teal, CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Outlined.PhotoLibrary, null, tint = teal, modifier = Modifier.size(27.dp))
+                                    }
+                                    Box(Modifier.align(Alignment.BottomEnd).size(23.dp).background(teal, CircleShape)
+                                        .border(2.dp, bg, CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Add, "Subir foto", tint = Color.White, modifier = Modifier.size(16.dp))
                                     }
                                 }
-                                Spacer(Modifier.height(5.dp))
                                 Text("Tu recuerdo", color = ink, fontSize = 11.sp, maxLines = 1)
                             }
-                            conversations.take(12).forEach { chat ->
-                                Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.width(68.dp).clickable { onOpenChat(chat) }) {
-                                    Box(Modifier.size(62.dp).background(teal, CircleShape), contentAlignment = Alignment.Center) {
-                                        Box(Modifier.size(54.dp).background(Color(0xFFE5EFF0), CircleShape),
-                                            contentAlignment = Alignment.Center) {
-                                            Text(chat.title.take(1).uppercase(), color = teal, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(5.dp))
-                                    Text(chat.title, color = ink, fontSize = 11.sp, maxLines = 1)
-                                }
+                        }
+                        items(galleryImages, key = { it.id }) { media ->
+                            Column(Modifier.width(70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                AsyncImage(media.url, media.fileName, Modifier.size(66.dp).clip(CircleShape)
+                                    .border(2.dp, teal, CircleShape))
+                                Text("Recuerdo", color = ink, fontSize = 11.sp, maxLines = 1)
                             }
                         }
-                        Spacer(Modifier.height(17.dp))
-                        Text("Mensajes", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf("Todos", "No leídos", "Familia").forEach { filter ->
-                                FilterChip(
-                                    selected = chatFilter == filter,
-                                    onClick = { chatFilter = filter },
-                                    label = { Text(filter, fontSize = 12.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = teal, selectedLabelColor = Color.White,
-                                        containerColor = Color.White, labelColor = ink
-                                    )
+                        if (galleryImages.isEmpty()) items(conversations.take(8), key = { "chat-story-\${it.id}" }) { chat ->
+                            Column(Modifier.width(70.dp).clickable { onOpenChat(chat) },
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0xFFE8F0F1))
+                                    .border(2.dp, teal, CircleShape), contentAlignment = Alignment.Center) {
+                                    Text(chat.title.take(1).uppercase(), color = teal, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Text(chat.title, color = ink, fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(15.dp))
+                    Text("Mensajes", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Todos", "No leídos", "Familia").forEach { option ->
+                            FilterChip(
+                                selected = filter == option, onClick = { filter = option },
+                                label = { Text(option, fontSize = 12.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = teal, selectedLabelColor = Color.White,
+                                    containerColor = Color.White, labelColor = ink
                                 )
-                            }
+                            )
                         }
-                        Spacer(Modifier.height(5.dp))
-                        if (visibleChats.isEmpty()) {
-                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Default.ChatBubbleOutline, null, tint = soft, modifier = Modifier.size(40.dp))
-                                    Spacer(Modifier.height(9.dp))
-                                    Text(when {
-                                        chatFilter == "No leídos" -> "No hay chats marcados como no leídos"
-                                        searchText.isNotBlank() -> "No encontramos esa conversación"
-                                        else -> "Todavía no tienes conversaciones"
-                                    }, color = ink, fontWeight = FontWeight.SemiBold)
-                                    Text(if (chatFilter == "No leídos")
-                                        "El estado de lectura aún no está disponible en esta versión."
-                                        else "Pulsa el botón para iniciar un chat.", color = soft, fontSize = 12.sp)
+                    }
+                    if (visibleChats.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(when {
+                                filter == "No leídos" -> "No hay chats marcados como no leídos"
+                                searchText.isNotBlank() -> "No encontramos esa conversación"
+                                else -> "Todavía no tienes conversaciones"
+                            }, color = muted)
+                        }
+                    } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 5.dp)) {
+                        items(visibleChats, key = { it.id }) { chat ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Color.White,
+                                RoundedCornerShape(16.dp)).clickable { onOpenChat(chat) }.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(49.dp).clip(CircleShape).background(Color(0xFFE8F0F1)),
+                                    contentAlignment = Alignment.Center) {
+                                    Text(chat.title.take(1).uppercase(), color = teal, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                                 }
-                            }
-                        } else {
-                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 4.dp, bottom = 18.dp)) {
-                                items(visibleChats, key = { it.id }) { chat ->
-                                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                                        .background(Color.White, RoundedCornerShape(16.dp))
-                                        .clickable { onOpenChat(chat) }.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(49.dp).background(Color(0xFFE5EFF0), CircleShape),
-                                            contentAlignment = Alignment.Center) {
-                                            Text(chat.title.take(1).uppercase(), color = teal, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                                        }
-                                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                            Text(chat.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                            Text(if (chat.isGroup) "Grupo familiar" else "Conversación privada", color = soft, fontSize = 12.sp)
-                                        }
-                                        Box {
-                                            IconButton(onClick = { menuConversation = chat }) {
-                                                Icon(Icons.Default.MoreVert, "Opciones del chat", tint = soft)
-                                            }
-                                            DropdownMenu(expanded = menuConversation?.id == chat.id,
-                                                onDismissRequest = { menuConversation = null }) {
-                                                DropdownMenuItem(
-                                                    text = { Text("Eliminar conversación") },
-                                                    leadingIcon = { Icon(Icons.Default.Delete, null) },
-                                                    onClick = { menuConversation = null; confirmDelete = chat }
-                                                )
-                                            }
-                                        }
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(chat.title, color = ink, fontWeight = FontWeight.Bold)
+                                    Text(if (chat.isGroup) "Grupo familiar" else "Conversación privada",
+                                        color = muted, fontSize = 12.sp)
+                                }
+                                Box {
+                                    IconButton(onClick = { selectedChatMenu = chat }) {
+                                        Icon(Icons.Outlined.MoreVert, "Opciones", tint = muted)
+                                    }
+                                    DropdownMenu(selectedChatMenu?.id == chat.id,
+                                        onDismissRequest = { selectedChatMenu = null }) {
+                                        DropdownMenuItem(text = { Text("Eliminar conversación") },
+                                            onClick = { selectedChatMenu = null; confirmDelete = chat },
+                                            leadingIcon = { Icon(Icons.Default.Delete, null) })
                                     }
                                 }
                             }
                         }
                     }
                 }
-                1 -> {
-                    Column(Modifier.fillMaxSize().padding(20.dp)) {
-                        Text("Recuerdos", color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                        Text("Las fotos compartidas en tus conversaciones aparecerán aquí.", color = soft, fontSize = 14.sp)
-                        Spacer(Modifier.height(18.dp))
-                        Box(Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(20.dp)),
-                            contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.PhotoLibrary, null, tint = teal, modifier = Modifier.size(48.dp))
-                                Text("Todavía no hay recuerdos compartidos", color = ink, fontWeight = FontWeight.SemiBold)
-                                Text("Comparte una foto desde cualquier chat.", color = soft, fontSize = 13.sp)
+                1 -> Column(Modifier.fillMaxSize().padding(20.dp)) {
+                    Text("Recuerdos", color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("Tus fotos compartidas en las conversaciones.", color = muted)
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(galleryImages, key = { it.id }) { media ->
+                            Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                AsyncImage(media.url, media.fileName, Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)))
+                                Text(media.fileName, color = ink, modifier = Modifier.padding(start = 12.dp))
                             }
                         }
                     }
                 }
-                2 -> {
-                    Column(Modifier.fillMaxSize().padding(20.dp)) {
-                        Text("Llamadas", color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                        Text("Abre una conversación para iniciar una llamada.", color = soft, fontSize = 14.sp)
-                        LazyColumn {
-                            items(conversations, key = { it.id }) { chat ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                                    .background(Color.White, RoundedCornerShape(16.dp)).padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text(chat.title, color = ink, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                    IconButton(onClick = { onOpenChat(chat) }) {
-                                        Icon(Icons.Default.Phone, "Abrir llamada", tint = teal)
-                                    }
-                                }
+                2 -> Column(Modifier.fillMaxSize().padding(20.dp)) {
+                    Text("Llamadas", color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    LazyColumn {
+                        items(conversations, key = { it.id }) { chat ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Color.White,
+                                RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(chat.title, color = ink, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { onOpenChat(chat) }) { Icon(Icons.Outlined.Call, "Abrir llamada", tint = teal) }
                             }
                         }
                     }
                 }
-                else -> {
-                    Column(Modifier.fillMaxSize().padding(20.dp)) {
-                        Text("Mi familia", color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                        Text("Mantén a los tuyos siempre cerca.", color = soft, fontSize = 14.sp)
-                        Spacer(Modifier.height(18.dp))
-                        Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp))
-                            .clickable { onNewChat() }.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Groups, null, tint = teal, modifier = Modifier.size(34.dp))
-                            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                Text("Añadir a un familiar", color = ink, fontWeight = FontWeight.Bold)
-                                Text("Busca su nombre de usuario para empezar.", color = soft, fontSize = 12.sp)
-                            }
-                            Icon(Icons.Default.ArrowForward, null, tint = teal)
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Text("Tus conversaciones familiares", color = ink, fontWeight = FontWeight.Bold)
-                        conversations.filter { it.isGroup }.forEach { chat ->
-                            Row(Modifier.fillMaxWidth().padding(top = 9.dp).background(Color.White, RoundedCornerShape(15.dp))
-                                .clickable { onOpenChat(chat) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Groups, null, tint = teal)
-                                Text(chat.title, color = ink, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                                Icon(Icons.Default.ArrowForward, null, tint = soft)
-                            }
+                else -> Column(Modifier.fillMaxSize().padding(20.dp)) {
+                    Text("Mi familia", color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("Mantén a los tuyos siempre cerca.", color = muted)
+                    Spacer(Modifier.height(14.dp))
+                    conversations.filter { it.isGroup }.forEach { chat ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Color.White,
+                            RoundedCornerShape(15.dp)).clickable { onOpenChat(chat) }.padding(14.dp)) {
+                            Icon(Icons.Outlined.Groups, null, tint = teal)
+                            Text(chat.title, color = ink, modifier = Modifier.padding(start = 12.dp))
                         }
                     }
+                    TextButton(onClick = onNewChat) { Text("Añadir a un familiar", color = teal) }
                 }
-            }
-
-            if (selectedTab == 0) {
-                FloatingActionButton(
-                    onClick = onNewChat,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp),
-                    containerColor = teal, contentColor = Color.White, shape = CircleShape
-                ) {
-                    Icon(Icons.Default.ChatBubbleOutline, "Nuevo mensaje")
-                }
-            }
-        }
-
-        if (notice.isNotBlank()) {
-            Surface(color = Color(0xFFEAF2F3), contentColor = teal, shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)) {
-                Text(notice, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
-            }
-        }
-
-        NavigationBar(containerColor = Color.White, contentColor = teal) {
-            val icons = listOf(Icons.Default.ChatBubbleOutline, Icons.Default.PhotoLibrary, Icons.Default.Call, Icons.Default.Groups)
-            tabs.forEachIndexed { index, label ->
-                NavigationBarItem(
-                    selected = selectedTab == index, onClick = { onTabSelected(index) },
-                    icon = { Icon(icons[index], contentDescription = label) },
-                    label = { Text(label, fontSize = 11.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = teal, selectedTextColor = teal, indicatorColor = Color(0xFFE5EFF0),
-                        unselectedIconColor = soft, unselectedTextColor = soft
-                    )
-                )
             }
         }
     }
@@ -802,15 +823,11 @@ private fun CajumaHomeScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Eliminar conversación", color = ink) },
-            text = { Text("Se quitará de tu lista. La otra persona conservará su copia del chat.", color = soft) },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = null; onDeleteConversation(chat) }) {
-                    Text("Eliminar", color = Color(0xFFB3261E))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = null }) { Text("Cancelar", color = teal) }
-            },
+            text = { Text("Se quitará de tu lista. La otra persona conservará su copia del chat.", color = muted) },
+            confirmButton = { TextButton(onClick = { confirmDelete = null; onDeleteConversation(chat) }) {
+                Text("Eliminar", color = Color(0xFFB3261E))
+            } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancelar", color = teal) } },
             containerColor = Color.White
         )
     }
