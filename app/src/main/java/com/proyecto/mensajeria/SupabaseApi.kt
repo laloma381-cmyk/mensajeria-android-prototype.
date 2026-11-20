@@ -36,6 +36,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             "POST" -> builder.post((body ?: "{}").toRequestBody(jsonType))
             "PUT" -> builder.put((body ?: "{}").toRequestBody(jsonType))
             "PATCH" -> builder.patch((body ?: "{}").toRequestBody(jsonType))
+            "DELETE" -> builder.delete()
             else -> builder.get()
         }
         http.newCall(builder.build()).execute().use { response ->
@@ -192,6 +193,11 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val row = rows.getJSONObject(i)
             CajumaMessage(row.getString("id"), row.getString("sender_id"), row.getString("body"), row.optString("created_at"))
         }
+    }
+
+    suspend fun removeConversationForCurrentUser(conversationId: String) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        request("/rest/v1/conversation_members?conversation_id=eq.$conversationId&user_id=eq.${current.id}", "DELETE", prefer = "return=minimal")
     }
 
     suspend fun sendMessage(conversationId: String, body: String) = withContext(Dispatchers.IO) {
