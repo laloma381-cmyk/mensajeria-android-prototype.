@@ -124,21 +124,7 @@ fun CajumaSettingsScreen(
         }
     }
 
-    LaunchedEffect(profileUri) {
-        val uri = profileUri ?: return@LaunchedEffect
-        busy = true
-        runCatching {
-            val url = api.uploadProfileImage(context, uri)
-            api.updateProfile(name, status, url)
-            val old = profile
-            onProfileUpdated(CajumaProfile(old?.id.orEmpty(), old?.username.orEmpty(), name.trim(), url))
-            notice = "Foto de perfil actualizada."
-        }.onFailure { notice = it.message ?: "No se pudo actualizar la foto." }
-        busy = false
-        profileUri = null
-    }
-
-    Column(Modifier.fillMaxSize().background(Color(0xFFF5F7F7))) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFFDFBF7))) {
         TopAppBar(
             title = { Text("Ajustes", color = Color.White, fontWeight = FontWeight.Bold) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color.White) } },
@@ -148,7 +134,7 @@ fun CajumaSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(104.dp).clip(CircleShape).background(Color(0xFFD8ECEF)).clickable { profilePicker.launch("image/*") },
+                    Box(Modifier.size(104.dp).clip(CircleShape).background(Color(0xFFFF6B6B)).clickable { profilePicker.launch("image/*") },
                         contentAlignment = Alignment.Center) {
                         if (!profile?.avatarUrl.isNullOrBlank()) AsyncImage(profile!!.avatarUrl, "Foto de perfil",
                             Modifier.fillMaxSize().clip(CircleShape))
@@ -166,14 +152,19 @@ fun CajumaSettingsScreen(
                         scope.launch {
                             busy = true
                             runCatching {
-                                api.updateProfile(name, status)
+                                val avatarUrl = profileUri?.let { api.uploadProfileImage(context, it) }
+                                api.updateProfile(name, status, avatarUrl)
                                 prefs.edit().putString("profile_status", status).apply()
-                                onProfileUpdated(profile?.copy(displayName = name.trim()))
-                                notice = "Perfil actualizado."
+                                val old = profile
+                                onProfileUpdated(CajumaProfile(old?.id.orEmpty(), old?.username.orEmpty(),
+                                    name.trim(), avatarUrl ?: old?.avatarUrl.orEmpty()))
+                                profileUri = null
+                                notice = "Perfil actualizado correctamente."
                             }.onFailure { notice = it.message ?: "No se pudo actualizar el perfil." }
                             busy = false
                         }
-                    }, enabled = !busy && name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Guardar perfil") }
+                    }, enabled = !busy && name.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF145E6E))) { Text("Guardar perfil") }
                 }
             }
 
