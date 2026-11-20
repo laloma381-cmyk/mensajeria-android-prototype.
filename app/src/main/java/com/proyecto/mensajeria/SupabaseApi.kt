@@ -310,7 +310,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             .put("mime_type", mime).put("size_bytes", bytes.size)
         request("/rest/v1/conversation_media", "POST", metadata.toString(), prefer = "return=minimal")
         request("/rest/v1/messages", "POST", JSONObject().put("conversation_id", conversationId)
-            .put("sender_id", current.id).put("body", "").put("media_path", path).toString(), prefer = "return=minimal")
+            .put("sender_id", current.id).put("body", " ").put("media_path", path).toString(), prefer = "return=minimal")
     }
 
     private fun signedMediaUrl(path: String): String {
