@@ -47,8 +47,14 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
                 if (allowRefresh && response.code == 401 && token != null && path != "/auth/v1/token?grant_type=refresh_token") {
                     if (refreshSessionInternal()) return request(path, method, body, user?.accessToken, prefer, allowRefresh = false)
                 }
-                val message = runCatching { JSONObject(text).optString("message").ifBlank { JSONObject(text).optString("msg") } }.getOrNull()
-                throw IOException(message?.takeIf { it.isNotBlank() } ?: "Error de servidor (${response.code}).")
+                val errorJson = runCatching { JSONObject(text) }.getOrNull()
+                val message = errorJson?.optString("message").orEmpty().ifBlank { errorJson?.optString("msg").orEmpty() }
+                val errorCode = errorJson?.optString("code").orEmpty()
+                if (errorCode.contains("rate_limit", ignoreCase = true) ||
+                    message.contains("email rate limit exceeded", ignoreCase = true)) {
+                    throw IOException("Supabase ha limitado temporalmente el envío de correos. No es un error de contraseña. Espera antes de volver a solicitar confirmación o recuperación; para entrar, usa «Iniciar sesión» y no «¿Has olvidado tu contraseña?».")
+                }
+                throw IOException(message.takeIf { it.isNotBlank() } ?: "Error de servidor (${response.code}).")
             }
             return if (text.isBlank()) null else if (text.trimStart().startsWith("[")) JSONObject().put("data", JSONArray(text)) else JSONObject(text)
         }
@@ -126,10 +132,18 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             sessionStore.save(user!!)
             true
         } catch (_: Exception) {
-            // Keep the encrypted session on transient network failures. An invalid refresh
-            // token is already cleared by refreshSessionInternal().
-            user = null
-            false
+            // If refresh was rejected, refreshSessionInternal() clears both user and storage.
+            // For offline/server errors, keep the encrypted refresh token and allow the user
+            // to remain signed in; API calls can retry when connectivity returns.
+            val canRetryLater = user != null && saved.refreshToken.isNotBlank()
+            if (canRetryLater) {
+                user = user?.copy(id = saved.id, email = saved.email)
+                sessionStore.save(user!!)
+            } else {
+                user = null
+                sessionStore.clear()
+            }
+            canRetryLater
         }
     }
 
