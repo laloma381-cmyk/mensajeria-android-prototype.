@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -485,7 +486,7 @@ private fun CajumaApp(authCallback: Uri?) {
                     runCatching {
                         val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
                         val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
-                        launchCajumaCall(activity, member.id, name, audioOnly)
+                        launchCajumaCall(activity, listOf(session?.id.orEmpty(), member.id).sorted().joinToString("-"), name, audioOnly)
                     }.onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
                 }
             )
@@ -534,7 +535,8 @@ private fun CajumaApp(authCallback: Uri?) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                             Column(
                                 Modifier.widthIn(max = 300.dp)
-                                    .background(if (mine) Color(0xFFD9FDD3) else Color.White,
+                                    .then(if (mine) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp)))
+                                    .background(if (mine) Color(0xFFD8ECEF) else Color.White,
                                         if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
                                     .padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 6.dp)
                             ) {
