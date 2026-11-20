@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.imageLoader
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -258,8 +259,11 @@ fun CajumaSettingsScreen(
         text = { Text("Se eliminarán archivos temporales de imágenes de este teléfono. Las fotos guardadas en tus conversaciones no se borrarán.") },
         confirmButton = { TextButton(onClick = {
             confirmClearCache = false
-            val deleted = runCatching { context.cacheDir.listFiles()?.filter { it.name.contains("image", true) || it.name.contains("coil", true) }?.sumOf { if (it.deleteRecursively()) 1 else 0 } ?: 0 }.getOrDefault(0)
-            notice = "Limpieza completada. Elementos de caché eliminados: $deleted."
+            runCatching {
+                context.imageLoader.memoryCache?.clear()
+                context.imageLoader.diskCache?.clear()
+            }.onSuccess { notice = "Caché de imágenes de Coil limpiada." }
+                .onFailure { notice = "No se pudo limpiar toda la caché: ${it.message}" }
         }) { Text("Limpiar", color = Color(0xFFB3261E)) } },
         dismissButton = { TextButton(onClick = { confirmClearCache = false }) { Text("Cancelar") } }
     )
