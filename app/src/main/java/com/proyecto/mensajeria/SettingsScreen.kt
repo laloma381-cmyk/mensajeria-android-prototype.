@@ -1,6 +1,9 @@
 package com.proyecto.mensajeria
 
 import android.app.Activity
+import android.Manifest
+import java.io.File
+import androidx.core.content.FileProvider
 import android.app.AlertDialog as NativeAlertDialog
 import android.content.Context
 import android.content.Intent
