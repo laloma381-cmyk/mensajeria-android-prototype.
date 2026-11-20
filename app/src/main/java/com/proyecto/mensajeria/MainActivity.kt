@@ -5,6 +5,7 @@ import android.app.Activity
 import java.net.URL
 import org.jitsi.meet.sdk.JitsiMeetActivity
 import org.jitsi.meet.sdk.JitsiMeetConferenceOptions
+import org.jitsi.meet.sdk.JitsiMeetUserInfo
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -72,12 +73,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 
-private val Bg = Color(0xFF09131F)
-private val Panel = Color(0xFF142536)
-private val CardBg = Color(0xFF1B3043)
-private val Mint = Color(0xFF55E2BD)
-private val Muted = Color(0xFFA9BACB)
-private val Txt = Color(0xFFF4F8FC)
+private val Bg = Color(0xFFF7F9F8)
+private val Panel = Color(0xFFFFFFFF)
+private val CardBg = Color(0xFFEAF1F2)
+private val Mint = Color(0xFF145E6E)
+private val Muted = Color(0xFF718187)
+private val Txt = Color(0xFF172B32)
 
 
 private fun friendlyCajumaError(error: Throwable): String {
@@ -93,16 +94,18 @@ private fun friendlyCajumaError(error: Throwable): String {
     }
 }
 
-private fun launchCajumaCall(context: Activity, conversation: CajumaConversation, audioOnly: Boolean) {
-    val room = "cajuma-" + conversation.id.replace("-", "")
+private fun launchCajumaCall(context: Activity, roomId: String, displayName: String, audioOnly: Boolean) {
+    val room = "cajuma-" + roomId.replace("-", "")
+    val userInfo = JitsiMeetUserInfo().apply { setDisplayName(displayName.ifBlank { "Usuario CAJUMA" }) }
     val options = JitsiMeetConferenceOptions.Builder()
         .setServerURL(URL("https://meet.jit.si"))
         .setRoom(room)
+        .setUserInfo(userInfo)
         .setAudioOnly(audioOnly)
         .setAudioMuted(false)
         .setVideoMuted(audioOnly)
         .setFeatureFlag("welcomepage.enabled", false)
-        .setConfigOverride("requireDisplayName", true)
+        .setConfigOverride("requireDisplayName", false)
         .build()
     JitsiMeetActivity.launch(context, options)
 }
@@ -113,10 +116,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         authCallback = intent?.data
-        window.statusBarColor = android.graphics.Color.rgb(9, 19, 31)
-        window.navigationBarColor = android.graphics.Color.rgb(9, 19, 31)
+        window.statusBarColor = android.graphics.Color.rgb(20, 94, 110)
+        window.navigationBarColor = android.graphics.Color.WHITE
+        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Bg, background = Bg, surface = Panel, onSurface = Txt)) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Mint, onPrimary = Color.White, background = Bg, surface = Panel, onSurface = Txt, secondary = Color(0xFF4F8791))) {
                 CajumaApp(authCallback)
             }
         }
@@ -135,6 +139,7 @@ private fun CajumaApp(authCallback: Uri?) {
     val api = remember { SupabaseApi(context, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<CajumaUser?>(null) }
+    var currentProfile by remember { mutableStateOf<CajumaProfile?>(null) }
     var acceptedTerms by remember {
         mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getBoolean("terms_accepted_v1", false))
     }
@@ -229,13 +234,20 @@ private fun CajumaApp(authCallback: Uri?) {
         }
     }
 
-    LaunchedEffect(showNewChat, session?.id) {
-        if (showNewChat && session != null) {
+    LaunchedEffect(showNewChat, session?.id, homeTab) {
+        if ((showNewChat || homeTab == 3) && session != null) {
             runCatching {
                 familyMembers.clear()
                 familyMembers.addAll(api.loadFamilyMembers())
             }.onFailure { notice = friendlyCajumaError(it) }
         }
+    }
+
+    LaunchedEffect(session?.id) {
+        if (session != null) {
+            runCatching { currentProfile = api.loadMyProfile() }
+                .onFailure { notice = friendlyCajumaError(it) }
+        } else currentProfile = null
     }
 
     LaunchedEffect(session?.id) {
@@ -442,6 +454,8 @@ private fun CajumaApp(authCallback: Uri?) {
             CajumaHomeScreen(
                 conversations = conversations,
                 galleryImages = galleryImages,
+                familyMembers = familyMembers,
+                currentProfile = currentProfile,
                 busy = busy,
                 notice = notice,
                 selectedTab = homeTab,
@@ -465,35 +479,47 @@ private fun CajumaApp(authCallback: Uri?) {
                     galleryImages.clear()
                     galleryImages.addAll(api.loadAllConversationImages())
                 } },
-                onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; conversations.clear() } } }
+                onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; conversations.clear(); familyMembers.clear() } } },
+                onFamilyChat = { member -> runTask { val chat = api.createDirectConversation(member.username); conversations.removeAll { it.id == chat.id }; conversations.add(0, chat); selected = chat } },
+                onFamilyCall = { member, audioOnly ->
+                    runCatching {
+                        val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
+                        val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
+                        launchCajumaCall(activity, member.id, name, audioOnly)
+                    }.onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
+                }
             )
         } else {
             Column(Modifier.fillMaxSize().background(Color(0xFFEFEAE2))) {
-                Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 6.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { selected = null }) { androidx.compose.material3.Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) }
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFD8ECEF)), contentAlignment = Alignment.Center) {
-                        Text(selected!!.title.take(1).uppercase(), color = Color(0xFF145E6E), fontWeight = FontWeight.Bold)
-                    }
-                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                        Text(selected!!.title, color = Color(0xFF172B32), fontWeight = FontWeight.Bold)
+                TopAppBar(
+                    modifier = Modifier.statusBarsPadding(),
+                    windowInsets = WindowInsets(0.dp),
+                    title = { Column {
+                        Text(selected!!.title, color = Color(0xFF172B32), fontWeight = FontWeight.Bold, maxLines = 1)
                         Text("En línea", color = Color(0xFF718187), fontSize = 11.sp)
-                    }
-                    IconButton(onClick = {
-                        runCatching { launchCajumaCall(context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada desde esta pantalla."), selected!!, audioOnly = true) }
-                            .onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
-                    }) {
-                        androidx.compose.material3.Icon(Icons.Default.Call, "Llamada de audio", tint = Color(0xFF145E6E))
-                    }
-                    IconButton(onClick = {
-                        runCatching { launchCajumaCall(context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada desde esta pantalla."), selected!!, audioOnly = false) }
-                            .onFailure { notice = "No se pudo iniciar la videollamada: ${it.message ?: "error desconocido"}" }
-                    }) {
-                        androidx.compose.material3.Icon(Icons.Default.Videocam, "Videollamada", tint = Color(0xFF145E6E))
-                    }
-                    IconButton(onClick = { runTask { messages.clear(); messages.addAll(api.loadMessages(selected!!.id)) } }) {
-                        androidx.compose.material3.Icon(Icons.Default.Refresh, "Actualizar", tint = Color(0xFF145E6E))
-                    }
-                }
+                    } },
+                    navigationIcon = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) } },
+                    actions = {
+                        IconButton(onClick = {
+                            runCatching {
+                                val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
+                                val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
+                                launchCajumaCall(activity, selected!!.id, name, true)
+                            }.onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
+                        }) { Icon(Icons.Default.Call, "Llamada de audio", tint = Color(0xFF145E6E)) }
+                        IconButton(onClick = {
+                            runCatching {
+                                val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la videollamada.")
+                                val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
+                                launchCajumaCall(activity, selected!!.id, name, false)
+                            }.onFailure { notice = "No se pudo iniciar la videollamada: ${it.message ?: "error desconocido"}" }
+                        }) { Icon(Icons.Default.Videocam, "Videollamada", tint = Color(0xFF145E6E)) }
+                        IconButton(onClick = { runTask { messages.clear(); messages.addAll(api.loadMessages(selected!!.id)) } }) {
+                            Icon(Icons.Default.Refresh, "Actualizar", tint = Color(0xFF145E6E))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                )
                 if (sharedImages.isNotEmpty()) {
                     Text("Fotos compartidas", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -519,35 +545,33 @@ private fun CajumaApp(authCallback: Uri?) {
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().background(Color(0xFFF7F7F7)).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = messageDraft, onValueChange = { messageDraft = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Escribe un mensaje…") }, maxLines = 4,
-                        shape = CircleShape,
-                        trailingIcon = {
-                            IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) {
-                                androidx.compose.material3.Icon(Icons.Default.AddPhotoAlternate, "Adjuntar foto", tint = Color(0xFF145E6E))
-                            }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-                            focusedTextColor = Color(0xFF172B32), unfocusedTextColor = Color(0xFF172B32),
-                            focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent
+                Row(Modifier.fillMaxWidth().background(Color(0xFFEFEAE2)).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Default.Add, "Adjuntar", tint = Color(0xFF145E6E)) }
+                        IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Default.CameraAlt, "Cámara y fotos", tint = Color(0xFF145E6E)) }
+                        OutlinedTextField(
+                            value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f),
+                            placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, maxLines = 4, shape = CircleShape,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+                                focusedTextColor = Color(0xFF172B32), unfocusedTextColor = Color(0xFF172B32),
+                                focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent
+                            )
                         )
-                    )
-                    IconButton(
-                        enabled = messageDraft.isNotBlank() && !busy,
-                        onClick = {
-                            val text = messageDraft.trim()
-                            messageDraft = ""
-                            runTask {
-                                api.sendMessage(selected!!.id, text)
-                                messages.clear()
-                                messages.addAll(api.loadMessages(selected!!.id))
-                            }
+                    }
+                    Spacer(Modifier.width(7.dp))
+                    IconButton(enabled = messageDraft.isNotBlank() && !busy, onClick = {
+                        val text = messageDraft.trim(); messageDraft = ""
+                        runTask {
+                            api.sendMessage(selected!!.id, text)
+                            messages.clear(); messages.addAll(api.loadMessages(selected!!.id))
+                            conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = text) else chat }
                         }
-                    ) { Box(Modifier.size(46.dp).background(Color(0xFF145E6E), CircleShape), contentAlignment = Alignment.Center) { androidx.compose.material3.Icon(Icons.Default.Send, "Enviar", tint = Color.White) } }
+                    }) {
+                        Box(Modifier.size(46.dp).background(Color(0xFF145E6E), CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Send, "Enviar", tint = Color.White)
+                        }
+                    }
                 }
                 if (notice.isNotBlank()) Text(notice, color = Color(0xFFFF8A80), modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             }
@@ -661,6 +685,8 @@ private fun CajumaApp(authCallback: Uri?) {
 private fun CajumaHomeScreen(
     conversations: List<CajumaConversation>,
     galleryImages: List<CajumaMedia>,
+    familyMembers: List<CajumaProfile>,
+    currentProfile: CajumaProfile?,
     busy: Boolean,
     notice: String,
     selectedTab: Int,
@@ -670,7 +696,9 @@ private fun CajumaHomeScreen(
     onAddMemory: () -> Unit,
     onDeleteConversation: (CajumaConversation) -> Unit,
     onRefresh: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onFamilyChat: (CajumaProfile) -> Unit,
+    onFamilyCall: (CajumaProfile, Boolean) -> Unit
 ) {
     val teal = Color(0xFF145E6E)
     val bg = Color(0xFFF5F7F7)
@@ -701,6 +729,8 @@ private fun CajumaHomeScreen(
         containerColor = bg,
         topBar = {
             TopAppBar(
+                modifier = Modifier.statusBarsPadding(),
+                windowInsets = WindowInsets(0.dp),
                 title = { Text("CAJUMA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold) },
                 actions = {
                     IconButton(onClick = onAddMemory, enabled = !busy) {
@@ -708,6 +738,13 @@ private fun CajumaHomeScreen(
                     }
                     IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) searchText = "" }) {
                         Icon(Icons.Outlined.Search, "Buscar", tint = Color.White)
+                    }
+                    Box(Modifier.padding(end = 4.dp).size(34.dp).clip(CircleShape)
+                        .background(Color.White.copy(alpha = .18f)).clickable { menuOpen = true },
+                        contentAlignment = Alignment.Center) {
+                        if (!currentProfile?.avatarUrl.isNullOrBlank()) {
+                            AsyncImage(currentProfile!!.avatarUrl, "Mi perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                        } else Text(currentProfile?.displayName?.take(1)?.uppercase() ?: "C", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
@@ -766,39 +803,31 @@ private fun CajumaHomeScreen(
             when (selectedTab) {
                 0 -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
                     Spacer(Modifier.height(10.dp))
-                    Text("Recuerdos de hoy", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("RECUERDOS DE HOY", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                         item(key = "add-memory") {
-                            Column(Modifier.width(70.dp).clickable(enabled = !busy) { onAddMemory() },
-                                horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(66.dp), contentAlignment = Alignment.Center) {
-                                    Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0xFFE8F0F1))
-                                        .border(2.dp, teal, CircleShape), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Outlined.PhotoLibrary, null, tint = teal, modifier = Modifier.size(27.dp))
-                                    }
-                                    Box(Modifier.align(Alignment.BottomEnd).size(23.dp).background(teal, CircleShape)
-                                        .border(2.dp, bg, CircleShape), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Add, "Subir foto", tint = Color.White, modifier = Modifier.size(16.dp))
+                            Column(Modifier.width(96.dp).clickable(enabled = !busy) { onAddMemory() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE2EEF0)), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Outlined.PhotoLibrary, null, tint = teal, modifier = Modifier.size(28.dp))
+                                    Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(22.dp).background(teal, CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Add, "Subir foto", tint = Color.White, modifier = Modifier.size(15.dp))
                                     }
                                 }
-                                Text("Tu recuerdo", color = ink, fontSize = 11.sp, maxLines = 1)
+                                Text("Añadir", color = ink, fontSize = 11.sp, maxLines = 1)
                             }
                         }
                         items(galleryImages, key = { it.id }) { media ->
-                            Column(Modifier.width(70.dp).clickable { storyMedia = media }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                AsyncImage(model = media.url, contentDescription = media.fileName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(66.dp).clip(CircleShape).border(2.dp, teal, CircleShape))
+                            Column(Modifier.width(96.dp).clickable { storyMedia = media }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                AsyncImage(model = media.url, contentDescription = media.fileName, contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)))
                                 Text(media.ownerName.ifBlank { media.fileName.substringBefore("-") }, color = ink, fontSize = 11.sp, maxLines = 1)
                             }
                         }
                         if (galleryImages.isEmpty()) items(conversations.take(8), key = { "chat-story-" + it.id }) { chat ->
-                            Column(Modifier.width(70.dp).clickable { onOpenChat(chat) },
-                                horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0xFFE8F0F1))
-                                    .border(2.dp, teal, CircleShape), contentAlignment = Alignment.Center) {
-                                    Text(chat.title.take(1).uppercase(), color = teal, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            Column(Modifier.width(96.dp).clickable { onOpenChat(chat) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE8F0F1)), contentAlignment = Alignment.Center) {
+                                    Text(chat.title.take(1).uppercase(), color = teal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Text(chat.title, color = ink, fontSize = 11.sp, maxLines = 1)
                             }
@@ -839,24 +868,27 @@ private fun CajumaHomeScreen(
                         }
                     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 5.dp)) {
                         items(visibleChats, key = { it.id }) { chat ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Color.White,
-                                RoundedCornerShape(16.dp)).clickable { onOpenChat(chat) }.padding(12.dp),
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).background(Color.White)
+                                .clickable { onOpenChat(chat) }.padding(horizontal = 7.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(49.dp).clip(CircleShape).background(Color(0xFFE8F0F1)),
-                                    contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFE2EEF0)), contentAlignment = Alignment.Center) {
                                     Text(chat.title.take(1).uppercase(), color = teal, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(chat.title, color = ink, fontWeight = FontWeight.Bold)
-                                    Text(if (chat.isGroup) "Grupo familiar" else "Conversación privada",
-                                        color = muted, fontSize = 12.sp)
+                                    Text(chat.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    Text(chat.lastMessage.ifBlank { if (chat.isGroup) "Grupo familiar" else "Toca para iniciar una conversación" },
+                                        color = muted, fontSize = 12.sp, maxLines = 1)
+                                }
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+                                    Text(chat.lastMessageAt.substringAfter("T", "").take(5), color = muted, fontSize = 10.sp)
+                                    Spacer(Modifier.height(5.dp))
+                                    Box(Modifier.size(21.dp).background(Color(0xFFE7EFF0), CircleShape), contentAlignment = Alignment.Center) {
+                                        Text("0", color = teal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                                 Box {
-                                    IconButton(onClick = { selectedChatMenu = chat }) {
-                                        Icon(Icons.Outlined.MoreVert, "Opciones", tint = muted)
-                                    }
-                                    DropdownMenu(selectedChatMenu?.id == chat.id,
-                                        onDismissRequest = { selectedChatMenu = null }) {
+                                    IconButton(onClick = { selectedChatMenu = chat }) { Icon(Icons.Outlined.MoreVert, "Opciones", tint = muted) }
+                                    DropdownMenu(selectedChatMenu?.id == chat.id, onDismissRequest = { selectedChatMenu = null }) {
                                         DropdownMenuItem(text = { Text("Eliminar conversación") },
                                             onClick = { selectedChatMenu = null; confirmDelete = chat },
                                             leadingIcon = { Icon(Icons.Default.Delete, null) })
@@ -891,18 +923,54 @@ private fun CajumaHomeScreen(
                         }
                     }
                 }
-                else -> Column(Modifier.fillMaxSize().padding(20.dp)) {
+                else -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Text("Mi familia", color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    Text("Mantén a los tuyos siempre cerca.", color = muted)
-                    Spacer(Modifier.height(14.dp))
-                    conversations.filter { it.isGroup }.forEach { chat ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Color.White,
-                            RoundedCornerShape(15.dp)).clickable { onOpenChat(chat) }.padding(14.dp)) {
-                            Icon(Icons.Outlined.Groups, null, tint = teal)
-                            Text(chat.title, color = ink, modifier = Modifier.padding(start = 12.dp))
+                    Text("Mantén a los tuyos siempre cerca.", color = muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = searchText, onValueChange = { searchText = it }, modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Buscar familiar") }, singleLine = true,
+                        leadingIcon = { Icon(Icons.Outlined.Search, null, tint = teal) }, shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = ink, unfocusedTextColor = ink,
+                            focusedBorderColor = teal, unfocusedBorderColor = Color(0xFFDCE5E6),
+                            focusedContainerColor = Color.White, unfocusedContainerColor = Color.White)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val filteredFamily = familyMembers.filter {
+                        searchText.isBlank() || it.displayName.contains(searchText, true) || it.username.contains(searchText.removePrefix("@"), true)
+                    }
+                    if (filteredFamily.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(if (familyMembers.isEmpty()) "Todavía no hay familiares registrados." else "No se encontraron familiares.",
+                                color = muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    } else LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        items(filteredFamily, key = { it.id }) { member ->
+                            Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 10.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (member.avatarUrl.isNotBlank()) AsyncImage(member.avatarUrl, member.displayName,
+                                    Modifier.size(50.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                                else Box(Modifier.size(50.dp).background(Color(0xFFD8ECEF), CircleShape), contentAlignment = Alignment.Center) {
+                                    Text(member.displayName.take(1).uppercase(), color = teal, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(member.displayName, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(7.dp).background(Color(0xFF2EAD65), CircleShape))
+                                        Text("Miembro de CAJUMA", color = muted, fontSize = 11.sp, modifier = Modifier.padding(start = 5.dp))
+                                    }
+                                }
+                                IconButton(onClick = { onFamilyCall(member, true) }, modifier = Modifier.size(38.dp).background(Color(0xFFE7F1F2), CircleShape)) {
+                                    Icon(Icons.Default.Call, "Llamar a ${member.displayName}", tint = teal, modifier = Modifier.size(19.dp))
+                                }
+                                Spacer(Modifier.width(7.dp))
+                                IconButton(onClick = { onFamilyChat(member) }, modifier = Modifier.size(38.dp).background(Color(0xFFE7F1F2), CircleShape)) {
+                                    Icon(Icons.Default.ChatBubbleOutline, "Abrir chat con ${member.displayName}", tint = teal, modifier = Modifier.size(19.dp))
+                                }
+                            }
+                            Divider(color = Color(0xFFF0F3F3), thickness = 1.dp)
                         }
                     }
-                    TextButton(onClick = onNewChat) { Text("Añadir a un familiar", color = teal) }
                 }
             }
         }
