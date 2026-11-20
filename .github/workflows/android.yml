@@ -42,16 +42,34 @@ jobs:
           CAJUMA_KEY_PASSWORD: ${{ secrets.CAJUMA_KEY_PASSWORD }}
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
           if [ -z "${CAJUMA_KEYSTORE_BASE64:-}" ] || [ -z "${CAJUMA_STORE_PASSWORD:-}" ] || [ -z "${CAJUMA_KEY_ALIAS:-}" ] || [ -z "${CAJUMA_KEY_PASSWORD:-}" ]; then
-            echo "::error::Faltan Secrets de firma. Configura CAJUMA_KEYSTORE_BASE64, CAJUMA_STORE_PASSWORD, CAJUMA_KEY_ALIAS y CAJUMA_KEY_PASSWORD."
-            exit 1
+            echo "::warning::Faltan secretos de firma. Se generará un APK debug instalable para pruebas."
+            echo "variant=debug" >> "$GITHUB_OUTPUT"
+            echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=cajuma-debug-apk" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          printf '%s' "$CAJUMA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cajuma-release.jks"
-          test -s "$RUNNER_TEMP/cajuma-release.jks"
-          keytool -list -keystore "$RUNNER_TEMP/cajuma-release.jks" -storepass "$CAJUMA_STORE_PASSWORD" -alias "$CAJUMA_KEY_ALIAS" >/dev/null
+
+          KEYSTORE="$RUNNER_TEMP/cajuma-release.jks"
+          if ! printf '%s' "$CAJUMA_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE" 2>/dev/null || [ ! -s "$KEYSTORE" ]; then
+            echo "::warning::CAJUMA_KEYSTORE_BASE64 no se puede decodificar como un JKS válido. Se generará un APK debug."
+            echo "variant=debug" >> "$GITHUB_OUTPUT"
+            echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=cajuma-debug-apk" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! keytool -list -keystore "$KEYSTORE" -storepass "$CAJUMA_STORE_PASSWORD" -alias "$CAJUMA_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::warning::No se pudo validar el almacén, la contraseña o el alias. Se generará un APK debug; revisa los secretos para recuperar la firma permanente."
+            echo "variant=debug" >> "$GITHUB_OUTPUT"
+            echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=cajuma-debug-apk" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           {
-            echo "CAJUMA_STORE_FILE=$RUNNER_TEMP/cajuma-release.jks"
+            echo "CAJUMA_STORE_FILE=$KEYSTORE"
             echo "CAJUMA_STORE_PASSWORD=$CAJUMA_STORE_PASSWORD"
             echo "CAJUMA_KEY_ALIAS=$CAJUMA_KEY_ALIAS"
             echo "CAJUMA_KEY_PASSWORD=$CAJUMA_KEY_PASSWORD"
@@ -63,11 +81,16 @@ jobs:
 
       - name: Build APK
         env:
+          BUILD_VARIANT: ${{ steps.signing.outputs.variant }}
           CAJUMA_VERSION_CODE: ${{ github.run_number }}
         shell: bash
         run: |
           set -euo pipefail
-          gradle --no-daemon --stacktrace assembleRelease
+          if [ "$BUILD_VARIANT" = "release" ]; then
+            gradle --no-daemon --stacktrace assembleRelease
+          else
+            gradle --no-daemon --stacktrace assembleDebug
+          fi
 
       - name: Verify APK
         env:
