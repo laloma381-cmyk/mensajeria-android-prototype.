@@ -87,7 +87,9 @@ fun CajumaSettingsScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
-    var profileUri by remember { mutableStateOf<Uri?>(null) }\n    var showPhotoSource by remember { mutableStateOf(false) }\n    var pendingProfileCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var profileUri by remember { mutableStateOf<Uri?>(null) }
+    var showPhotoSource by remember { mutableStateOf(false) }
+    var pendingProfileCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     fun syncPreferences() {
         val values = JSONObject()
