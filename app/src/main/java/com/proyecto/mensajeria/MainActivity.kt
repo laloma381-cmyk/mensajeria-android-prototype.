@@ -191,6 +191,8 @@ private fun CajumaApp(authCallback: Uri?) {
     var username by remember { mutableStateOf("") }
     var newUsername by remember { mutableStateOf("") }
     var messageDraft by remember { mutableStateOf("") }
+    var messageToDelete by remember { mutableStateOf<CajumaMessage?>(null) }
+    var fullImageUrl by remember { mutableStateOf<String?>(null) }
     var registerMode by remember { mutableStateOf(false) }
     var showNewChat by remember { mutableStateOf(false) }
     val familyMembers = remember { mutableStateListOf<CajumaProfile>() }
@@ -573,7 +575,10 @@ private fun CajumaApp(authCallback: Uri?) {
                         val mine = msg.senderId == session!!.id
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                             Column(
-                                Modifier.widthIn(max = 300.dp)
+                                Modifier.widthIn(max = 300.dp).combinedClickable(
+                                    onClick = {},
+                                    onLongClick = { if (mine) messageToDelete = msg }
+                                )
                                     .then(if (mine) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp)))
                                     .background(if (mine) Color(0xFFD8ECEF) else Color.White,
                                         if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
@@ -583,7 +588,7 @@ private fun CajumaApp(authCallback: Uri?) {
                                     AsyncImage(model = msg.imageUrl, contentDescription = "Fotografía del chat",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp)
-                                            .clip(RoundedCornerShape(16.dp)))
+                                            .clip(RoundedCornerShape(16.dp)).clickable { fullImageUrl = msg.imageUrl })
                                 }
                                 if (msg.body.isNotBlank()) Text(msg.body, color = Color(0xFF172B32), fontSize = chatMessageFontSize)
                                 Text(msg.createdAt.substringAfter("T", "").take(5), color = Color(0xFF718187),
@@ -625,6 +630,27 @@ private fun CajumaApp(authCallback: Uri?) {
         }
     }
 
+
+    fullImageUrl?.let { imageUrl ->
+        Dialog(onDismissRequest = { fullImageUrl = null }) {
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                AsyncImage(model = imageUrl, contentDescription = "Fotografía ampliada",
+                    contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().fillMaxHeight(.92f))
+                Text("×", color = Color.White, fontSize = 32.sp, modifier = Modifier.align(Alignment.TopEnd)
+                    .clickable { fullImageUrl = null }.padding(12.dp))
+            }
+        }
+    }
+    messageToDelete?.let { msg ->
+        AlertDialog(onDismissRequest = { messageToDelete = null }, title = { Text("Eliminar mensaje") },
+            text = { Text("Se eliminará este mensaje de la conversación.") },
+            confirmButton = { TextButton(onClick = {
+                val id = msg.id
+                messageToDelete = null
+                runTask { api.deleteMessage(id); messages.removeAll { it.id == id } }
+            }) { Text("Eliminar", color = Color(0xFFB3261E)) } },
+            dismissButton = { TextButton(onClick = { messageToDelete = null }) { Text("Cancelar") } })
+    }
 
     if (showMemoryDestination && pendingMemoryUri != null) {
         AlertDialog(
