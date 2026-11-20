@@ -114,6 +114,7 @@ private fun CajumaApp(authCallback: Uri?) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var rememberSession by remember { mutableStateOf(context.getSharedPreferences("cajuma_secure_session", 0).getBoolean("remember_session", true)) }
     var recoveryMode by remember { mutableStateOf(false) }
     var newPassword by remember { mutableStateOf("") }
     var confirmNewPassword by remember { mutableStateOf("") }
@@ -321,6 +322,22 @@ private fun CajumaApp(authCallback: Uri?) {
                         }
                     }
                 )
+                if (!registerMode) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = rememberSession,
+                            onCheckedChange = { enabled ->
+                                rememberSession = enabled
+                                api.setRememberSession(enabled)
+                            },
+                            colors = CheckboxDefaults.colors(checkedColor = Mint, checkmarkColor = Bg, uncheckedColor = Muted)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text("Guardar inicio de sesión", color = Txt, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text("No tendrás que escribir tu correo y contraseña cada vez.", color = Muted, fontSize = 11.sp)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = {
