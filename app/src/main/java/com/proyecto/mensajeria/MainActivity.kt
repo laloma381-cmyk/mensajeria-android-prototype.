@@ -929,7 +929,7 @@ private fun CajumaHomeScreen(
                                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
                                     Text(chat.lastMessageAt.substringAfter("T", "").take(5), color = muted, fontSize = 10.sp)
                                     if (chat.id in pinnedChatIds) {
-                                        Icon(Icons.Outlined.MoreVert, contentDescription = "Chat fijado", tint = teal, modifier = Modifier.size(15.dp))
+                                        Text("Fijado", color = teal, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                                 Box {
