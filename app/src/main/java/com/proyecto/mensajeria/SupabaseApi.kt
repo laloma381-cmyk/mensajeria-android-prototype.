@@ -17,7 +17,8 @@ import java.util.concurrent.TimeUnit
 data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
 data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean)
 data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
-data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String)
+data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
+data class CajumaProfile(val id: String, val username: String, val displayName: String, val avatarUrl: String)
 
 class SupabaseApi(context: Context, private val projectUrl: String, private val anonKey: String) {
     private val sessionStore = CajumaSessionStore(context.applicationContext)
@@ -170,6 +171,21 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         sessionStore.save(user!!)
     }
 
+    suspend fun loadFamilyMembers(): List<CajumaProfile> = withContext(Dispatchers.IO) {
+        val current = user ?: return@withContext emptyList()
+        val rows = request("/rest/v1/profiles?select=id,username,display_name,avatar_url&id=neq.${current.id}&order=display_name.asc&limit=200")?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).mapNotNull { index ->
+            val row = rows.getJSONObject(index)
+            val id = row.optString("id")
+            val username = row.optString("username")
+            if (id.isBlank() || username.isBlank()) null else CajumaProfile(
+                id, username,
+                row.optString("display_name").ifBlank { username },
+                row.optString("avatar_url")
+            )
+        }
+    }
+
     suspend fun findUser(username: String): Pair<String, String> = withContext(Dispatchers.IO) {
         val term = java.net.URLEncoder.encode(username.trim().removePrefix("@"), "UTF-8")
         val result = request("/rest/v1/profiles?select=id,display_name,username&username=ilike.$term&limit=1")
@@ -277,7 +293,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         }
     }
     suspend fun loadAllConversationImages(): List<CajumaMedia> = withContext(Dispatchers.IO) {
-        loadConversations().flatMap { chat -> loadConversationImages(chat.id) }
+        loadConversations().flatMap { chat -> loadConversationImages(chat.id).map { it.copy(ownerName = chat.title) } }
             .sortedByDescending { it.createdAt }
     }
 
