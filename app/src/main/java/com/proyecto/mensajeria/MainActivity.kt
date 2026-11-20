@@ -645,7 +645,7 @@ private fun CajumaApp(authCallback: Uri?) {
 
 
     fullImageUrl?.let { imageUrl ->
-        Dialog(onDismissRequest = { fullImageUrl = null }) {
+        Dialog(onDismissRequest = { fullImageUrl = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                 AsyncImage(model = imageUrl, contentDescription = "Fotografía ampliada",
                     contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().fillMaxHeight(.92f))
@@ -1128,7 +1128,7 @@ private fun CajumaHomeScreen(
     storyToView?.let { story ->
         val progress = remember(story.id) { Animatable(0f) }
         androidx.compose.runtime.LaunchedEffect(story.id) { progress.animateTo(1f, animationSpec = tween(7000)); storyToView = null }
-        Dialog(onDismissRequest = { storyToView = null }) {
+        Dialog(onDismissRequest = { storyToView = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                 if (story.type == "image" && story.imageUrl.isNotBlank()) AsyncImage(story.imageUrl, story.ownerName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 else Box(Modifier.fillMaxSize().background(listOf(Color(0xFF145E6E), Color(0xFF673AB7), Color(0xFFAD4B67), Color(0xFF245B45), Color(0xFF263238))[story.backgroundIndex.coerceIn(0,4)]), contentAlignment = Alignment.Center) {
