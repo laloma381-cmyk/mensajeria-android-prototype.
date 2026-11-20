@@ -805,7 +805,7 @@ private fun CajumaHomeScreen(
     onOpenSettings: () -> Unit
 ) {
     val teal = Color(0xFF145E6E)
-    val bg = Color(0xFFF5F7F7)
+    val bg = Color(0xFFFDFBF7)
     val ink = Color(0xFF172B32)
     val muted = Color(0xFF718187)
     val tabs = listOf("Chats", "Recuerdos", "Llamadas", "Familia")
