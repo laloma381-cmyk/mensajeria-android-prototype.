@@ -148,6 +148,7 @@ private fun CajumaApp(authCallback: Uri?) {
     }
     var termsChecked by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
     var pendingMemoryUri by remember { mutableStateOf<Uri?>(null) }
     var showMemoryDestination by remember { mutableStateOf(false) }
     val conversations = remember { mutableStateListOf<CajumaConversation>() }
@@ -453,6 +454,14 @@ private fun CajumaApp(authCallback: Uri?) {
                 if (notice.isNotBlank()) Text(notice, color = if (notice.startsWith("Cuenta creada")) Mint else Color(0xFFFF8A80), fontSize = 13.sp)
                 Text("Las cuentas y los mensajes se gestionan en Supabase.", color = Muted, fontSize = 11.sp)
             }
+        } else if (selected == null && showSettings) {
+            CajumaSettingsScreen(
+                api = api, profile = currentProfile, email = session?.email.orEmpty(),
+                onBack = { showSettings = false },
+                onProfileUpdated = { currentProfile = it },
+                onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; showSettings = false; conversations.clear(); familyMembers.clear() } } },
+                onThemeChanged = { (context as? Activity)?.recreate() }
+            )
         } else if (selected == null) {
             CajumaHomeScreen(
                 conversations = conversations,
@@ -463,6 +472,7 @@ private fun CajumaApp(authCallback: Uri?) {
                 notice = notice,
                 selectedTab = homeTab,
                 onTabSelected = { homeTab = it },
+                onOpenSettings = { showSettings = true },
                 onOpenChat = { selected = it },
                 onNewChat = { showNewChat = true },
                 onAddMemory = { memoryPicker.launch("image/*") },
@@ -702,7 +712,8 @@ private fun CajumaHomeScreen(
     onRefresh: () -> Unit,
     onSignOut: () -> Unit,
     onFamilyChat: (CajumaProfile) -> Unit,
-    onFamilyCall: (CajumaProfile, Boolean) -> Unit
+    onFamilyCall: (CajumaProfile, Boolean) -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val teal = Color(0xFF145E6E)
     val bg = Color(0xFFF5F7F7)
@@ -745,13 +756,16 @@ private fun CajumaHomeScreen(
                     }
                     Box {
                         Box(Modifier.padding(end = 4.dp).size(36.dp).clip(CircleShape)
-                            .background(Color.White.copy(alpha = .18f)).clickable { menuOpen = true },
+                            .background(Color.White.copy(alpha = .18f)).clickable { onOpenSettings() },
                             contentAlignment = Alignment.Center) {
                             if (!currentProfile?.avatarUrl.isNullOrBlank()) {
                                 AsyncImage(currentProfile!!.avatarUrl, "Mi perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                             } else Text(currentProfile?.displayName?.take(1)?.uppercase() ?: "C", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text("Ajustes") },
+                                onClick = { menuOpen = false; onOpenSettings() },
+                                leadingIcon = { Icon(Icons.Default.Person, null) })
                             DropdownMenuItem(text = { Text("Actualizar chats") },
                                 onClick = { menuOpen = false; onRefresh() },
                                 leadingIcon = { Icon(Icons.Default.Refresh, null) })
