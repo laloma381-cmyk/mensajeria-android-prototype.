@@ -105,14 +105,36 @@ jobs:
           set -euo pipefail
           gradle --no-daemon --stacktrace assembleRelease
 
+      - name: Locate Android apksigner
+        id: apksigner
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT/build-tools" ]; then
+            echo "::error::No se encuentra el directorio Android SDK build-tools: $SDK_ROOT/build-tools"
+            exit 1
+          fi
+
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::No se encontró apksigner dentro de $SDK_ROOT/build-tools"
+            exit 1
+          fi
+
+          echo "path=$APKSIGNER" >> "$GITHUB_OUTPUT"
+          echo "Se utilizará: $APKSIGNER"
+
       - name: Verify APK
         env:
           APK_PATH: ${{ steps.signing.outputs.apk_path }}
+          APKSIGNER_PATH: ${{ steps.apksigner.outputs.path }}
+        shell: bash
         run: |
           set -euo pipefail
           test -s "$APK_PATH"
-          apksigner verify --verbose "$APK_PATH"
-          apksigner verify --print-certs "$APK_PATH"
+          "$APKSIGNER_PATH" verify --verbose "$APK_PATH"
+          "$APKSIGNER_PATH" verify --print-certs "$APK_PATH"
           sha256sum "$APK_PATH"
 
       - name: Upload APK
