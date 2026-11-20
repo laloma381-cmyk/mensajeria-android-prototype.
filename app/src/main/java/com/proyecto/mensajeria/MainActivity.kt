@@ -568,14 +568,6 @@ private fun CajumaApp(authCallback: Uri?) {
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
                 )
-                if (sharedImages.isNotEmpty()) {
-                    Text("Fotos compartidas", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp))
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        sharedImages.forEach { photo ->
-                            AsyncImage(model = photo.url, contentDescription = photo.fileName, contentScale = ContentScale.Crop, modifier = Modifier.size(112.dp).clip(RoundedCornerShape(12.dp)))
-                        }
-                    }
-                }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(messages, key = { it.id }) { msg ->
                         val mine = msg.senderId == session!!.id
@@ -587,7 +579,13 @@ private fun CajumaApp(authCallback: Uri?) {
                                         if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
                                     .padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 6.dp)
                             ) {
-                                Text(msg.body, color = Color(0xFF172B32), fontSize = chatMessageFontSize)
+                                if (msg.imageUrl.isNotBlank()) {
+                                    AsyncImage(model = msg.imageUrl, contentDescription = "Fotografía del chat",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp)
+                                            .clip(RoundedCornerShape(16.dp)))
+                                }
+                                if (msg.body.isNotBlank()) Text(msg.body, color = Color(0xFF172B32), fontSize = chatMessageFontSize)
                                 Text(msg.createdAt.substringAfter("T", "").take(5), color = Color(0xFF718187),
                                     fontSize = 10.sp, modifier = Modifier.align(Alignment.End).padding(top = 3.dp))
                             }
@@ -600,7 +598,7 @@ private fun CajumaApp(authCallback: Uri?) {
                         IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Default.CameraAlt, "Cámara y fotos", tint = Color(0xFF145E6E)) }
                         OutlinedTextField(
                             value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f),
-                            placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, maxLines = 4, shape = CircleShape,
+                            placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, singleLine = true, shape = CircleShape,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
                                 focusedTextColor = Color(0xFF172B32), unfocusedTextColor = Color(0xFF172B32),
