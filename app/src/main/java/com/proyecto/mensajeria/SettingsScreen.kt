@@ -87,7 +87,7 @@ fun CajumaSettingsScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
-    var profileUri by remember { mutableStateOf<Uri?>(null) }
+    var profileUri by remember { mutableStateOf<Uri?>(null) }\n    var showPhotoSource by remember { mutableStateOf(false) }\n    var pendingProfileCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     fun syncPreferences() {
         val values = JSONObject()
@@ -111,6 +111,25 @@ fun CajumaSettingsScreen(
     val profilePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) profileUri = uri
     }
+    val profileCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        if (saved) profileUri = pendingProfileCameraUri
+        else notice = "No se ha guardado ninguna fotografía."
+    }
+    val profileCameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val uri = pendingProfileCameraUri
+        if (granted && uri != null) profileCamera.launch(uri)
+        else if (!granted) notice = "Debes permitir el acceso a la cámara para hacer fotos."
+    }
+    fun takeProfilePhoto() {
+        runCatching {
+            val directory = File(context.cacheDir, "camera").apply { mkdirs() }
+            val photo = File.createTempFile("cajuma_profile_", ".jpg", directory)
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photo)
+        }.onSuccess { uri ->
+            pendingProfileCameraUri = uri
+            profileCameraPermission.launch(Manifest.permission.CAMERA)
+        }.onFailure { notice = "No se pudo preparar la cámara: ${it.message ?: "error"}" }
+    }
     val messageTonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             messageTone = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)?.toString().orEmpty()
@@ -124,6 +143,20 @@ fun CajumaSettingsScreen(
         }
     }
 
+    if (showPhotoSource) {
+        AlertDialog(
+            onDismissRequest = { showPhotoSource = false },
+            title = { Text("Cambiar foto de perfil") },
+            text = { Text("¿Cómo quieres añadir tu fotografía?") },
+            confirmButton = {
+                TextButton(onClick = { showPhotoSource = false; takeProfilePhoto() }) { Text("Hacer foto con cámara") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPhotoSource = false; profilePicker.launch("image/*") }) { Text("Elegir de la galería") }
+            }
+        )
+    }
+
     Column(Modifier.fillMaxSize().background(Color(0xFFFDFBF7))) {
         TopAppBar(
             title = { Text("Ajustes", color = Color.White, fontWeight = FontWeight.Bold) },
@@ -134,7 +167,7 @@ fun CajumaSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(104.dp).clip(CircleShape).background(Color(0xFFFF6B6B)).clickable { profilePicker.launch("image/*") },
+                    Box(Modifier.size(104.dp).clip(CircleShape).background(Color(0xFFFF6B6B)).clickable { showPhotoSource = true },
                         contentAlignment = Alignment.Center) {
                         if (!profile?.avatarUrl.isNullOrBlank()) AsyncImage(profile!!.avatarUrl, "Foto de perfil",
                             Modifier.fillMaxSize().clip(CircleShape))
