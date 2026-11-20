@@ -22,7 +22,8 @@ data class CajumaMedia(val id: String, val path: String, val url: String, val fi
 data class CajumaProfile(val id: String, val username: String, val displayName: String, val avatarUrl: String)
 
 class SupabaseApi(context: Context, private val projectUrl: String, private val anonKey: String) {
-    private val sessionStore = CajumaSessionStore(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val sessionStore = CajumaSessionStore(appContext)
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     var user: CajumaUser? = null
@@ -149,9 +150,59 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         }
     }
 
+    /**
+     * Starts Supabase Auth PKCE. The verifier is persisted before the browser opens,
+     * because Android may recreate the activity while Google OAuth is in progress.
+     */
     fun googleOAuthUrl(): String {
+        val verifierBytes = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+        val verifier = android.util.Base64.encodeToString(
+            verifierBytes,
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
+        )
+        val challenge = android.util.Base64.encodeToString(
+            java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
+        )
+        contextPrefs().edit().putString("oauth_pkce_code_verifier", verifier).apply()
         val redirect = java.net.URLEncoder.encode("cajuma://auth-callback", "UTF-8")
-        return projectUrl.trimEnd('/') + "/auth/v1/authorize?provider=google&redirect_to=" + redirect
+        val encodedChallenge = java.net.URLEncoder.encode(challenge, "UTF-8")
+        return projectUrl.trimEnd('/') +
+            "/auth/v1/authorize?provider=google&redirect_to=" + redirect +
+            "&code_challenge=" + encodedChallenge + "&code_challenge_method=s256"
+    }
+
+    private fun contextPrefs() =
+        appContext.getSharedPreferences("cajuma_oauth", Context.MODE_PRIVATE)
+
+    suspend fun exchangePkceCode(code: String) = withContext(Dispatchers.IO) {
+        if (code.isBlank()) throw IOException("Supabase no ha devuelto el código PKCE.")
+        val prefs = contextPrefs()
+        val verifier = prefs.getString("oauth_pkce_code_verifier", null)
+            ?: throw IOException("No se encuentra la verificación PKCE guardada. Inicia de nuevo el acceso con Google.")
+        try {
+            val payload = JSONObject().put("auth_code", code).put("code_verifier", verifier)
+            val result = request(
+                "/auth/v1/token?grant_type=pkce",
+                "POST",
+                payload.toString(),
+                token = null,
+                allowRefresh = false
+            )
+            val authUser = result?.optJSONObject("user")
+            val uid = authUser?.optString("id").orEmpty()
+            val email = authUser?.optString("email").orEmpty()
+            val access = result?.optString("access_token").orEmpty()
+            val refresh = result?.optString("refresh_token").orEmpty()
+            if (uid.isBlank() || access.isBlank() || refresh.isBlank()) {
+                throw IOException("Supabase no devolvió una sesión completa tras Google.")
+            }
+            user = CajumaUser(uid, email, access, refresh)
+            sessionStore.save(user!!)
+        } finally {
+            // A verifier is single-use. Do not accidentally reuse it on a later login.
+            prefs.edit().remove("oauth_pkce_code_verifier").apply()
+        }
     }
 
     suspend fun requestPasswordRecovery(email: String) = withContext(Dispatchers.IO) {
