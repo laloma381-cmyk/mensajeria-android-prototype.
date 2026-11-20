@@ -65,6 +65,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -77,7 +78,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 
-private val Bg = Color(0xFFF7F9F8)
+private val Bg = Color(0xFFFDFBF7)
 private val Panel = Color(0xFFFFFFFF)
 private val CardBg = Color(0xFFEAF1F2)
 private val Mint = Color(0xFF145E6E)
@@ -845,7 +846,10 @@ private fun CajumaHomeScreen(
             TopAppBar(
                 modifier = Modifier.statusBarsPadding(),
                 windowInsets = WindowInsets(0.dp),
-                title = { Text("CAJUMA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold) },
+                title = { Column {
+                    Text("¡Hola, familia!", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("CAJUMA · Siempre cerca", color = Color.White.copy(alpha = .88f), fontSize = 11.sp)
+                } },
                 actions = {
                     IconButton(onClick = onAddMemory, enabled = !busy) {
                         Icon(Icons.Outlined.PhotoCamera, "Cámara", tint = Color.White)
@@ -854,12 +858,12 @@ private fun CajumaHomeScreen(
                         Icon(Icons.Outlined.Search, "Buscar", tint = Color.White)
                     }
                     Box {
-                        Box(Modifier.padding(end = 4.dp).size(36.dp).clip(CircleShape)
-                            .background(Color.White.copy(alpha = .18f)).clickable { onOpenSettings() },
+                        Box(Modifier.padding(end = 4.dp).size(38.dp).clip(CircleShape)
+                            .background(Color(0xFFFF6B6B)).clickable { onOpenSettings() }.shadow(3.dp, CircleShape),
                             contentAlignment = Alignment.Center) {
                             if (!currentProfile?.avatarUrl.isNullOrBlank()) {
                                 AsyncImage(currentProfile!!.avatarUrl, "Mi perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                            } else Text(currentProfile?.displayName?.take(1)?.uppercase() ?: "C", color = Color.White, fontWeight = FontWeight.Bold)
+                            } else Text(currentProfile?.displayName?.take(1)?.uppercase() ?: "C", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("Ajustes") },
@@ -874,7 +878,8 @@ private fun CajumaHomeScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = teal)
+                modifier = Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF145E6E), Color(0xFF1E8296)))),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
         },
         floatingActionButton = {
@@ -922,18 +927,22 @@ private fun CajumaHomeScreen(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                         item(key = "add-memory") {
                             Column(Modifier.width(96.dp).clickable(enabled = !busy) { composeStory = true }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE2EEF0)), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Outlined.PhotoLibrary, null, tint = teal, modifier = Modifier.size(28.dp))
-                                    Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(22.dp).background(teal, CircleShape), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Add, "Subir foto", tint = Color.White, modifier = Modifier.size(15.dp))
+                                Box(Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(16.dp))
+                                    .background(Brush.linearGradient(listOf(Color(0xFFFF8A65), Color(0xFFFFB74D), Color(0xFF1E8296)))),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Outlined.PhotoLibrary, null, tint = Color.White, modifier = Modifier.size(30.dp))
+                                    Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).size(23.dp)
+                                        .background(Color(0xFFFF6B6B), CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Add, "Subir foto", tint = Color.White, modifier = Modifier.size(16.dp))
                                     }
                                 }
-                                Text("Añadir", color = ink, fontSize = 11.sp, maxLines = 1)
+                                Text("+ Añadir", color = Color(0xFFE56B4D), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
                         items(stories, key = { "story-" + it.id }) { story ->
                             Column(Modifier.width(76.dp).clickable { storyToView = story }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.size(70.dp).clip(CircleShape).background(teal).padding(3.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(70.dp).clip(CircleShape)
+                                    .background(Brush.sweepGradient(listOf(Color(0xFFFF6B6B), Color(0xFFFFB74D), Color(0xFF1E8296), Color(0xFFFF6B6B)))).padding(3.dp), contentAlignment = Alignment.Center) {
                                     Box(Modifier.fillMaxSize().clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                                         if (story.type == "image" && story.imageUrl.isNotBlank()) AsyncImage(story.imageUrl, story.ownerName, Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                                         else Text(story.body, color = teal, maxLines = 3, fontSize = 9.sp)
@@ -976,14 +985,24 @@ private fun CajumaHomeScreen(
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             if (filter == "Todos" && searchText.isBlank() && conversations.isEmpty()) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(28.dp)) {
-                                    Box(Modifier.size(76.dp).background(Color(0xFFE2EEF0), CircleShape), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.ChatBubbleOutline, null, tint = teal, modifier = Modifier.size(34.dp))
+                                    Box(Modifier.size(104.dp).background(Brush.linearGradient(listOf(Color(0xFFFFE0D2), Color(0xFFFFF0D5), Color(0xFFD9F0EC))), CircleShape),
+                                        contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.ChatBubbleOutline, null, tint = Color(0xFF145E6E), modifier = Modifier.size(46.dp))
+                                        Box(Modifier.align(Alignment.TopEnd).size(28.dp).background(Color(0xFFFF6B6B), CircleShape),
+                                            contentAlignment = Alignment.Center) { Text("♥", color = Color.White, fontSize = 14.sp) }
                                     }
-                                    Spacer(Modifier.height(16.dp))
-                                    Text("Todavía no tienes conversaciones", color = ink, fontWeight = FontWeight.SemiBold)
-                                    Text("Toca el botón inferior derecho para escribir a tu familia",
+                                    Spacer(Modifier.height(18.dp))
+                                    Text("Todavía no tienes conversaciones", color = ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Text("Empieza a compartir mensajes, fotos y momentos con los tuyos.",
                                         color = muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        modifier = Modifier.padding(top = 6.dp))
+                                        modifier = Modifier.padding(top = 7.dp))
+                                    Spacer(Modifier.height(14.dp))
+                                    Button(onClick = onNewChat, shape = RoundedCornerShape(24.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6B6B))) {
+                                        Icon(Icons.Rounded.AddComment, null)
+                                        Spacer(Modifier.width(7.dp))
+                                        Text("Hablar con mi familia", fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             } else Text(when {
                                 filter == "No leídos" -> "No hay chats marcados como no leídos"
@@ -993,7 +1012,8 @@ private fun CajumaHomeScreen(
                         }
                     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 5.dp)) {
                         items(visibleChats, key = { it.id }) { chat ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).background(Color.White)
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).shadow(2.dp, RoundedCornerShape(20.dp))
+                                .background(Color.White, RoundedCornerShape(20.dp))
                                 .combinedClickable(
                                     onClick = { onOpenChat(chat) },
                                     onLongClick = { selectedChatMenu = chat }
