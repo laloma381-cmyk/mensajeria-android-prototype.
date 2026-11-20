@@ -715,7 +715,7 @@ private fun CajumaHomeScreen(
                                 Text("Recuerdo", color = ink, fontSize = 11.sp, maxLines = 1)
                             }
                         }
-                        if (galleryImages.isEmpty()) items(conversations.take(8), key = { "chat-story-\${it.id}" }) { chat ->
+                        if (galleryImages.isEmpty()) items(conversations.take(8), key = { "chat-story-" + it.id }) { chat ->
                             Column(Modifier.width(70.dp).clickable { onOpenChat(chat) },
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0xFFE8F0F1))
