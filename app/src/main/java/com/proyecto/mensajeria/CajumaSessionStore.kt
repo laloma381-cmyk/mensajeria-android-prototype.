@@ -22,6 +22,7 @@ class CajumaSessionStore(context: Context) {
 
     fun setRememberSession(enabled: Boolean) {
         prefs.edit().putBoolean(rememberKey, enabled).apply()
+        if (!enabled) prefs.edit().remove("saved_login_email").apply()
         if (!enabled) clear()
     }
 
@@ -40,6 +41,12 @@ class CajumaSessionStore(context: Context) {
         )
         return generator.generateKey()
     }
+
+    fun saveLoginEmail(email: String) {
+        if (prefs.getBoolean(rememberKey, true)) prefs.edit().putString("saved_login_email", email.trim()).apply()
+    }
+
+    fun readLoginEmail(): String = prefs.getString("saved_login_email", "").orEmpty()
 
     fun save(user: CajumaUser) {
         if (!prefs.getBoolean(rememberKey, true)) { clear(); return }
