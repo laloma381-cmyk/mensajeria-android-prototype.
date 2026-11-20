@@ -18,6 +18,12 @@ import javax.crypto.spec.GCMParameterSpec
 class CajumaSessionStore(context: Context) {
     private val prefs = context.getSharedPreferences("cajuma_secure_session", Context.MODE_PRIVATE)
     private val alias = "cajuma_session_aes_key"
+    private val rememberKey = "remember_session"
+
+    fun setRememberSession(enabled: Boolean) {
+        prefs.edit().putBoolean(rememberKey, enabled).apply()
+        if (!enabled) clear()
+    }
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -36,6 +42,7 @@ class CajumaSessionStore(context: Context) {
     }
 
     fun save(user: CajumaUser) {
+        if (!prefs.getBoolean(rememberKey, true)) { clear(); return }
         val plain = JSONObject()
             .put("id", user.id)
             .put("email", user.email)
