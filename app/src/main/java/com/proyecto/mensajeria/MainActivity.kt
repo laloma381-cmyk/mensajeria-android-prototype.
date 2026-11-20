@@ -149,6 +149,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun CajumaApp(authCallback: Uri?) {
     val context = LocalContext.current
+    val cajumaPrefs = context.getSharedPreferences("cajuma_preferences", 0)
+    val chatMessageFontSize = when (cajumaPrefs.getString("chat_font_size", "Mediano")) {
+        "Pequeño" -> 13.sp
+        "Grande" -> 18.sp
+        else -> 15.sp
+    }
+    val chatWallpaperColor = when (cajumaPrefs.getString("chat_wallpaper", "Crema WhatsApp")) {
+        "Azul suave" -> Color(0xFFE8F1FA)
+        "Verde menta" -> Color(0xFFE6F3EC)
+        "Blanco puro" -> Color.White
+        else -> Color(0xFFEFEAE2)
+    }
     val api = remember { SupabaseApi(context, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<CajumaUser?>(null) }
@@ -513,7 +525,7 @@ private fun CajumaApp(authCallback: Uri?) {
                 }
             )
         } else {
-            Column(Modifier.fillMaxSize().background(Color(0xFFEFEAE2))) {
+            Column(Modifier.fillMaxSize().background(chatWallpaperColor)) {
                 TopAppBar(
                     modifier = Modifier.statusBarsPadding(),
                     windowInsets = WindowInsets(0.dp),
@@ -551,7 +563,7 @@ private fun CajumaApp(authCallback: Uri?) {
                         }
                     }
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFEFEAE2)).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(messages, key = { it.id }) { msg ->
                         val mine = msg.senderId == session!!.id
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
@@ -562,14 +574,14 @@ private fun CajumaApp(authCallback: Uri?) {
                                         if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
                                     .padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 6.dp)
                             ) {
-                                Text(msg.body, color = Color(0xFF172B32), fontSize = 15.sp)
+                                Text(msg.body, color = Color(0xFF172B32), fontSize = chatMessageFontSize)
                                 Text(msg.createdAt.substringAfter("T", "").take(5), color = Color(0xFF718187),
                                     fontSize = 10.sp, modifier = Modifier.align(Alignment.End).padding(top = 3.dp))
                             }
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().background(Color(0xFFEFEAE2)).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Default.Add, "Adjuntar", tint = Color(0xFF145E6E)) }
                         IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Default.CameraAlt, "Cámara y fotos", tint = Color(0xFF145E6E)) }
