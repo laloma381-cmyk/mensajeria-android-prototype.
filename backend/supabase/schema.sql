@@ -95,6 +95,9 @@ with check (public.is_conversation_creator(conversation_id));
 drop policy if exists "users update own membership read marker" on public.conversation_members;
 create policy "users update own membership read marker" on public.conversation_members for update to authenticated
 using (user_id=auth.uid()) with check (user_id=auth.uid());
+drop policy if exists "users remove own conversation membership" on public.conversation_members;
+create policy "users remove own conversation membership" on public.conversation_members for delete to authenticated
+using (user_id=auth.uid());
 
 drop policy if exists "members read messages" on public.messages;
 create policy "members read messages" on public.messages for select to authenticated using (public.is_conversation_member(conversation_id));
@@ -116,7 +119,7 @@ create policy "admins update reports" on public.reports for update to authentica
 grant usage on schema public to authenticated;
 grant select,update on public.profiles to authenticated;
 grant select,insert,update on public.conversations to authenticated;
-grant select,insert,update on public.conversation_members to authenticated;
+grant select,insert,update,delete on public.conversation_members to authenticated;
 grant select,insert,update on public.messages to authenticated;
 grant select,insert,update on public.reports to authenticated;
 grant execute on function public.is_conversation_member(uuid) to authenticated;
