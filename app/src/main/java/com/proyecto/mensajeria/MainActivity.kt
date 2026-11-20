@@ -844,7 +844,8 @@ private fun CajumaHomeScreen(
         containerColor = bg,
         topBar = {
             TopAppBar(
-                modifier = Modifier.statusBarsPadding(),
+                modifier = Modifier.statusBarsPadding().background(
+                    Brush.horizontalGradient(listOf(Color(0xFF145E6E), Color(0xFF1E8296)))),
                 windowInsets = WindowInsets(0.dp),
                 title = { Column {
                     Text("¡Hola, familia!", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -878,7 +879,6 @@ private fun CajumaHomeScreen(
                         }
                     }
                 },
-                modifier = Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF145E6E), Color(0xFF1E8296)))),
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
         },
