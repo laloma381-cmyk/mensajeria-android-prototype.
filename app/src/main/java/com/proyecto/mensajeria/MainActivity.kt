@@ -111,6 +111,7 @@ private fun CajumaApp(authCallback: Uri?) {
     val conversations = remember { mutableStateListOf<CajumaConversation>() }
     val messages = remember { mutableStateListOf<CajumaMessage>() }
     val sharedImages = remember { mutableStateListOf<CajumaMedia>() }
+    val galleryImages = remember { mutableStateListOf<CajumaMedia>() }
     val loginPrefs = remember { context.getSharedPreferences("cajuma_secure_session", 0) }
     var email by remember { mutableStateOf(loginPrefs.getString("saved_login_email", "").orEmpty()) }
     var password by remember { mutableStateOf("") }
@@ -144,7 +145,9 @@ private fun CajumaApp(authCallback: Uri?) {
             api.uploadConversationImage(context, chat.id, uri)
             sharedImages.clear()
             sharedImages.addAll(api.loadConversationImages(chat.id))
-            notice = "Foto enviada al chat."
+            galleryImages.clear()
+            galleryImages.addAll(api.loadAllConversationImages())
+            notice = "Foto guardada en el chat y en Recuerdos compartidos."
         }
     }
 
@@ -188,8 +191,12 @@ private fun CajumaApp(authCallback: Uri?) {
 
     LaunchedEffect(session?.id) {
         if (session != null) {
-            runCatching { conversations.clear(); conversations.addAll(api.loadConversations()) }
-                .onFailure { notice = it.message ?: "No se pudieron cargar los chats." }
+            runCatching {
+                conversations.clear()
+                conversations.addAll(api.loadConversations())
+                galleryImages.clear()
+                galleryImages.addAll(api.loadAllConversationImages())
+            }.onFailure { notice = it.message ?: "No se pudieron cargar los chats y recuerdos." }
         }
     }
 
@@ -385,6 +392,7 @@ private fun CajumaApp(authCallback: Uri?) {
         } else if (selected == null) {
             CajumaHomeScreen(
                 conversations = conversations,
+                galleryImages = galleryImages,
                 busy = busy,
                 notice = notice,
                 selectedTab = homeTab,
@@ -394,11 +402,19 @@ private fun CajumaApp(authCallback: Uri?) {
                 onDeleteConversation = { chat ->
                     runTask {
                         api.removeConversationForCurrentUser(chat.id)
-                        conversations.removeAll { it.id == chat.id }
+                        conversations.clear()
+                        conversations.addAll(api.loadConversations())
+                        galleryImages.clear()
+                        galleryImages.addAll(api.loadAllConversationImages())
                         notice = "Conversación eliminada de tu lista."
                     }
                 },
-                onRefresh = { runTask { conversations.clear(); conversations.addAll(api.loadConversations()) } },
+                onRefresh = { runTask {
+                    conversations.clear()
+                    conversations.addAll(api.loadConversations())
+                    galleryImages.clear()
+                    galleryImages.addAll(api.loadAllConversationImages())
+                } },
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; conversations.clear() } } }
             )
         } else {
@@ -496,6 +512,7 @@ private fun CajumaApp(authCallback: Uri?) {
 @Composable
 private fun CajumaHomeScreen(
     conversations: List<CajumaConversation>,
+    galleryImages: List<CajumaMedia>,
     busy: Boolean,
     notice: String,
     selectedTab: Int,
@@ -611,14 +628,25 @@ private fun CajumaHomeScreen(
             }
             1 -> {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(20.dp)) {
-                    Text("Galería familiar", color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    Text("Las fotos compartidas en tus conversaciones aparecerán aquí.", color = soft, fontSize = 14.sp)
-                    Spacer(Modifier.height(18.dp))
-                    Box(Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = teal, modifier = Modifier.size(48.dp))
-                            Text("Todavía no hay recuerdos compartidos", color = ink, fontWeight = FontWeight.SemiBold)
-                            Text("Comparte una foto desde cualquier chat.", color = soft, fontSize = 13.sp)
+                    Text("Recuerdos compartidos", color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("Todas las fotos de tus conversaciones familiares.", color = soft, fontSize = 14.sp)
+                    Spacer(Modifier.height(14.dp))
+                    if (galleryImages.isEmpty()) {
+                        Box(Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = teal, modifier = Modifier.size(48.dp))
+                                Text("Todavía no hay recuerdos compartidos", color = ink, fontWeight = FontWeight.SemiBold)
+                                Text("Comparte una foto desde cualquier chat.", color = soft, fontSize = 13.sp)
+                            }
+                        }
+                    } else {
+                        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(galleryImages, key = { it.id }) { photo ->
+                                Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(16.dp)).padding(10.dp)) {
+                                    AsyncImage(model = photo.url, contentDescription = photo.fileName, modifier = Modifier.fillMaxWidth().height(190.dp).background(Color(0xFFE6EFEB), RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                    Text(photo.fileName, color = ink, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
+                                }
+                            }
                         }
                     }
                 }
