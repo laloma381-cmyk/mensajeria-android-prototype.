@@ -27,9 +27,22 @@ create table if not exists public.messages (
   sender_id uuid not null references auth.users(id) on delete restrict,
   body text not null check (char_length(body) between 1 and 10000),
   message_type text not null default 'text' check (message_type in ('text','system')),
-  created_at timestamptz not null default now(), edited_at timestamptz, deleted_at timestamptz
+  created_at timestamptz not null default now(), edited_at timestamptz, deleted_at timestamptz, media_path text
 );
 create index if not exists messages_conversation_created_idx on public.messages(conversation_id,created_at desc);
+
+create table if not exists public.cajuma_stories (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  story_type text not null check (story_type in ('text','image')),
+  body text not null default '',
+  background_index integer not null default 0,
+  media_path text,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '24 hours'
+);
+create index if not exists cajuma_stories_created_idx on public.cajuma_stories(created_at desc);
+
 create index if not exists conversation_members_user_idx on public.conversation_members(user_id,joined_at desc);
 create table if not exists public.reports (
   id uuid primary key default gen_random_uuid(), reporter_id uuid not null references auth.users(id) on delete cascade,
@@ -71,6 +84,7 @@ alter table public.profiles enable row level security;
 alter table public.conversations enable row level security;
 alter table public.conversation_members enable row level security;
 alter table public.messages enable row level security;
+alter table public.cajuma_stories enable row level security;
 alter table public.reports enable row level security;
 
 drop policy if exists "profiles readable by authenticated users" on public.profiles;
@@ -109,6 +123,13 @@ drop policy if exists "sender edits own messages" on public.messages;
 create policy "sender edits own messages" on public.messages for update to authenticated
 using (sender_id=auth.uid()) with check (sender_id=auth.uid() and public.is_conversation_member(conversation_id));
 
+drop policy if exists "authenticated users read active stories" on public.cajuma_stories;
+create policy "authenticated users read active stories" on public.cajuma_stories for select to authenticated using (expires_at > now());
+drop policy if exists "users create own stories" on public.cajuma_stories;
+create policy "users create own stories" on public.cajuma_stories for insert to authenticated with check (user_id=auth.uid());
+drop policy if exists "users delete own stories" on public.cajuma_stories;
+create policy "users delete own stories" on public.cajuma_stories for delete to authenticated using (user_id=auth.uid());
+
 drop policy if exists "users create reports" on public.reports;
 create policy "users create reports" on public.reports for insert to authenticated with check (reporter_id=auth.uid());
 drop policy if exists "users read own reports" on public.reports;
@@ -121,6 +142,7 @@ grant select,update on public.profiles to authenticated;
 grant select,insert,update on public.conversations to authenticated;
 grant select,insert,update,delete on public.conversation_members to authenticated;
 grant select,insert,update on public.messages to authenticated;
+grant select,insert,delete on public.cajuma_stories to authenticated;
 grant select,insert,update on public.reports to authenticated;
 grant execute on function public.is_conversation_member(uuid) to authenticated;
 grant execute on function public.is_admin() to authenticated;
