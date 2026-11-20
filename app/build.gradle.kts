@@ -4,7 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val cajumaVersionCode = System.getenv("CAJUMA_VERSION_CODE")?.toIntOrNull() ?: 7
+val releaseRequested = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+val cajumaVersionCode = System.getenv("CAJUMA_VERSION_CODE")?.toIntOrNull()
+    ?: if (releaseRequested) throw GradleException("CAJUMA_VERSION_CODE es obligatorio para compilar release.")
+       else 7
 
 // CAJUMA production Supabase project. The publishable key is intended for
 // mobile clients; access to user data is protected by Supabase RLS.
@@ -19,6 +22,13 @@ val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
     !releaseStorePassword.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
+
+if (releaseRequested && !hasReleaseSigning) {
+    throw GradleException("La compilación release de CAJUMA exige el keystore y los cuatro secretos de firma permanentes.")
+}
+if (releaseRequested && cajumaVersionCode <= 0) {
+    throw GradleException("CAJUMA_VERSION_CODE debe ser un entero positivo.")
+}
 
 android {
     namespace = "com.proyecto.mensajeria"
