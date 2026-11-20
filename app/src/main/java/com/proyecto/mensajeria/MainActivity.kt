@@ -203,6 +203,7 @@ private fun CajumaApp(authCallback: Uri?) {
     var showNewChat by remember { mutableStateOf(false) }
     val familyMembers = remember { mutableStateListOf<CajumaProfile>() }
     var homeTab by remember { mutableStateOf(0) }
+    var famiLinkMode by remember { mutableStateOf(cajumaPrefs.getString("familink_mode", "").orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
 
@@ -551,6 +552,14 @@ private fun CajumaApp(authCallback: Uri?) {
                 if (notice.isNotBlank()) Text(notice, color = if (notice.startsWith("Cuenta creada")) Mint else Color(0xFFFF8A80), fontSize = 13.sp)
                 Text("Las cuentas y los mensajes se gestionan en Supabase.", color = Muted, fontSize = 11.sp)
             }
+        } else if (famiLinkMode.isBlank() && session != null) {
+            FamiLinkModeSelector(
+                displayName = currentProfile?.displayName ?: session?.email?.substringBefore("@").orEmpty(),
+                onSelect = { mode ->
+                    cajumaPrefs.edit().putString("familink_mode", mode).apply()
+                    famiLinkMode = mode
+                }
+            )
         } else if (selected == null && showSettings) {
             CajumaSettingsScreen(
                 api = api, profile = currentProfile, email = session?.email.orEmpty(),
@@ -824,6 +833,58 @@ private fun CajumaApp(authCallback: Uri?) {
 }
 
 
+
+@Composable
+private fun FamiLinkModeSelector(displayName: String, onSelect: (String) -> Unit) {
+    val ink = Color(0xFF172B32)
+    val teal = Color(0xFF145E6E)
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFFF4F7FA)).padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(82.dp).clip(RoundedCornerShape(26.dp)).background(teal), contentAlignment = Alignment.Center) {
+            Text("♥", color = Color.White, fontSize = 42.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("FamiLink", color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("Conectados siempre", color = teal, fontSize = 15.sp)
+        Spacer(Modifier.height(10.dp))
+        Text("Hola, $displayName", color = ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        Text("¿Cómo quieres entrar?", color = Color(0xFF718187), fontSize = 14.sp)
+        Spacer(Modifier.height(26.dp))
+        Card(
+            Modifier.fillMaxWidth().height(112.dp).clickable { onSelect("infantil") },
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8F0)),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Row(Modifier.fillMaxSize().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("🧒", fontSize = 34.sp)
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text("Modo Infantil", color = Color(0xFF713D69), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("Una experiencia sencilla y visual", color = Color(0xFF815E79), fontSize = 12.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(
+            Modifier.fillMaxWidth().height(112.dp).clickable { onSelect("adulto") },
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Row(Modifier.fillMaxSize().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("👨", fontSize = 34.sp)
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text("Modo Adulto", color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("Conversaciones y gestión familiar", color = Color(0xFF718187), fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun CajumaHomeScreen(
@@ -893,8 +954,8 @@ private fun CajumaHomeScreen(
                     Brush.horizontalGradient(listOf(Color(0xFF145E6E), Color(0xFF1E8296)))),
                 windowInsets = WindowInsets(0.dp),
                 title = { Column {
-                    Text("¡Hola, familia!", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("CAJUMA · Siempre cerca", color = Color.White.copy(alpha = .88f), fontSize = 11.sp)
+                    Text(if (famiLinkMode == "infantil") "¡Hola, familia!" else "Conversaciones", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("FamiLink · Conectados siempre", color = Color.White.copy(alpha = .88f), fontSize = 11.sp)
                 } },
                 actions = {
                     IconButton(onClick = onTakePhoto, enabled = !busy) {
@@ -1013,7 +1074,7 @@ private fun CajumaHomeScreen(
                         }
                     }
                     Spacer(Modifier.height(15.dp))
-                    Text("Mensajes", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Conversaciones", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("Todos", "No leídos", "Familia").forEach { option ->
                             FilterChip(
@@ -1160,7 +1221,7 @@ private fun CajumaHomeScreen(
                                     Text(member.displayName, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(Modifier.size(7.dp).background(Color(0xFF2EAD65), CircleShape))
-                                        Text("Miembro de CAJUMA", color = muted, fontSize = 11.sp, modifier = Modifier.padding(start = 5.dp))
+                                        Text("Miembro de FamiLink", color = muted, fontSize = 11.sp, modifier = Modifier.padding(start = 5.dp))
                                     }
                                 }
                                 IconButton(onClick = { onFamilyCall(member, true) }, modifier = Modifier.size(38.dp).background(Color(0xFFE7F1F2), CircleShape)) {
