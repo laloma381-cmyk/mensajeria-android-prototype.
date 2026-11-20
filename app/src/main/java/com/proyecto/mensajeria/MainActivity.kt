@@ -574,6 +574,7 @@ private fun CajumaApp(authCallback: Uri?) {
                 galleryImages = galleryImages,
                 familyMembers = familyMembers,
                 currentProfile = currentProfile,
+                famiLinkMode = famiLinkMode,
                 busy = busy,
                 notice = notice,
                 selectedTab = homeTab,
@@ -634,7 +635,10 @@ private fun CajumaApp(authCallback: Uri?) {
                     } },
                     navigationIcon = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) } },
                     actions = {
-                        TextButton(onClick = onSwitchMode) {
+                        TextButton(onClick = {
+                            famiLinkMode = if (famiLinkMode == "infantil") "adulto" else "infantil"
+                            cajumaPrefs.edit().putString("familink_mode", famiLinkMode).apply()
+                        }) {
                             Text(if (famiLinkMode == "infantil") "Adulto" else "Infantil", color = Color(0xFF145E6E), fontSize = 11.sp)
                         }
                         IconButton(onClick = {
@@ -899,6 +903,7 @@ private fun CajumaHomeScreen(
     galleryImages: List<CajumaMedia>,
     familyMembers: List<CajumaProfile>,
     currentProfile: CajumaProfile?,
+    famiLinkMode: String,
     busy: Boolean,
     notice: String,
     selectedTab: Int,
