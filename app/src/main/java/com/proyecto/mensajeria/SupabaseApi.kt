@@ -213,7 +213,13 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun removeConversationForCurrentUser(conversationId: String) = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión de nuevo.")
-        request("/rest/v1/conversation_members?conversation_id=eq.$conversationId&user_id=eq.${current.id}", "DELETE", prefer = "return=minimal")
+        val result = request(
+            "/rest/v1/conversation_members?conversation_id=eq.$conversationId&user_id=eq.${current.id}",
+            "DELETE",
+            prefer = "return=representation"
+        )
+        val removed = result?.optJSONArray("data")?.length() ?: 0
+        if (removed == 0) throw IOException("Supabase no ha eliminado la conversación. Comprueba los permisos de tu cuenta.")
     }
 
     suspend fun sendMessage(conversationId: String, body: String) = withContext(Dispatchers.IO) {
@@ -270,6 +276,11 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             CajumaMedia(row.getString("id"), path, url, row.optString("file_name"), row.optString("created_at"))
         }
     }
+    suspend fun loadAllConversationImages(): List<CajumaMedia> = withContext(Dispatchers.IO) {
+        loadConversations().flatMap { chat -> loadConversationImages(chat.id) }
+            .sortedByDescending { it.createdAt }
+    }
+
     suspend fun signOut() = withContext(Dispatchers.IO) {
         val current = user
         try {

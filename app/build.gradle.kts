@@ -17,10 +17,26 @@ android {
         applicationId = "com.proyecto.mensajeria"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.7.0"
         buildConfigField("String", "SUPABASE_URL", "\"$cajumaUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$cajumaAnonKey\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("CAJUMA_STORE_FILE") ?: "")
+            storePassword = System.getenv("CAJUMA_STORE_PASSWORD")
+            keyAlias = System.getenv("CAJUMA_KEY_ALIAS")
+            keyPassword = System.getenv("CAJUMA_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
