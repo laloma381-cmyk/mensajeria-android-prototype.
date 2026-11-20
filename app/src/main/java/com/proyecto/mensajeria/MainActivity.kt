@@ -218,7 +218,7 @@ private fun CajumaApp(authCallback: Uri?) {
             sharedImages.addAll(api.loadConversationImages(chat.id))
             galleryImages.clear()
             galleryImages.addAll(api.loadAllConversationImages())
-            notice = "Foto guardada en el chat y en Recuerdos compartidos."
+            notice = ""
         }
     }
     // El recuerdo se comparte en una conversación usando el almacenamiento privado actual.
