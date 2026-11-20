@@ -1,4 +1,5 @@
 name: Android build
+# Release APKs always use the permanent CAJUMA keystore validated below.
 
 on:
   workflow_dispatch:
