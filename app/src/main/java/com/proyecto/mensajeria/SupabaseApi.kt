@@ -458,19 +458,16 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("No se pudo leer la foto.")
         if (bytes.isEmpty() || bytes.size > 15 * 1024 * 1024) throw IOException("La foto debe ocupar menos de 15 MB.")
         val ext = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
-        val path = "profiles/${current.id}/avatar-${System.currentTimeMillis()}.$ext"
+        val path = "${current.id}/avatar-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}.$ext"
         val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
-        val req = Request.Builder().url(projectUrl.trimEnd('/') + "/storage/v1/object/cajuma-media/" + encoded)
+        val req = Request.Builder().url(projectUrl.trimEnd('/') + "/storage/v1/object/cajuma-avatars/" + encoded)
             .header("apikey", anonKey).header("Authorization", "Bearer ${current.accessToken}")
             .header("Content-Type", mime).header("x-upsert", "true")
             .post(bytes.toRequestBody(mime.toMediaType())).build()
         http.newCall(req).execute().use { response ->
             if (!response.isSuccessful) throw IOException("No se pudo subir la foto de perfil (servidor ${response.code}).")
         }
-        val signed = request("/storage/v1/object/sign/cajuma-media/$encoded", "POST",
-            JSONObject().put("expiresIn", 31536000).toString())?.optString("signedURL").orEmpty()
-        if (signed.isBlank()) throw IOException("La foto se subió, pero no se pudo generar su enlace.")
-        projectUrl.trimEnd('/') + "/storage/v1" + if (signed.startsWith("/")) signed else "/$signed"
+        projectUrl.trimEnd('/') + "/storage/v1/object/public/cajuma-avatars/" + encoded
     }
 
     suspend fun savePreferences(values: JSONObject) = withContext(Dispatchers.IO) {
