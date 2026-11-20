@@ -26,6 +26,8 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     var user: CajumaUser? = null
         private set
 
+    fun setRememberSession(enabled: Boolean) = sessionStore.setRememberSession(enabled)
+
     private fun request(path: String, method: String = "GET", body: String? = null, token: String? = user?.accessToken, prefer: String? = null, allowRefresh: Boolean = true): JSONObject? {
         if (projectUrl.isBlank() || anonKey.isBlank()) throw IOException("Falta configurar la clave pública de Supabase en GitHub.")
         val builder = Request.Builder().url(projectUrl.trimEnd('/') + path)
