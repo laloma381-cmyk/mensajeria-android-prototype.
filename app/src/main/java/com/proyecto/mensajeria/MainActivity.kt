@@ -121,8 +121,18 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.rgb(20, 94, 110)
         window.navigationBarColor = android.graphics.Color.WHITE
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val savedTheme = getSharedPreferences("cajuma_preferences", MODE_PRIVATE)
+            .getString("app_theme", "Automático").orEmpty()
+        val useDarkTheme = when (savedTheme) {
+            "Modo Oscuro" -> true
+            "Modo Claro" -> false
+            else -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Mint, onPrimary = Color.White, background = Bg, surface = Panel, onSurface = Txt, secondary = Color(0xFF4F8791))) {
+            val scheme = if (useDarkTheme) darkColorScheme(primary = Color(0xFF72C7D5), secondary = Color(0xFF4F8791))
+                else lightColorScheme(primary = Mint, onPrimary = Color.White, background = Bg, surface = Panel, onSurface = Txt, secondary = Color(0xFF4F8791))
+            MaterialTheme(colorScheme = scheme) {
                 CajumaApp(authCallback)
             }
         }
