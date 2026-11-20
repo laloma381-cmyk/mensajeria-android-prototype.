@@ -28,8 +28,6 @@ android {
         applicationId = "com.proyecto.mensajeria"
         minSdk = 26
         targetSdk = 35
-        // GitHub Actions supplies an ever-increasing run number for every build.
-        // Local builds retain a valid fallback versionCode.
         versionCode = cajumaVersionCode
         versionName = "0.7.$cajumaVersionCode"
         buildConfigField("String", "SUPABASE_URL", "\"$cajumaUrl\"")
@@ -79,4 +77,37 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jitsi.react:jitsi-meet-sdk:13.1.0") { isTransitive = true }
     debugImplementation("androidx.compose.ui:ui-tooling")
+}
+
+// Generate all legacy launcher densities from the single approved family portrait.
+// This keeps the image source in Git and ensures every APK build contains the
+// correct mipmap assets without relying on Android's generic launcher artwork.
+val generateCajumaLauncherIcons by tasks.registering {
+    val sourceFile = layout.projectDirectory.file("src/main/res/drawable-nodpi/cajuma_family_icon.png")
+    inputs.file(sourceFile)
+    outputs.dir(layout.projectDirectory.dir("src/main/res/mipmap-mdpi"))
+    doLast {
+        val source = javax.imageio.ImageIO.read(sourceFile.asFile)
+        val densities = mapOf(
+            "mipmap-mdpi" to 48,
+            "mipmap-hdpi" to 72,
+            "mipmap-xhdpi" to 96,
+            "mipmap-xxhdpi" to 144,
+            "mipmap-xxxhdpi" to 192
+        )
+        densities.forEach { (folder, size) ->
+            val directory = file("src/main/res/$folder")
+            directory.mkdirs()
+            val scaled = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            val graphics = scaled.createGraphics()
+            graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+            graphics.drawImage(source, 0, 0, size, size, null)
+            graphics.dispose()
+            javax.imageio.ImageIO.write(scaled, "png", file("$directory/ic_launcher.png"))
+            javax.imageio.ImageIO.write(scaled, "png", file("$directory/ic_launcher_round.png"))
+        }
+    }
+}
+tasks.named("preBuild").configure {
+    dependsOn(generateCajumaLauncherIcons)
 }
