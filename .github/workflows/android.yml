@@ -43,23 +43,56 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for secret_name in CAJUMA_KEYSTORE_BASE64 CAJUMA_STORE_PASSWORD CAJUMA_KEY_ALIAS CAJUMA_KEY_PASSWORD; do
-            if [ -z "${!secret_name:-}" ]; then
-              echo "::error::Falta el secreto obligatorio ${secret_name}. No se generará un APK con otra firma."
+
+          trim_secret() {
+            printf '%s' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+          }
+
+          # Remove accidental spaces and line endings introduced by mobile copy/paste.
+          KEYSTORE_B64="$(printf '%s' "${CAJUMA_KEYSTORE_BASE64:-}" | tr -d '\r\n ')"
+          STORE_PASSWORD="$(trim_secret "${CAJUMA_STORE_PASSWORD:-}")"
+          KEY_ALIAS="$(trim_secret "${CAJUMA_KEY_ALIAS:-}")"
+          KEY_PASSWORD="$(trim_secret "${CAJUMA_KEY_PASSWORD:-}")"
+
+          for secret_name in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!secret_name}" ]; then
+              echo "::error::El secreto obligatorio correspondiente a ${secret_name} está vacío después de limpiarlo. Comprueba los secretos CAJUMA_*."
               exit 1
             fi
           done
 
           KEYSTORE="$RUNNER_TEMP/cajuma-release.jks"
-          printf '%s' "$CAJUMA_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
-          test -s "$KEYSTORE"
-          keytool -list -keystore "$KEYSTORE" -storepass "$CAJUMA_STORE_PASSWORD" -alias "$CAJUMA_KEY_ALIAS" >/dev/null
+          DECODE_ERROR="$RUNNER_TEMP/cajuma-base64-error.txt"
+          if ! printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE" 2>"$DECODE_ERROR"; then
+            echo "::error::No se pudo decodificar CAJUMA_KEYSTORE_BASE64. Detalle:"
+            cat "$DECODE_ERROR"
+            exit 1
+          fi
+          if [ ! -s "$KEYSTORE" ]; then
+            echo "::error::La decodificación terminó sin error, pero el keystore resultante está vacío."
+            exit 1
+          fi
+
+          if ! KEYTOOL_OUTPUT="$(keytool -list -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" 2>&1)"; then
+            echo "::error::Falló la validación del keystore/alias. Comprueba CAJUMA_STORE_PASSWORD y CAJUMA_KEY_ALIAS. Detalle exacto de keytool:"
+            printf '%s\n' "$KEYTOOL_OUTPUT"
+            exit 1
+          fi
+
+          # Generate a certificate request to verify that the private-key password also works.
+          CSR_FILE="$RUNNER_TEMP/cajuma-key-check.csr"
+          if ! CSR_OUTPUT="$(keytool -certreq -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -file "$CSR_FILE" 2>&1)"; then
+            echo "::error::El almacén y el alias existen, pero no se pudo desbloquear la clave privada. Comprueba CAJUMA_KEY_PASSWORD. Detalle exacto de keytool:"
+            printf '%s\n' "$CSR_OUTPUT"
+            exit 1
+          fi
+          rm -f "$CSR_FILE"
 
           {
             echo "CAJUMA_STORE_FILE=$KEYSTORE"
-            echo "CAJUMA_STORE_PASSWORD=$CAJUMA_STORE_PASSWORD"
-            echo "CAJUMA_KEY_ALIAS=$CAJUMA_KEY_ALIAS"
-            echo "CAJUMA_KEY_PASSWORD=$CAJUMA_KEY_PASSWORD"
+            echo "CAJUMA_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "CAJUMA_KEY_ALIAS=$KEY_ALIAS"
+            echo "CAJUMA_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
           echo "apk_path=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
           echo "artifact_name=cajuma-release-apk" >> "$GITHUB_OUTPUT"
