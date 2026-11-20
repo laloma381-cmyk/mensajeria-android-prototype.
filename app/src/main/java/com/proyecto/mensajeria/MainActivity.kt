@@ -460,6 +460,17 @@ private fun CajumaApp(authCallback: Uri?) {
                     enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg)
                 ) { Text(if (busy) "Conectando…" else if (registerMode) "Crear cuenta" else "Iniciar sesión", fontWeight = FontWeight.Bold) }
+                if (!registerMode) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(api.googleOAuthUrl()))) }
+                            .onFailure { notice = "No se pudo abrir Google: " + (it.message ?: "error") }
+                    }, modifier = Modifier.fillMaxWidth().height(50.dp), enabled = !busy,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color(0xFF263238))) {
+                        Text("G   Continuar con Google", fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 TextButton(onClick = { registerMode = !registerMode; notice = "" }) {
                     Text(if (registerMode) "Ya tengo cuenta · Iniciar sesión" else "Crear una cuenta nueva", color = Mint)
                 }
