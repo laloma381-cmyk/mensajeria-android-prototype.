@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val cajumaVersionCode = System.getenv("CAJUMA_VERSION_CODE")?.toIntOrNull() ?: 7
+
 // CAJUMA production Supabase project. The publishable key is intended for
 // mobile clients; access to user data is protected by Supabase RLS.
 val cajumaUrl = "https://cxdfejzmeqrjhzupdhdb.supabase.co"
@@ -28,8 +30,8 @@ android {
         targetSdk = 35
         // GitHub Actions supplies an ever-increasing run number for every build.
         // Local builds retain a valid fallback versionCode.
-        versionCode = System.getenv("CAJUMA_VERSION_CODE")?.toIntOrNull() ?: 7
-        versionName = "0.7.$versionCode"
+        versionCode = cajumaVersionCode
+        versionName = "0.7.$cajumaVersionCode"
         buildConfigField("String", "SUPABASE_URL", "\"$cajumaUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$cajumaAnonKey\"")
     }
