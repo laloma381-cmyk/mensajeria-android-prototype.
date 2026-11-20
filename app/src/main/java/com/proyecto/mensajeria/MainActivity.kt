@@ -838,6 +838,7 @@ private fun CajumaHomeScreen(
     onOpenChat: (CajumaConversation) -> Unit,
     onNewChat: () -> Unit,
     onAddMemory: () -> Unit,
+    onTakePhoto: () -> Unit,
     stories: List<CajumaStory>,
     onCreateTextStory: (String, Int) -> Unit,
     onReplyStory: (CajumaStory, String) -> Unit,
