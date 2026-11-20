@@ -741,16 +741,13 @@ private fun CajumaHomeScreen(
                     IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) searchText = "" }) {
                         Icon(Icons.Outlined.Search, "Buscar", tint = Color.White)
                     }
-                    Box(Modifier.padding(end = 4.dp).size(34.dp).clip(CircleShape)
-                        .background(Color.White.copy(alpha = .18f)).clickable { menuOpen = true },
-                        contentAlignment = Alignment.Center) {
-                        if (!currentProfile?.avatarUrl.isNullOrBlank()) {
-                            AsyncImage(currentProfile!!.avatarUrl, "Mi perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                        } else Text(currentProfile?.displayName?.take(1)?.uppercase() ?: "C", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
                     Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Outlined.MoreVert, "Menú", tint = Color.White)
+                        Box(Modifier.padding(end = 4.dp).size(36.dp).clip(CircleShape)
+                            .background(Color.White.copy(alpha = .18f)).clickable { menuOpen = true },
+                            contentAlignment = Alignment.Center) {
+                            if (!currentProfile?.avatarUrl.isNullOrBlank()) {
+                                AsyncImage(currentProfile!!.avatarUrl, "Mi perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                            } else Text(currentProfile?.displayName?.take(1)?.uppercase() ?: "C", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("Actualizar chats") },
