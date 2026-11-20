@@ -179,6 +179,7 @@ private fun CajumaApp(authCallback: Uri?) {
     val messages = remember { mutableStateListOf<CajumaMessage>() }
     val sharedImages = remember { mutableStateListOf<CajumaMedia>() }
     val galleryImages = remember { mutableStateListOf<CajumaMedia>() }
+    val stories = remember { mutableStateListOf<CajumaStory>() }
     val loginPrefs = remember { context.getSharedPreferences("cajuma_secure_session", 0) }
     var email by remember { mutableStateOf(loginPrefs.getString("saved_login_email", "").orEmpty()) }
     var password by remember { mutableStateOf("") }
@@ -222,7 +223,7 @@ private fun CajumaApp(authCallback: Uri?) {
     }
     // El recuerdo se comparte en una conversación usando el almacenamiento privado actual.
     val memoryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) { pendingMemoryUri = uri; showMemoryDestination = true }
+        if (uri != null) runTask { api.uploadStoryImage(context, uri); stories.clear(); stories.addAll(api.loadStories()) }
     }
 
 
@@ -287,6 +288,8 @@ private fun CajumaApp(authCallback: Uri?) {
                 conversations.addAll(api.loadConversations())
                 galleryImages.clear()
                 galleryImages.addAll(api.loadAllConversationImages())
+                stories.clear()
+                stories.addAll(api.loadStories())
             }.onFailure { notice = friendlyCajumaError(it) }
         }
     }
@@ -513,6 +516,8 @@ private fun CajumaApp(authCallback: Uri?) {
                 onOpenChat = { selected = it },
                 onNewChat = { showNewChat = true },
                 onAddMemory = { memoryPicker.launch("image/*") },
+                stories = stories,
+                onCreateTextStory = { body, background -> runTask { api.createTextStory(body, background); stories.clear(); stories.addAll(api.loadStories()) } },
                 onDeleteConversation = { chat ->
                     runTask {
                         api.removeConversationForCurrentUser(chat.id)
@@ -767,6 +772,8 @@ private fun CajumaHomeScreen(
     onOpenChat: (CajumaConversation) -> Unit,
     onNewChat: () -> Unit,
     onAddMemory: () -> Unit,
+    stories: List<CajumaStory>,
+    onCreateTextStory: (String, Int) -> Unit,
     onDeleteConversation: (CajumaConversation) -> Unit,
     onRefresh: () -> Unit,
     onSignOut: () -> Unit,
@@ -785,6 +792,10 @@ private fun CajumaHomeScreen(
     var selectedChatMenu by remember { mutableStateOf<CajumaConversation?>(null) }
     var confirmDelete by remember { mutableStateOf<CajumaConversation?>(null) }
     var storyMedia by remember { mutableStateOf<CajumaMedia?>(null) }
+    var storyToView by remember { mutableStateOf<CajumaStory?>(null) }
+    var composeStory by remember { mutableStateOf(false) }
+    var storyDraft by remember { mutableStateOf("") }
+    var storyColor by remember { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf("Todos") }
     val snackbar = remember { SnackbarHostState() }
     val homeContext = LocalContext.current
@@ -887,7 +898,7 @@ private fun CajumaHomeScreen(
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                         item(key = "add-memory") {
-                            Column(Modifier.width(96.dp).clickable(enabled = !busy) { onAddMemory() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.width(96.dp).clickable(enabled = !busy) { composeStory = true }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE2EEF0)), contentAlignment = Alignment.Center) {
                                     Icon(Icons.Outlined.PhotoLibrary, null, tint = teal, modifier = Modifier.size(28.dp))
                                     Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(22.dp).background(teal, CircleShape), contentAlignment = Alignment.Center) {
@@ -895,6 +906,17 @@ private fun CajumaHomeScreen(
                                     }
                                 }
                                 Text("Añadir", color = ink, fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                        items(stories, key = { "story-" + it.id }) { story ->
+                            Column(Modifier.width(76.dp).clickable { storyToView = story }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(70.dp).clip(CircleShape).background(teal).padding(3.dp), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                                        if (story.type == "image" && story.imageUrl.isNotBlank()) AsyncImage(story.imageUrl, story.ownerName, Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                                        else Text(story.body, color = teal, maxLines = 3, fontSize = 9.sp)
+                                    }
+                                }
+                                Text(story.ownerName, color = ink, fontSize = 10.sp, maxLines = 1)
                             }
                         }
                         items(galleryImages, key = { it.id }) { media ->
@@ -1065,6 +1087,48 @@ private fun CajumaHomeScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (composeStory) {
+        Dialog(onDismissRequest = { composeStory = false }) {
+            val colors = listOf(Color(0xFF145E6E), Color(0xFF673AB7), Color(0xFFAD4B67), Color(0xFF245B45), Color(0xFF263238))
+            Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp)).padding(16.dp)) {
+                Text("Crear un estado", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(16.dp)).background(colors[storyColor]), contentAlignment = Alignment.Center) {
+                    OutlinedTextField(value = storyDraft, onValueChange = { storyDraft = it }, placeholder = { Text("Escribe tu frase", color = Color.White.copy(alpha=.8f)) },
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold),
+                        modifier = Modifier.fillMaxWidth().padding(8.dp), maxLines = 4,
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    colors.forEachIndexed { index, color -> Box(Modifier.padding(7.dp).size(27.dp).clip(CircleShape).background(color)
+                        .clickable { storyColor = index }.then(if (storyColor == index) Modifier.border(2.dp, ink, CircleShape) else Modifier)) }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { composeStory = false; onAddMemory() }, modifier = Modifier.weight(1f)) { Text("Foto / Cámara") }
+                    Button(onClick = { onCreateTextStory(storyDraft, storyColor); storyDraft = ""; composeStory = false },
+                        enabled = storyDraft.isNotBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = teal)) { Text("Texto") }
+                }
+            }
+        }
+    }
+    storyToView?.let { story ->
+        val progress = remember(story.id) { Animatable(0f) }
+        androidx.compose.runtime.LaunchedEffect(story.id) { progress.animateTo(1f, animationSpec = tween(7000)); storyToView = null }
+        Dialog(onDismissRequest = { storyToView = null }) {
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                if (story.type == "image" && story.imageUrl.isNotBlank()) AsyncImage(story.imageUrl, story.ownerName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                else Box(Modifier.fillMaxSize().background(listOf(Color(0xFF145E6E), Color(0xFF673AB7), Color(0xFFAD4B67), Color(0xFF245B45), Color(0xFF263238))[story.backgroundIndex.coerceIn(0,4)]), contentAlignment = Alignment.Center) {
+                    Text(story.body, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(24.dp))
+                }
+                Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp)) {
+                    LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth().height(3.dp), color = Color.White, trackColor = Color.Gray)
+                    Text(story.ownerName, color = Color.White, modifier = Modifier.padding(top = 10.dp))
+                }
+                Text("×", color = Color.White, fontSize = 32.sp, modifier = Modifier.align(Alignment.TopEnd).clickable { storyToView = null }.padding(12.dp))
             }
         }
     }
