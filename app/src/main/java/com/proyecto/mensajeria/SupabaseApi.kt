@@ -335,6 +335,25 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             .put("story_type", "text").put("body", body.trim()).put("background_index", backgroundIndex).toString(), prefer = "return=minimal")
     }
 
+    suspend fun uploadStoryImage(context: Context, uri: Uri) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val mime = context.contentResolver.getType(uri)?.lowercase() ?: "image/jpeg"
+        if (mime !in setOf("image/jpeg", "image/png", "image/webp")) throw IOException("Selecciona una foto JPG, PNG o WEBP.")
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("No se pudo leer la foto.")
+        if (bytes.isEmpty() || bytes.size > 15 * 1024 * 1024) throw IOException("La foto debe ocupar menos de 15 MB.")
+        val ext = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+        val path = current.id + "/stories/" + UUID.randomUUID() + "." + ext
+        val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val req = Request.Builder().url(projectUrl.trimEnd('/') + "/storage/v1/object/cajuma-media/" + encoded)
+            .header("apikey", anonKey).header("Authorization", "Bearer " + current.accessToken)
+            .header("Content-Type", mime).header("x-upsert", "false").post(bytes.toRequestBody(mime.toMediaType())).build()
+        http.newCall(req).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("No se pudo subir el estado (" + response.code + ").")
+        }
+        request("/rest/v1/cajuma_stories", "POST", JSONObject().put("user_id", current.id)
+            .put("story_type", "image").put("media_path", path).toString(), prefer = "return=minimal")
+    }
+
     suspend fun loadStories(): List<CajumaStory> = withContext(Dispatchers.IO) {
         val rows = request("/rest/v1/cajuma_stories?select=id,user_id,story_type,body,background_index,media_path,created_at&order=created_at.desc&limit=100")?.optJSONArray("data") ?: JSONArray()
         (0 until rows.length()).map { i ->
