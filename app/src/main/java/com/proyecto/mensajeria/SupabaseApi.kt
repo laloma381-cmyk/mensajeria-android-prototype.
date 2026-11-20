@@ -15,7 +15,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
-data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean)
+data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "")
 data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
 data class CajumaProfile(val id: String, val username: String, val displayName: String, val avatarUrl: String)
@@ -171,6 +171,20 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         sessionStore.save(user!!)
     }
 
+    suspend fun loadMyProfile(): CajumaProfile? = withContext(Dispatchers.IO) {
+        val current = user ?: return@withContext null
+        val rows = request("/rest/v1/profiles?select=id,username,display_name,avatar_url&id=eq.${current.id}&limit=1")?.optJSONArray("data") ?: JSONArray()
+        if (rows.length() == 0) return@withContext null
+        val row = rows.getJSONObject(0)
+        val username = row.optString("username")
+        CajumaProfile(
+            row.optString("id", current.id),
+            username,
+            row.optString("display_name").ifBlank { username.ifBlank { current.email.substringBefore("@") } },
+            row.optString("avatar_url")
+        )
+    }
+
     suspend fun loadFamilyMembers(): List<CajumaProfile> = withContext(Dispatchers.IO) {
         val current = user ?: return@withContext emptyList()
         val rows = request("/rest/v1/profiles?select=id,username,display_name,avatar_url&id=neq.${current.id}&order=display_name.asc&limit=200")?.optJSONArray("data") ?: JSONArray()
@@ -215,7 +229,16 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val rows = request("/rest/v1/conversations?select=id,title,is_group,updated_at&id=in.($inList)&order=updated_at.desc")?.optJSONArray("data") ?: JSONArray()
         (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
-            CajumaConversation(row.getString("id"), row.optString("title").ifBlank { "Conversación" }, row.optBoolean("is_group"))
+            val id = row.getString("id")
+            val latestRows = request("/rest/v1/messages?select=body,created_at&conversation_id=eq.$id&deleted_at=is.null&order=created_at.desc&limit=1")?.optJSONArray("data") ?: JSONArray()
+            val latest = latestRows.optJSONObject(0)
+            CajumaConversation(
+                id,
+                row.optString("title").ifBlank { "Conversación" },
+                row.optBoolean("is_group"),
+                latest?.optString("body").orEmpty(),
+                latest?.optString("created_at").orEmpty()
+            )
         }
     }
 
