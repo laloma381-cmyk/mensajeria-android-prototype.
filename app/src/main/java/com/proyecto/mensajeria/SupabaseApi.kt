@@ -23,6 +23,7 @@ data class CajumaMessage(val id: String, val senderId: String, val body: String,
 data class CajumaStory(val id: String, val userId: String, val ownerName: String, val type: String, val body: String, val backgroundIndex: Int, val imageUrl: String, val createdAt: String)
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
 data class CajumaProfile(val id: String, val username: String, val displayName: String, val avatarUrl: String)
+data class CajumaContactRequest(val id: String, val requesterId: String, val username: String, val displayName: String, val avatarUrl: String, val createdAt: String)
 
 class SupabaseApi(context: Context, private val projectUrl: String, private val anonKey: String) {
     private val appContext = context.applicationContext
@@ -34,11 +35,25 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     fun setRememberSession(enabled: Boolean) = sessionStore.setRememberSession(enabled)
 
+    private fun tokenExpiresSoon(token: String): Boolean = try {
+        val parts = token.split(".")
+        if (parts.size != 3) true else {
+            val payload = String(android.util.Base64.decode(parts[1], android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP), Charsets.UTF_8)
+            val exp = JSONObject(payload).optLong("exp", 0L)
+            exp == 0L || exp <= (System.currentTimeMillis() / 1000L) + 60L
+        }
+    } catch (_: Exception) { true }
+
     private fun request(path: String, method: String = "GET", body: String? = null, token: String? = user?.accessToken, prefer: String? = null, allowRefresh: Boolean = true): JSONObject? {
         if (projectUrl.isBlank() || anonKey.isBlank()) throw IOException("Falta configurar la clave pública de Supabase en GitHub.")
+        var requestToken = token
+        if (allowRefresh && requestToken != null && path != "/auth/v1/token?grant_type=refresh_token" &&
+            requestToken == user?.accessToken && tokenExpiresSoon(requestToken)) {
+            if (refreshSessionInternal()) requestToken = user?.accessToken ?: requestToken
+        }
         val builder = Request.Builder().url(projectUrl.trimEnd('/') + path)
             .header("apikey", anonKey).header("Accept", "application/json")
-        if (token != null) builder.header("Authorization", "Bearer $token")
+        if (requestToken != null) builder.header("Authorization", "Bearer " + requestToken)
         if (prefer != null) builder.header("Prefer", prefer)
         when (method) {
             "POST" -> builder.post((body ?: "{}").toRequestBody(jsonType))
@@ -60,7 +75,13 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
                     message.contains("email rate limit exceeded", ignoreCase = true)) {
                     throw IOException("Supabase ha limitado temporalmente el envío de correos. No es un error de contraseña. Espera antes de volver a solicitar confirmación o recuperación; para entrar, usa «Iniciar sesión» y no «¿Has olvidado tu contraseña?».")
                 }
-                throw IOException(message.takeIf { it.isNotBlank() } ?: "Error de servidor (${response.code}).")
+                val technical = buildString {
+                    append("HTTP " + response.code)
+                    if (errorCode.isNotBlank()) append(" [").append(errorCode).append("]")
+                    if (message.isNotBlank()) append(": ").append(message)
+                    else if (text.isNotBlank()) append(": ").append(text.take(500))
+                }
+                throw IOException(technical)
             }
             return if (text.isBlank()) null else if (text.trimStart().startsWith("[")) JSONObject().put("data", JSONArray(text)) else JSONObject(text)
         }
@@ -186,6 +207,16 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val verifier = prefs.getString("oauth_pkce_code_verifier", null)
             ?: throw IOException("No se encuentra la verificación PKCE guardada. Inicia de nuevo el acceso con Google.")
         try {
+            val codeHash = android.util.Base64.encodeToString(
+                java.security.MessageDigest.getInstance("SHA-256").digest(code.toByteArray(Charsets.UTF_8)),
+                android.util.Base64.NO_WRAP
+            )
+            if (prefs.getString("oauth_pkce_consumed_code", null) == codeHash) {
+                throw IOException("Este código de Google ya se procesó. Inicia un nuevo acceso.")
+            }
+            if (!prefs.edit().remove("oauth_pkce_code_verifier").putString("oauth_pkce_consumed_code", codeHash).commit()) {
+                throw IOException("No se pudo bloquear el código PKCE para evitar un segundo intercambio.")
+            }
             val payload = JSONObject().put("auth_code", code).put("code_verifier", verifier)
             val result = request(
                 "/auth/v1/token?grant_type=pkce",
@@ -262,13 +293,42 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         }
     }
 
+    suspend fun searchProfiles(searchText: String): List<CajumaProfile> = withContext(Dispatchers.IO) {
+        val term = searchText.trim().removePrefix("@")
+        if (term.length < 3) throw IOException("Escribe al menos 3 caracteres para buscar.")
+        val rows = request("/rest/v1/rpc/search_profiles", "POST", JSONObject().put("search_text", term).toString())?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            CajumaProfile(row.optString("id"), row.optString("username"), row.optString("display_name").ifBlank { row.optString("username") }, row.optString("avatar_url"))
+        }
+    }
+
     suspend fun findUser(username: String): Pair<String, String> = withContext(Dispatchers.IO) {
-        val term = java.net.URLEncoder.encode(username.trim().removePrefix("@"), "UTF-8")
-        val result = request("/rest/v1/profiles?select=id,display_name,username&username=ilike.$term&limit=1")
-        val rows = result?.optJSONArray("data") ?: JSONArray()
-        if (rows.length() == 0) throw IOException("No existe ese usuario de CAJUMA.")
-        val row = rows.getJSONObject(0)
-        row.optString("id") to row.optString("display_name").ifBlank { row.optString("username") }
+        val result = searchProfiles(username).firstOrNull { it.username.equals(username.trim().removePrefix("@"), true) }
+            ?: throw IOException("No existe ese usuario de FamiLink.")
+        result.id to result.displayName
+    }
+
+    suspend fun sendContactRequest(username: String) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val target = searchProfiles(username).firstOrNull { it.username.equals(username.trim().removePrefix("@"), true) }
+            ?: throw IOException("No se ha encontrado ese nombre de usuario.")
+        if (target.id == current.id) throw IOException("No puedes enviarte una solicitud a ti mismo.")
+        request("/rest/v1/contact_requests", "POST", JSONObject().put("requester_id", current.id).put("recipient_id", target.id).put("status", "pending").toString(), prefer = "return=minimal")
+    }
+
+    suspend fun loadIncomingContactRequests(): List<CajumaContactRequest> = withContext(Dispatchers.IO) {
+        val rows = request("/rest/v1/rpc/list_incoming_contact_requests", "POST", "{}")?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            CajumaContactRequest(row.optString("request_id"), row.optString("requester_id"), row.optString("username"), row.optString("display_name"), row.optString("avatar_url"), row.optString("created_at"))
+        }
+    }
+
+    suspend fun respondToContactRequest(requestId: String, accept: Boolean) = withContext(Dispatchers.IO) {
+        val result = request("/rest/v1/rpc/respond_contact_request", "POST", JSONObject().put("request_id", requestId).put("accept_request", accept).toString())
+        val value = result?.optBoolean("data", false) ?: false
+        if (!value) throw IOException("La solicitud ya no está pendiente o no te pertenece.")
     }
 
     suspend fun createDirectConversation(username: String): CajumaConversation = withContext(Dispatchers.IO) {
