@@ -274,6 +274,9 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var termsChecked by remember { mutableStateOf(false) }
     var legalDialog by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
+    var showContactProfile by remember { mutableStateOf(false) }
+    var muteContactNotifications by remember { mutableStateOf(false) }
+    var contactProfileTab by remember { mutableStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var pendingMemoryUri by remember { mutableStateOf<Uri?>(null) }
     var showMemoryDestination by remember { mutableStateOf(false) }
@@ -947,10 +950,11 @@ busy = busy,
         } else {
             Column(Modifier.fillMaxSize().background(chatWallpaperColor)) {
                 TopAppBar(
-                    modifier = Modifier.statusBarsPadding(),
+                    modifier = Modifier.statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp)
+                        .shadow(3.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)),
                     windowInsets = WindowInsets(0.dp),
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clickable { showContactProfile = true }, verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier.size(42.dp).clip(CircleShape)
                                     .background(cajumaAvatarColor(selected!!.title)),
@@ -965,8 +969,8 @@ busy = busy,
                             }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(selected!!.title, color = Color(0xFF172B32), fontWeight = FontWeight.Bold, maxLines = 2)
-                                Text(selected!!.subtitle.ifBlank { if (selected!!.isGroup) "Grupo familiar" else "Contacto CAJUMA" },
+                                Text(selected!!.title, color = Color(0xFF172B32), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                Text("En línea", color = Color(0xFF239B68), fontSize = 11.sp, maxLines = 1)
                                     color = Color(0xFF718187), fontSize = 11.sp, maxLines = 1)
                             }
                         }
@@ -1025,7 +1029,7 @@ busy = busy,
                                     onLongClick = { reactionMessage = msg }
                                 )
                                     .then(if (mine) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp)))
-                                    .background(if (mine) { if (famiLinkMode == "infantil") Color(0xFFF7A9D0) else Color(0xFF0E7490) } else Color.White,
+                                    .background(if (mine) { if (famiLinkMode == "infantil") Color(0xFFF7A9D0) else Color(0xFFD5F3E8) } else Color.White,
                                         if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
                                     .padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 6.dp)
                             ) {
@@ -1049,10 +1053,10 @@ busy = busy,
                                             .clip(RoundedCornerShape(16.dp)).clickable { fullImageUrl = msg.imageUrl })
                                 }
                                 if (msg.replyToId.isNotBlank()) Text("↪ Respuesta a un mensaje", color = Color(0xFF718187), fontSize = 10.sp)
-                                if (msg.body.isNotBlank()) Text(msg.body, color = if (mine && famiLinkMode != "infantil") Color.White else Color(0xFF0F172A), fontSize = chatMessageFontSize)
+                                if (msg.body.isNotBlank()) Text(msg.body, color = Color(0xFF0F172A), fontSize = chatMessageFontSize)
                                 Row(Modifier.align(Alignment.End).padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(cajumaLocalMessageTime(msg.createdAt), color = if (mine && famiLinkMode != "infantil") Color.White.copy(alpha = .78f) else Color(0xFF718187), fontSize = 10.sp)
-                                    if (mine) Text(if (msg.isRead) "  ✓✓" else "  ✓", color = if (msg.isRead) Color(0xFF1687C9) else Color(0xFF718187), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(cajumaLocalMessageTime(msg.createdAt), color = Color(0xFF64748B), fontSize = 10.sp)
+                                    if (mine) Text(if (msg.isRead) "  ✓✓" else "  ✓", color = if (msg.isRead) Color(0xFF1687C9) else Color(0xFF64748B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                                 messageReactions[msg.id]?.let { Text(it, fontSize = 17.sp, modifier = Modifier.align(Alignment.End).padding(top = 2.dp)) }
                                 DropdownMenu(expanded = reactionMessage?.id == msg.id, onDismissRequest = { reactionMessage = null }) {
@@ -1150,6 +1154,50 @@ busy = busy,
         }
     }
 
+
+    if (showContactProfile && selected != null) {
+        AlertDialog(
+            onDismissRequest = { showContactProfile = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(CircleShape).background(cajumaAvatarColor(selected!!.title)),
+                        contentAlignment = Alignment.Center) {
+                        Text(selected!!.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                        if (selected!!.avatarUrl.isNotBlank()) AsyncImage(selected!!.avatarUrl, selected!!.title,
+                            Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                    }
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text(selected!!.title, color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("En línea", color = Color(0xFF239B68), fontSize = 12.sp)
+                    }
+                }
+            },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(selected!!.subtitle.ifBlank { if (selected!!.isGroup) "Grupo familiar de CAJUMA" else "Contacto de CAJUMA" },
+                        color = Color(0xFF475569), fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Silenciar notificaciones", modifier = Modifier.weight(1f), color = Color(0xFF0F172A), fontSize = 13.sp)
+                        Switch(checked = muteContactNotifications, onCheckedChange = { muteContactNotifications = it })
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Multimedia", "Archivos", "Enlaces").forEachIndexed { index, label ->
+                            FilterChip(selected = contactProfileTab == index, onClick = { contactProfileTab = index },
+                                label = { Text(label, fontSize = 11.sp) })
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    when (contactProfileTab) {
+                        0 -> Text("${sharedImages.size} elementos multimedia compartidos", color = Color(0xFF475569), fontSize = 12.sp)
+                        1 -> Text("Los archivos compartidos aparecerán aquí cuando estén disponibles.", color = Color(0xFF475569), fontSize = 12.sp)
+                        else -> Text("Los enlaces compartidos aparecerán aquí cuando estén disponibles.", color = Color(0xFF475569), fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showContactProfile = false }) { Text("Cerrar") } },
+            containerColor = Color.White
+        )
+    }
 
     if (legalDialog.isNotBlank()) {
         val isTerms = legalDialog == "terms"
