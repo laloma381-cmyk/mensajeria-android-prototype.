@@ -18,8 +18,8 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
-data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "", val avatarUrl: String = "")
-data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val imageUrl: String = "")
+data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "", val avatarUrl: String = "", val subtitle: String = "")
+data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val imageUrl: String = "", val senderName: String = "", val mediaPath: String = "")
 data class CajumaStory(val id: String, val userId: String, val ownerName: String, val type: String, val body: String, val backgroundIndex: Int, val imageUrl: String, val createdAt: String)
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
 data class CajumaProfile(val id: String, val username: String, val displayName: String, val avatarUrl: String)
@@ -289,15 +289,46 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun loadFamilyMembers(): List<CajumaProfile> = withContext(Dispatchers.IO) {
         val current = user ?: return@withContext emptyList()
-        val rows = request("/rest/v1/profiles?select=id,username,display_name,avatar_url&id=neq.${current.id}&order=display_name.asc&limit=200")?.optJSONArray("data") ?: JSONArray()
+        // Construye el círculo con relaciones aceptadas y miembros de conversaciones compartidas.
+        // No se enumera la tabla profiles ni se muestran cuentas recién registradas sin vínculo.
+        val acceptedRows = request(
+            "/rest/v1/contact_requests?select=requester_id,recipient_id&status=eq.accepted&or=(requester_id.eq.${current.id},recipient_id.eq.${current.id})"
+        )?.optJSONArray("data") ?: JSONArray()
+        val ownMemberships = request(
+            "/rest/v1/conversation_members?select=conversation_id&user_id=eq.${current.id}"
+        )?.optJSONArray("data") ?: JSONArray()
+        val conversationIds = (0 until ownMemberships.length()).mapNotNull {
+            ownMemberships.optJSONObject(it)?.optString("conversation_id")?.takeIf { id -> id.isNotBlank() }
+        }.distinct()
+        val linkedIds = linkedSetOf<String>()
+        for (i in 0 until acceptedRows.length()) {
+            val row = acceptedRows.getJSONObject(i)
+            val requester = row.optString("requester_id")
+            val recipient = row.optString("recipient_id")
+            if (requester == current.id && recipient.isNotBlank()) linkedIds.add(recipient)
+            if (recipient == current.id && requester.isNotBlank()) linkedIds.add(requester)
+        }
+        if (conversationIds.isNotEmpty()) {
+            val ids = conversationIds.joinToString(",")
+            val peers = request(
+                "/rest/v1/conversation_members?select=user_id&conversation_id=in.($ids)&user_id=neq.${current.id}"
+            )?.optJSONArray("data") ?: JSONArray()
+            for (i in 0 until peers.length()) {
+                peers.optJSONObject(i)?.optString("user_id")?.takeIf { it.isNotBlank() }?.let(linkedIds::add)
+            }
+        }
+        linkedIds.remove(current.id)
+        if (linkedIds.isEmpty()) return@withContext emptyList()
+        val ids = linkedIds.joinToString(",")
+        val rows = request(
+            "/rest/v1/profiles?select=id,username,display_name,avatar_url&id=in.($ids)&order=display_name.asc&limit=200"
+        )?.optJSONArray("data") ?: JSONArray()
         (0 until rows.length()).mapNotNull { index ->
             val row = rows.getJSONObject(index)
             val id = row.optString("id")
             val username = row.optString("username")
             if (id.isBlank() || username.isBlank()) null else CajumaProfile(
-                id, username,
-                row.optString("display_name").ifBlank { username },
-                row.optString("avatar_url")
+                id, username, row.optString("display_name").ifBlank { username }, row.optString("avatar_url")
             )
         }
     }
@@ -358,35 +389,71 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val ids = (0 until memberships.length()).map { memberships.getJSONObject(it).getString("conversation_id") }
         val inList = ids.joinToString(",")
         val rows = request("/rest/v1/conversations?select=id,title,is_group,updated_at&id=in.($inList)&order=updated_at.desc")?.optJSONArray("data") ?: JSONArray()
-        (0 until rows.length()).map { i ->
+        (0 until rows.length()).mapNotNull { i ->
             val row = rows.getJSONObject(i)
             val id = row.getString("id")
             val latestRows = request("/rest/v1/messages?select=body,created_at&conversation_id=eq.$id&deleted_at=is.null&order=created_at.desc&limit=1")?.optJSONArray("data") ?: JSONArray()
             val latest = latestRows.optJSONObject(0)
             val isGroup = row.optBoolean("is_group")
-            val avatarUrl = if (isGroup) "" else {
+            var title = row.optString("title").ifBlank { "Grupo familiar" }
+            var subtitle = if (isGroup) "Grupo familiar" else ""
+            var avatarUrl = ""
+            if (!isGroup) {
                 val peerRows = request("/rest/v1/conversation_members?select=user_id&conversation_id=eq.$id&user_id=neq.${current.id}&limit=1")?.optJSONArray("data")
                 val peerId = peerRows?.optJSONObject(0)?.optString("user_id").orEmpty()
-                if (peerId.isBlank()) "" else request("/rest/v1/profiles?select=avatar_url&id=eq.$peerId&limit=1")?.optJSONArray("data")?.optJSONObject(0)?.optString("avatar_url").orEmpty()
+                // A direct conversation without another participant is a self-chat: keep it out of the list.
+                if (peerId.isBlank()) return@mapNotNull null
+                val profile = request("/rest/v1/profiles?select=username,display_name,avatar_url&id=eq.$peerId&limit=1")
+                    ?.optJSONArray("data")?.optJSONObject(0)
+                val username = profile?.optString("username").orEmpty()
+                title = profile?.optString("display_name").orEmpty().ifBlank {
+                    username.ifBlank { row.optString("title").ifBlank { "Contacto" } }
+                }
+                subtitle = username.takeIf { it.isNotBlank() }?.let { "@$it" }.orEmpty()
+                avatarUrl = profile?.optString("avatar_url").orEmpty()
             }
             CajumaConversation(
-                id,
-                row.optString("title").ifBlank { "Conversación" },
-                isGroup,
-                latest?.optString("body").orEmpty(),
-                latest?.optString("created_at").orEmpty(),
-                avatarUrl
+                id, title, isGroup, latest?.optString("body").orEmpty(),
+                latest?.optString("created_at").orEmpty(), avatarUrl, subtitle
             )
         }
     }
 
     suspend fun loadMessages(conversationId: String): List<CajumaMessage> = withContext(Dispatchers.IO) {
         val rows = request("/rest/v1/messages?select=id,sender_id,body,created_at,media_path&conversation_id=eq.$conversationId&deleted_at=is.null&order=created_at.asc&limit=200")?.optJSONArray("data") ?: JSONArray()
+        if (rows.length() == 0) return@withContext emptyList()
+        val senderIds = (0 until rows.length()).mapNotNull {
+            rows.optJSONObject(it)?.optString("sender_id")?.takeIf { id -> id.isNotBlank() }
+        }.distinct()
+        val senderNames = runCatching {
+            if (senderIds.isEmpty()) emptyMap() else {
+                val ids = senderIds.joinToString(",")
+                val profiles = request("/rest/v1/profiles?select=id,username,display_name&id=in.($ids)")?.optJSONArray("data") ?: JSONArray()
+                (0 until profiles.length()).associate {
+                    val profile = profiles.getJSONObject(it)
+                    val id = profile.optString("id")
+                    id to profile.optString("display_name").ifBlank {
+                        profile.optString("username").ifBlank { "Familiar" }
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
         (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
-            val path = row.optString("media_path")
-            CajumaMessage(row.getString("id"), row.getString("sender_id"), row.optString("body"), row.optString("created_at"),
-                if (path.isBlank()) "" else signedMediaUrl(path))
+            val senderId = row.optString("sender_id")
+            CajumaMessage(
+                row.getString("id"), senderId, row.optString("body"), row.optString("created_at"),
+                imageUrl = "", senderName = senderNames[senderId].orEmpty(), mediaPath = row.optString("media_path")
+            )
+        }
+    }
+
+    // Resolve optional files only after PostgreSQL messages have been rendered.
+    // A missing Storage object (404/400 NoSuchKey) must not hide text messages.
+    suspend fun resolveMessageMedia(messages: List<CajumaMessage>): List<CajumaMessage> = withContext(Dispatchers.IO) {
+        messages.map { message ->
+            if (message.mediaPath.isBlank()) message
+            else message.copy(imageUrl = runCatching { signedMediaUrl(message.mediaPath) }.getOrDefault(""))
         }
     }
 
@@ -401,10 +468,14 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         if (removed == 0) throw IOException("Supabase no ha eliminado la conversación. Comprueba los permisos de tu cuenta.")
     }
 
-    suspend fun sendMessage(conversationId: String, body: String) = withContext(Dispatchers.IO) {
+    suspend fun sendMessage(conversationId: String, body: String): CajumaMessage = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión de nuevo.")
         val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id).put("body", body.trim())
-        request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=minimal")
+        val result = request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=representation")
+        val row = result?.optJSONArray("data")?.optJSONObject(0)
+            ?: throw IOException("El mensaje se envió, pero el servidor no devolvió su confirmación.")
+        CajumaMessage(row.optString("id"), current.id, row.optString("body"),
+            row.optString("created_at"), senderName = "Tú")
     }
 
     suspend fun uploadConversationImage(context: Context, conversationId: String, uri: Uri) = withContext(Dispatchers.IO) {
@@ -493,9 +564,10 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val uid = row.getString("user_id")
             val profile = request("/rest/v1/profiles?select=display_name,username&id=eq.$uid&limit=1")?.optJSONArray("data")?.optJSONObject(0)
             val path = row.optString("media_path")
+            val imageUrl = if (path.isBlank()) "" else runCatching { signedMediaUrl(path) }.getOrDefault("")
             CajumaStory(row.getString("id"), uid, profile?.optString("display_name").orEmpty().ifBlank { profile?.optString("username").orEmpty() },
                 row.optString("story_type"), row.optString("body"), row.optInt("background_index"),
-                if (path.isBlank()) "" else signedMediaUrl(path), row.optString("created_at"))
+                imageUrl, row.optString("created_at"))
         }
     }
 
@@ -522,7 +594,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun loadConversationImages(conversationId: String): List<CajumaMedia> = withContext(Dispatchers.IO) {
         val rows = request("/rest/v1/conversation_media?select=id,storage_path,file_name,uploaded_by,created_at&conversation_id=eq.$conversationId&media_type=eq.image&order=created_at.desc&limit=200")?.optJSONArray("data") ?: JSONArray()
-        (0 until rows.length()).map { index ->
+        (0 until rows.length()).mapNotNull { index ->
             val row = rows.getJSONObject(index)
             val path = row.getString("storage_path")
             val uploaderId = row.optString("uploaded_by")
@@ -531,8 +603,11 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val uploaderName = uploader?.optString("display_name").orEmpty()
                 .ifBlank { uploader?.optString("username").orEmpty() }.ifBlank { "Familiar" }
             val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
-            val signed = request("/storage/v1/object/sign/cajuma-media/$encodedPath", "POST", JSONObject().put("expiresIn", 3600).toString())?.optString("signedURL").orEmpty()
-            if (signed.isBlank()) throw IOException("No se pudo generar el enlace privado de una foto.")
+            val signed = runCatching {
+                request("/storage/v1/object/sign/cajuma-media/$encodedPath", "POST",
+                    JSONObject().put("expiresIn", 3600).toString())?.optString("signedURL").orEmpty()
+            }.getOrDefault("")
+            if (signed.isBlank()) return@mapNotNull null
             val url = projectUrl.trimEnd('/') + "/storage/v1" + if (signed.startsWith("/")) signed else "/$signed"
             CajumaMedia(row.getString("id"), path, url, row.optString("file_name"), row.optString("created_at"), uploaderName)
         }
