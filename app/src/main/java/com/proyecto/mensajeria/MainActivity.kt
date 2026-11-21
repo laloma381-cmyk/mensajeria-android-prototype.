@@ -98,9 +98,9 @@ private fun friendlyCajumaError(error: Throwable): String {
     val message = error.message.orEmpty().lowercase()
     return when {
         message.contains("network") || message.contains("connect") || message.contains("timeout") ->
-            "No se ha podido conectar. Comprueba tu conexión a Internet e inténtalo de nuevo."
+            "No se ha podido conectar. Comprueba tu conexión a Internet. " + (error.message ?: "")
         message.contains("jwt") || message.contains("token") || message.contains("auth") || message.contains("credential") ->
-            "Tu sesión necesita actualizarse. Cierra sesión y vuelve a entrar."
+            "Error de sesión: " + (error.message ?: "Inicia sesión de nuevo.")
         message.contains("row-level security") || message.contains("permission") || message.contains("policy") ->
             "Permisos de Supabase: " + (error.message ?: "acceso denegado")
         else -> error.message?.takeIf { it.isNotBlank() } ?: "No se ha podido completar la operación."
