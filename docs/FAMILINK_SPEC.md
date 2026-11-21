@@ -1,8 +1,8 @@
-# FamiLink — Especificación maestra
+# CAJUMA — Especificación maestra
 
 ## Identidad
-- Nombre: FamiLink.
-- Lema: Conectados siempre.
+- Nombre: CAJUMA.
+- Lema: Conectados siempre ❤️.
 - Aplicación de comunicación familiar con Modo Infantil y Modo Adulto.
 
 ## Selección de modo
