@@ -1004,7 +1004,7 @@ private fun CajumaHomeScreen(
                     }
                     Box {
                         Box(Modifier.padding(end = 4.dp).size(38.dp).clip(CircleShape)
-                            .background(Color(0xFFFF6B6B)).clickable { onOpenSettings() }.shadow(3.dp, CircleShape),
+                            .background(Color(0xFF145E6E)).clickable { onOpenSettings() }.shadow(3.dp, CircleShape),
                             contentAlignment = Alignment.Center) {
                             if (!currentProfile?.avatarUrl.isNullOrBlank()) {
                                 AsyncImage(currentProfile!!.avatarUrl, "Mi perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
@@ -1230,6 +1230,25 @@ private fun CajumaHomeScreen(
                     } else LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(stories.filter { it.type == "image" && it.imageUrl.isNotBlank() }, key = { "memory-story-" + it.id }) { story ->
+                            Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                Column {
+                                    Box(Modifier.fillMaxWidth().height(if (childMode) 180.dp else 150.dp).clickable { storyToView = story }) {
+                                        AsyncImage(model = story.imageUrl, contentDescription = story.ownerName,
+                                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        Text(if (story.id in likedMemoryIds) "♥" else "♡", color = Color(0xFFE85D75), fontSize = 27.sp,
+                                            modifier = Modifier.align(Alignment.TopEnd).clickable {
+                                                if (story.id in likedMemoryIds) likedMemoryIds.remove(story.id) else likedMemoryIds.add(story.id)
+                                                pinnedPrefs.edit().putStringSet("liked_memory_ids", likedMemoryIds.toSet()).apply()
+                                            }.padding(8.dp))
+                                    }
+                                    Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                        Text(story.ownerName.ifBlank { "Familiar" }, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                        Text(story.createdAt.take(10), color = muted, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        }
                         items(galleryImages, key = { it.id }) { media ->
                             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                                 Column {
