@@ -287,14 +287,15 @@ private fun CajumaApp(authCallback: Uri?) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-    DisposableEffect(session?.id, selected?.id) {
+    val activeConversationId = selected?.id
+    DisposableEffect(session?.id, activeConversationId) {
         val current = session
         if (current != null) {
             val realtime = SupabaseRealtimeListener(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY, current.accessToken)
             realtime.start { record ->
                 val senderId = record.optString("sender_id")
                 val conversationId = record.optString("conversation_id")
-                if (senderId.isNotBlank() && senderId != current.id && conversationId != selected?.id) {
+                if (senderId.isNotBlank() && senderId != current.id && conversationId != activeConversationId) {
                     FamiLinkNotifications.show(context, record.optString("body"), record.optString("id"))
                 }
             }
