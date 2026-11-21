@@ -507,7 +507,7 @@ private fun CajumaApp(authCallback: Uri?) {
                     modifier = Modifier.size(104.dp)
                 ) {
                     Image(
-                        painter = androidx.compose.ui.res.painterResource(id = R.mipmap.ic_launcher_foreground),
+                        painter = androidx.compose.ui.res.painterResource(id = R.drawable.cajuma_family_icon),
                         contentDescription = "Logo familiar CAJUMA",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
