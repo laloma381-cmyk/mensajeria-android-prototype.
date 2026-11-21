@@ -379,7 +379,16 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val created = request("/rest/v1/rpc/cajuma_create_direct_conversation", "POST", payload.toString())
         val row = created?.optJSONArray("data")?.optJSONObject(0)
             ?: throw IOException("Supabase no devolvió la conversación creada.")
-        CajumaConversation(row.getString("id"), row.optString("title").ifBlank { name }, row.optBoolean("is_group"))
+        val encodedName = java.net.URLEncoder.encode(name, "UTF-8")
+        val profile = request("/rest/v1/profiles?select=username,display_name,avatar_url&username=eq.$encodedName&limit=1")
+            ?.optJSONArray("data")?.optJSONObject(0)
+        val visibleName = profile?.optString("display_name").orEmpty()
+            .ifBlank { row.optString("title").ifBlank { name } }
+        val handle = profile?.optString("username").orEmpty().ifBlank { name }
+        CajumaConversation(
+            row.getString("id"), visibleName, row.optBoolean("is_group"),
+            avatarUrl = profile?.optString("avatar_url").orEmpty(), subtitle = "@$handle"
+        )
     }
 
     suspend fun loadConversations(): List<CajumaConversation> = withContext(Dispatchers.IO) {
