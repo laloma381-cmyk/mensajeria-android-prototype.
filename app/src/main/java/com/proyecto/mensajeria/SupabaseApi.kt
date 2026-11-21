@@ -495,7 +495,9 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun sendMessage(conversationId: String, body: String, replyToId: String? = null): CajumaMessage = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión de nuevo.")
-        val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id).put("body", body.trim())
+        val normalizedBody = body.trim()
+        val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id)
+            .put("body", normalizedBody).put("content", normalizedBody)
         if (!replyToId.isNullOrBlank()) payload.put("reply_to_id", replyToId)
         val result = request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=representation")
         val row = result?.optJSONArray("data")?.optJSONObject(0)
@@ -530,8 +532,13 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         http.newCall(upload).execute().use { response ->
             if (!response.isSuccessful) throw IOException("No se pudo subir la nota de voz (servidor ${response.code}).")
         }
+        val voiceMetadata = JSONObject().put("conversation_id", conversationId).put("uploaded_by", current.id)
+            .put("storage_path", path).put("media_type", "audio").put("file_name", "nota-de-voz.m4a")
+            .put("mime_type", "audio/mp4").put("size_bytes", bytes.size)
+        request("/rest/v1/conversation_media", "POST", voiceMetadata.toString(), prefer = "return=minimal")
         val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id)
-            .put("body", "Nota de voz").put("message_type", "audio").put("media_path", path)
+            .put("body", "Nota de voz").put("content", "Nota de voz")
+            .put("message_type", "audio").put("media_path", path)
         val result = request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=representation")
         val row = result?.optJSONArray("data")?.optJSONObject(0)
             ?: throw IOException("La nota se subió, pero no se confirmó el mensaje.")
@@ -574,7 +581,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             .put("mime_type", mime).put("size_bytes", bytes.size)
         request("/rest/v1/conversation_media", "POST", metadata.toString(), prefer = "return=minimal")
         request("/rest/v1/messages", "POST", JSONObject().put("conversation_id", conversationId)
-            .put("sender_id", current.id).put("body", " ").put("media_path", path).toString(), prefer = "return=minimal")
+            .put("sender_id", current.id).put("body", " ").put("content", " ").put("media_path", path).toString(), prefer = "return=minimal")
     }
 
     private fun signedMediaUrl(path: String): String {
