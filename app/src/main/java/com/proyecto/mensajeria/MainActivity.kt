@@ -1844,8 +1844,7 @@ private fun CajumaHomeScreen(
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color(0xFF0F172A), unfocusedTextColor = Color(0xFF0F172A),
                             focusedPlaceholderColor = Color(0xFF64748B), unfocusedPlaceholderColor = Color(0xFF64748B),
                             focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-                            focusedBorderColor = teal, unfocusedBorderColor = Color(0xFFDCE5E6),
-                            focusedContainerColor = Color.White, unfocusedContainerColor = Color.White)
+                            focusedBorderColor = teal, unfocusedBorderColor = Color(0xFFDCE5E6))
                     )
                     Spacer(Modifier.height(8.dp))
                     val filteredFamily = familyMembers.filter {
