@@ -1,6 +1,8 @@
 package com.proyecto.mensajeria
 
 import android.content.Context
+import android.content.Intent
+import android.app.PendingIntent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -75,24 +77,44 @@ class SupabaseRealtimeListener(
 }
 
 object FamiLinkNotifications {
-    private const val CHANNEL_ID = "familink_messages"
+    const val EXTRA_CONVERSATION_ID = "com.proyecto.mensajeria.EXTRA_CONVERSATION_ID"
+    private const val CHANNEL_ID = "cajuma_messages"
 
-    fun show(context: Context, message: String, notificationId: String) {
+    fun show(context: Context, message: String, conversationId: String, messageId: String) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = android.app.NotificationChannel(CHANNEL_ID, "Mensajes de FamiLink", android.app.NotificationManager.IMPORTANCE_DEFAULT)
+            val channel = android.app.NotificationChannel(
+                CHANNEL_ID, "Mensajes de CAJUMA", android.app.NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Avisos de mensajes nuevos de tu círculo familiar"
+                enableVibration(true)
+                setShowBadge(true)
+            }
             manager.createNotificationChannel(channel)
         }
+        val openChat = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_CONVERSATION_ID, conversationId)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context, messageId.hashCode(), openChat,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val preview = message.ifBlank { "Has recibido un mensaje nuevo." }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.sym_action_chat)
-            .setContentTitle("Nuevo mensaje en FamiLink")
-            .setContentText(message.ifBlank { "Has recibido un mensaje nuevo." })
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message.ifBlank { "Has recibido un mensaje nuevo." }))
+            .setContentTitle("Nuevo mensaje en CAJUMA")
+            .setContentText(preview)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(preview))
+            .setContentIntent(pendingIntent)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-        NotificationManagerCompat.from(context).notify(notificationId.hashCode(), notification)
+        NotificationManagerCompat.from(context).notify(messageId.hashCode(), notification)
     }
 }
