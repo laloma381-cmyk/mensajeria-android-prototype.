@@ -456,8 +456,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                                     conversations.addAll(refreshedConversations)
                                 }
                             }
-                        } catch (e: Exception) {
-                            Log.e("CAJUMA", "Error Realtime", e)
+                        } catch (t: Throwable) {
+                            Log.e("CAJUMA_REALTIME", "Error procesando mensaje entrante", t)
                         }
                     }
                 }
@@ -1033,8 +1033,8 @@ busy = busy,
                 LaunchedEffect(selected?.id, messages.size) {
                     try {
                         if (messages.isNotEmpty()) chatListState.scrollToItem(messages.lastIndex)
-                    } catch (e: Exception) {
-                        Log.e("CAJUMA", "Error al desplazar la lista de mensajes", e)
+                    } catch (t: Throwable) {
+                        Log.e("CAJUMA_CHAT", "Error al desplazar la lista de mensajes", t)
                     }
                 }
                 LaunchedEffect(selected?.id) {
@@ -1045,7 +1045,7 @@ busy = busy,
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFF3EFEA))) {
                     LazyColumn(state = chatListState, modifier = Modifier.fillMaxSize().background(Color(0xFFF3EFEA)).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-                    items(messages, key = { msg -> msg.id.ifBlank { "${msg.createdAt}_${msg.hashCode()}" } }) { msg ->
+                    items(messages, key = { msg -> "${msg.id}_${msg.createdAt}" }) { msg ->
                         val mine = msg.senderId == session!!.id
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize(),
                             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
@@ -1069,12 +1069,13 @@ busy = busy,
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                     if (!mine && selected?.isGroup == true) {
-                                        Text(msg.senderName.ifBlank { selected?.title.orEmpty() },
-                                            color = Color(0xFF145E6E), fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 3.dp))
-                                    }
-                                    if (!msg.replyToId.isNullOrBlank()) {
-                                        Text("↳ Respuesta a un mensaje", color = Color(0xFF64748B), fontSize = 10.sp)
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(msg.senderName.ifBlank { selected?.title.orEmpty() },
+                                                color = Color(0xFF145E6E), fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold, maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f).padding(bottom = 3.dp))
+                                        }
                                     }
                                     if (msg.messageType == "audio") {
                                         TextButton(onClick = {
