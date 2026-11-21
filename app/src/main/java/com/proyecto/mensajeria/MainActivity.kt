@@ -1112,7 +1112,6 @@ busy = busy,
                             }
                         }
                     }
-                    }
                 }
                 }
                 if (famiLinkMode == "infantil") {
