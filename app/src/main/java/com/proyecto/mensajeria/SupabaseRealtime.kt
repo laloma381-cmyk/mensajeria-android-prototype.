@@ -5,6 +5,7 @@ import android.content.Intent
 import android.app.PendingIntent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -106,40 +107,51 @@ object FamiLinkNotifications {
     private const val CHANNEL_ID = "cajuma_messages"
 
     fun show(context: Context, message: String, conversationId: String, messageId: String) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) {
-            val channel = android.app.NotificationChannel(
-                CHANNEL_ID, "Mensajes de CAJUMA", android.app.NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Avisos de mensajes nuevos de tu círculo familiar"
-                enableVibration(true)
-                setShowBadge(true)
+        try {
+            val safeContext = context.applicationContext
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(safeContext, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                Log.w("CAJUMA_NOTIF", "Permiso POST_NOTIFICATIONS no concedido; se omite el aviso")
+                return
             }
-            manager.createNotificationChannel(channel)
+
+            val manager = safeContext.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                val channel = android.app.NotificationChannel(
+                    CHANNEL_ID, "Mensajes de CAJUMA", android.app.NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Avisos de mensajes nuevos de tu círculo familiar"
+                    enableVibration(true)
+                    setShowBadge(true)
+                }
+                manager.createNotificationChannel(channel)
+            }
+
+            val openChat = Intent(safeContext, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_CONVERSATION_ID, conversationId)
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                safeContext, messageId.hashCode(), openChat,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val preview = message.ifBlank { "Has recibido un mensaje nuevo." }
+            val notification = NotificationCompat.Builder(safeContext, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.sym_action_chat)
+                .setContentTitle("Nuevo mensaje en CAJUMA")
+                .setContentText(preview)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(preview))
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .build()
+
+            NotificationManagerCompat.from(safeContext).notify(messageId.hashCode(), notification)
+        } catch (t: Throwable) {
+            Log.e("CAJUMA_NOTIF", "Error notif", t)
         }
-        val openChat = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(EXTRA_CONVERSATION_ID, conversationId)
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context, messageId.hashCode(), openChat,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val preview = message.ifBlank { "Has recibido un mensaje nuevo." }
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.sym_action_chat)
-            .setContentTitle("Nuevo mensaje en CAJUMA")
-            .setContentText(preview)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(preview))
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-        NotificationManagerCompat.from(context).notify(messageId.hashCode(), notification)
     }
 }
