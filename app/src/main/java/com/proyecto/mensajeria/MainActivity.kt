@@ -2,6 +2,8 @@ package com.proyecto.mensajeria
 
 import android.os.Bundle
 import android.util.Log
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.app.Activity
 import android.Manifest
 import android.media.MediaRecorder
@@ -222,11 +224,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            Log.e("CAJUMA", "Excepción no controlada en ${thread.name}", error)
-            previousHandler?.uncaughtException(thread, error)
-        }
+        installCajumaCrashHandler(applicationContext)
         authCallback = intent?.data
         pendingConversationId = intent?.getStringExtra(FamiLinkNotifications.EXTRA_CONVERSATION_ID)
         enableEdgeToEdge(
@@ -330,6 +328,38 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var memoryLikeCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+    var lastCrashLog by remember {
+        mutableStateOf(cajumaPrefs.getString("last_crash_log", "").orEmpty())
+    }
+
+    if (lastCrashLog.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Error técnico detectado en CAJUMA") },
+            text = {
+                Text(
+                    lastCrashLog,
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    fontSize = 10.sp,
+                    color = Color(0xFF263238)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Error CAJUMA", lastCrashLog))
+                    notice = "Error copiado al portapapeles."
+                }) { Text("Copiar error") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    cajumaPrefs.edit().remove("last_crash_log").apply()
+                    lastCrashLog = ""
+                }) { Text("Cerrar y limpiar") }
+            },
+            containerColor = Color.White
+        )
+    }
 
     fun runTask(task: suspend () -> Unit) {
         scope.launch {
