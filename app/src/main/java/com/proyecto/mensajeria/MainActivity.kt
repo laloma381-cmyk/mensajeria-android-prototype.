@@ -1505,6 +1505,7 @@ private fun CajumaHomeScreen(
     var confirmDelete by remember { mutableStateOf<CajumaConversation?>(null) }
     var storyMedia by remember { mutableStateOf<CajumaMedia?>(null) }
     var storyToView by remember { mutableStateOf<CajumaStory?>(null) }
+    var storyQueue by remember { mutableStateOf<List<CajumaStory>>(emptyList()) }
     var composeStory by remember { mutableStateOf(false) }
     var storyDraft by remember { mutableStateOf("") }
     var storyColor by remember { mutableIntStateOf(0) }
@@ -1638,7 +1639,7 @@ private fun CajumaHomeScreen(
                             key = { userStories -> "story-user-" + userStories.first().userId.ifBlank { userStories.first().ownerName } }
                         ) { userStories ->
                             val story = userStories.last()
-                            Column(Modifier.width(82.dp).clickable { storyToView = story }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.width(82.dp).clickable { storyQueue = userStories; storyToView = userStories.first(); }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(70.dp).clip(CircleShape)
                                     .background(Brush.sweepGradient(listOf(Color(0xFFFF6B6B), Color(0xFFFFB74D), Color(0xFF1E8296), Color(0xFFFF6B6B)))).padding(3.dp), contentAlignment = Alignment.Center) {
                                     Box(Modifier.fillMaxSize().clip(CircleShape).background(panel), contentAlignment = Alignment.Center) {
@@ -1925,7 +1926,12 @@ private fun CajumaHomeScreen(
     }
     storyToView?.let { story ->
         val progress = remember(story.id) { Animatable(0f) }
-        androidx.compose.runtime.LaunchedEffect(story.id) { progress.animateTo(1f, animationSpec = tween(5000)); storyToView = null }
+        androidx.compose.runtime.LaunchedEffect(story.id) {
+            progress.animateTo(1f, animationSpec = tween(5000))
+            val currentIndex = storyQueue.indexOfFirst { it.id == story.id }
+            if (currentIndex >= 0 && currentIndex < storyQueue.lastIndex) storyToView = storyQueue[currentIndex + 1]
+            else { storyToView = null; storyQueue = emptyList() }
+        }
         Dialog(onDismissRequest = { storyToView = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                 if (story.type == "image" && story.imageUrl.isNotBlank()) AsyncImage(story.imageUrl, story.ownerName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
