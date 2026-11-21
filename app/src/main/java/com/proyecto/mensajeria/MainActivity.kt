@@ -280,6 +280,28 @@ private fun CajumaApp(authCallback: Uri?) {
         if (uri != null) runTask { api.uploadStoryImage(context, uri); stories.clear(); stories.addAll(api.loadStories()) }
     }
 
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(session?.id) {
+        if (session != null && android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    DisposableEffect(session?.id, selected?.id) {
+        val current = session
+        if (current != null) {
+            val realtime = SupabaseRealtimeListener(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY, current.accessToken)
+            realtime.start { record ->
+                val senderId = record.optString("sender_id")
+                val conversationId = record.optString("conversation_id")
+                if (senderId.isNotBlank() && senderId != current.id && conversationId != selected?.id) {
+                    FamiLinkNotifications.show(context, record.optString("body"), record.optString("id"))
+                }
+            }
+            onDispose { realtime.stop() }
+        } else onDispose { }
+    }
+
 
 
     LaunchedEffect(Unit) {
