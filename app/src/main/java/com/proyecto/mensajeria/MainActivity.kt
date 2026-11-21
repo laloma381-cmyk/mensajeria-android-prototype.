@@ -98,7 +98,7 @@ import androidx.compose.animation.core.tween
 
 
 @Suppress("DEPRECATION")
-private class CajumaVoiceRecorder(context: android.content.Context) {
+private class CajumaVoiceRecorder(private val context: android.content.Context) {
     private val output = java.io.File(context.cacheDir, "cajuma_voice_${System.currentTimeMillis()}.m4a")
     private var recorder: MediaRecorder? = null
     fun start() {
