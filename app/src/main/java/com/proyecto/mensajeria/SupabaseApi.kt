@@ -2,6 +2,9 @@ package com.proyecto.mensajeria
 
 import android.content.Context
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -421,20 +424,25 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     suspend fun loadConversationImages(conversationId: String): List<CajumaMedia> = withContext(Dispatchers.IO) {
-        val rows = request("/rest/v1/conversation_media?select=id,storage_path,file_name,created_at&conversation_id=eq.$conversationId&media_type=eq.image&order=created_at.asc&limit=100")?.optJSONArray("data") ?: JSONArray()
+        val rows = request("/rest/v1/conversation_media?select=id,storage_path,file_name,uploaded_by,created_at&conversation_id=eq.$conversationId&media_type=eq.image&order=created_at.desc&limit=200")?.optJSONArray("data") ?: JSONArray()
         (0 until rows.length()).map { index ->
             val row = rows.getJSONObject(index)
             val path = row.getString("storage_path")
+            val uploaderId = row.optString("uploaded_by")
+            val uploader = if (uploaderId.isBlank()) null else request("/rest/v1/profiles?select=display_name,username&id=eq.$uploaderId&limit=1")
+                ?.optJSONArray("data")?.optJSONObject(0)
+            val uploaderName = uploader?.optString("display_name").orEmpty()
+                .ifBlank { uploader?.optString("username").orEmpty() }.ifBlank { "Familiar" }
             val encodedPath = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
             val signed = request("/storage/v1/object/sign/cajuma-media/$encodedPath", "POST", JSONObject().put("expiresIn", 3600).toString())?.optString("signedURL").orEmpty()
             if (signed.isBlank()) throw IOException("No se pudo generar el enlace privado de una foto.")
             val url = projectUrl.trimEnd('/') + "/storage/v1" + if (signed.startsWith("/")) signed else "/$signed"
-            CajumaMedia(row.getString("id"), path, url, row.optString("file_name"), row.optString("created_at"))
+            CajumaMedia(row.getString("id"), path, url, row.optString("file_name"), row.optString("created_at"), uploaderName)
         }
     }
     suspend fun loadAllConversationImages(): List<CajumaMedia> = withContext(Dispatchers.IO) {
-        loadConversations().flatMap { chat -> loadConversationImages(chat.id).map { it.copy(ownerName = chat.title) } }
-            .sortedByDescending { it.createdAt }
+        loadConversations().flatMap { chat -> loadConversationImages(chat.id) }
+            .distinctBy { it.id }.sortedByDescending { it.createdAt }
     }
 
 
@@ -453,21 +461,37 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     suspend fun uploadProfileImage(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión de nuevo.")
         val resolver = context.contentResolver
-        val mime = resolver.getType(uri)?.lowercase() ?: "image/jpeg"
-        if (mime !in setOf("image/jpeg", "image/png", "image/webp")) throw IOException("Selecciona una foto JPG, PNG o WEBP.")
-        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("No se pudo leer la foto.")
-        if (bytes.isEmpty() || bytes.size > 15 * 1024 * 1024) throw IOException("La foto debe ocupar menos de 15 MB.")
-        val ext = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
-        val path = "${current.id}/avatar-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(8)}.$ext"
+        val original = resolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IOException("No se pudo leer la foto seleccionada.")
+        if (original.isEmpty() || original.size > 25 * 1024 * 1024) throw IOException("La foto está vacía o supera los 25 MB.")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(original, 0, original.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("El archivo seleccionado no es una imagen válida.")
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+        val decoded = BitmapFactory.decodeByteArray(original, 0, original.size,
+            BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 })
+            ?: throw IOException("No se pudo procesar la imagen.")
+        val longest = maxOf(decoded.width, decoded.height)
+        val scaled = if (longest > 800) {
+            val ratio = 800f / longest
+            Bitmap.createScaledBitmap(decoded, (decoded.width * ratio).toInt().coerceAtLeast(1),
+                (decoded.height * ratio).toInt().coerceAtLeast(1), true).also { if (it !== decoded) decoded.recycle() }
+        } else decoded
+        val output = ByteArrayOutputStream()
+        if (!scaled.compress(Bitmap.CompressFormat.JPEG, 86, output)) throw IOException("No se pudo comprimir la foto.")
+        scaled.recycle()
+        val jpegBytes = output.toByteArray()
+        val path = "${current.id}/avatar.jpg"
         val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
         val req = Request.Builder().url(projectUrl.trimEnd('/') + "/storage/v1/object/cajuma-avatars/" + encoded)
             .header("apikey", anonKey).header("Authorization", "Bearer ${current.accessToken}")
-            .header("Content-Type", mime).header("x-upsert", "true")
-            .post(bytes.toRequestBody(mime.toMediaType())).build()
+            .header("Content-Type", "image/jpeg").header("x-upsert", "true")
+            .post(jpegBytes.toRequestBody("image/jpeg".toMediaType())).build()
         http.newCall(req).execute().use { response ->
             if (!response.isSuccessful) throw IOException("No se pudo subir la foto de perfil (servidor ${response.code}).")
         }
-        projectUrl.trimEnd('/') + "/storage/v1/object/public/cajuma-avatars/" + encoded
+        projectUrl.trimEnd('/') + "/storage/v1/object/public/cajuma-avatars/" + encoded + "?t=" + System.currentTimeMillis()
     }
 
     suspend fun savePreferences(values: JSONObject) = withContext(Dispatchers.IO) {
