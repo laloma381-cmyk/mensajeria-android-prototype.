@@ -1437,7 +1437,11 @@ private fun CajumaHomeScreen(
                                 IconButton(onClick = { onFamilyCall(member, true) }, modifier = Modifier.size(38.dp).background(Color(0xFFE7F1F2), CircleShape)) {
                                     Icon(Icons.Default.Call, "Llamar a ${member.displayName}", tint = teal, modifier = Modifier.size(19.dp))
                                 }
-                                Spacer(Modifier.width(7.dp))
+                                Spacer(Modifier.width(5.dp))
+                                IconButton(onClick = { onFamilyCall(member, false) }, modifier = Modifier.size(38.dp).background(Color(0xFFE7F1F2), CircleShape)) {
+                                    Icon(Icons.Default.Videocam, "Videollamar a ${member.displayName}", tint = teal, modifier = Modifier.size(19.dp))
+                                }
+                                Spacer(Modifier.width(5.dp))
                                 IconButton(onClick = { onFamilyChat(member) }, modifier = Modifier.size(38.dp).background(Color(0xFFE7F1F2), CircleShape)) {
                                     Icon(Icons.Default.ChatBubbleOutline, "Abrir chat con ${member.displayName}", tint = teal, modifier = Modifier.size(19.dp))
                                 }
