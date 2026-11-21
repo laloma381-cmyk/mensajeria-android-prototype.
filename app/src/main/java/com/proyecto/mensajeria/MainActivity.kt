@@ -108,6 +108,7 @@ private fun cajumaAvatarColor(seed: String): Color {
 private fun friendlyCajumaError(error: Throwable): String {
     val message = error.message.orEmpty().lowercase()
     return when {
+        message.contains("nosuchkey") || message.contains("object not found") -> ""
         message.contains("network") || message.contains("connect") || message.contains("timeout") ->
             "No se ha podido conectar. Comprueba tu conexión a Internet. " + (error.message ?: "")
         message.contains("jwt") || message.contains("token") || message.contains("auth") || message.contains("credential") ->
