@@ -605,12 +605,7 @@ private fun CajumaApp(authCallback: Uri?) {
                             Spacer(Modifier.height(10.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    rememberSession = !rememberSession
-                                    api.setRememberSession(rememberSession)
-                                    if (rememberSession) loginPrefs.edit().putString("saved_login_email", email.trim()).apply()
-                                    else loginPrefs.edit().remove("saved_login_email").apply()
-                                }
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Checkbox(
                                     checked = rememberSession,
