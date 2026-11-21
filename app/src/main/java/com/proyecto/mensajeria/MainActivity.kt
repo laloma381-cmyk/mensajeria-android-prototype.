@@ -3,6 +3,8 @@ package com.proyecto.mensajeria
 import android.os.Bundle
 import android.app.Activity
 import android.Manifest
+import android.media.MediaRecorder
+import android.media.MediaPlayer
 import android.provider.ContactsContract
 import android.content.pm.PackageManager
 import java.io.File
@@ -93,6 +95,34 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 
+
+
+private class CajumaVoiceRecorder(context: android.content.Context) {
+    private val output = java.io.File(context.cacheDir, "cajuma_voice_${System.currentTimeMillis()}.m4a")
+    private var recorder: MediaRecorder? = null
+    fun start() {
+        val mediaRecorder = if (android.os.Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else {
+            @Suppress("DEPRECATION") MediaRecorder()
+        }
+        recorder = mediaRecorder
+        mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+        mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+        mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+        mediaRecorder.setAudioEncodingBitRate(96000)
+        mediaRecorder.setAudioSamplingRate(44100)
+        mediaRecorder.setOutputFile(output.absolutePath)
+        mediaRecorder.prepare()
+        mediaRecorder.start()
+    }
+    fun stop(): Uri? {
+        val active = recorder ?: return null
+        return try {
+            active.stop()
+            Uri.fromFile(output).takeIf { output.exists() && output.length() > 0L }
+        } catch (_: Exception) { null }
+        finally { runCatching { active.reset() }; active.release(); recorder = null }
+    }
+}
 
 private fun loadCajumaPhoneContacts(context: android.content.Context): List<Pair<String, String>> {
     val results = linkedMapOf<String, Pair<String, String>>()
@@ -246,6 +276,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var newUsername by remember { mutableStateOf("") }
     var messageDraft by remember { mutableStateOf("") }
     var replyToMessage by remember { mutableStateOf<CajumaMessage?>(null) }
+    var voiceRecorder by remember { mutableStateOf<CajumaVoiceRecorder?>(null) }
+    var isRecordingVoice by remember { mutableStateOf(false) }
     val chatListState = rememberLazyListState()
     var messageToDelete by remember { mutableStateOf<CajumaMessage?>(null) }
     var fullImageUrl by remember { mutableStateOf<String?>(null) }
@@ -328,6 +360,15 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
 
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) runCatching {
+            val recorder = CajumaVoiceRecorder(context)
+            recorder.start()
+            voiceRecorder = recorder
+            isRecordingVoice = true
+        }.onFailure { notice = "No se pudo iniciar la grabación: ${it.message ?: "error"}" }
+        else notice = "Debes permitir el micrófono para grabar notas de voz."
+    }
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             phoneContacts = loadCajumaPhoneContacts(context)
@@ -954,7 +995,7 @@ busy = busy,
                                     }, color = Color(0xFF145E6E), fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 3.dp))
                                 }
-                                if (msg.imageUrl.isNotBlank()) {
+                                if (msg.messageType == "audio") {\n                                    TextButton(onClick = {\n                                        if (msg.imageUrl.isNotBlank()) runCatching {\n                                            MediaPlayer().apply { setDataSource(msg.imageUrl); setOnPreparedListener { player -> player.start() }; setOnCompletionListener { player -> player.release() }; prepareAsync() }\n                                        }.onFailure { notice = "No se pudo reproducir la nota de voz." }\n                                    }) { Text("▶ Escuchar nota de voz", color = Color(0xFF145E6E)) }\n                                }\n                                if (msg.imageUrl.isNotBlank() && msg.messageType != "audio") {
                                     AsyncImage(model = msg.imageUrl, contentDescription = "Fotografía del chat",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp)
@@ -1009,6 +1050,22 @@ busy = busy,
                     Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
                         IconButton(onClick = { launchCamera("chat") }, enabled = !busy) { Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color(0xFF145E6E)) }
+                        IconButton(onClick = {
+                            if (isRecordingVoice) {
+                                val uri = runCatching { voiceRecorder?.stop() }.getOrNull()
+                                voiceRecorder = null
+                                isRecordingVoice = false
+                                if (uri != null) runTask {
+                                    val sent = api.sendVoiceNote(context, selected!!.id, uri)
+                                    messages.add(sent)
+                                    conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = "Nota de voz") else chat }
+                                } else notice = "No se pudo guardar la grabación."
+                            } else {
+                                if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                } else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }, enabled = !busy) { Text(if (isRecordingVoice) "■" else "🎙", color = if (isRecordingVoice) Color.Red else Color(0xFF145E6E)) }
                         OutlinedTextField(
                             value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f),
                             placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, singleLine = true, shape = CircleShape,
