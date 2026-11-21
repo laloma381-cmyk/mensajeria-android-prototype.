@@ -74,7 +74,7 @@ fun CajumaSettingsScreen(
     var status by remember { mutableStateOf(prefs.getString("profile_status", "Disponible").orEmpty()) }
     var fontSize by remember { mutableStateOf(prefs.getString("chat_font_size", "Mediano").orEmpty()) }
     var wallpaper by remember { mutableStateOf(prefs.getString("chat_wallpaper", "Crema WhatsApp").orEmpty()) }
-    var appTheme by remember { mutableStateOf(prefs.getString("app_theme", "Modo Oscuro").orEmpty()) }
+    var appTheme by remember { mutableStateOf(prefs.getString("app_theme", "Modo Claro").orEmpty()) }
     var childModeEnabled by remember { mutableStateOf(prefs.getString("familink_mode", "adulto") == "infantil") }
     var messageSound by remember { mutableStateOf(prefs.getBoolean("message_sound", true)) }
     var vibration by remember { mutableStateOf(prefs.getBoolean("vibration", true)) }
