@@ -1222,7 +1222,7 @@ private fun CajumaHomeScreen(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    if (galleryImages.isEmpty()) {
+                    if (galleryImages.isEmpty() && stories.none { it.type == "image" && it.imageUrl.isNotBlank() }) {
                         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                             Text("Todavía no hay fotos compartidas. Sube el primer recuerdo de la familia.",
                                 color = muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
