@@ -3,6 +3,7 @@ package com.proyecto.mensajeria
 import android.os.Bundle
 import android.app.Activity
 import android.Manifest
+import android.provider.ContactsContract
 import android.content.pm.PackageManager
 import java.io.File
 import androidx.core.content.FileProvider
@@ -91,6 +92,31 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+
+
+private fun loadCajumaPhoneContacts(context: android.content.Context): List<Pair<String, String>> {
+    val results = linkedMapOf<String, Pair<String, String>>()
+    val projection = arrayOf(
+        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+        ContactsContract.CommonDataKinds.Phone.NUMBER
+    )
+    runCatching {
+        context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            projection, null, null,
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+        )?.use { cursor ->
+            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(nameIndex).orEmpty().ifBlank { "Contacto" }
+                val number = cursor.getString(numberIndex).orEmpty().trim()
+                if (number.isNotBlank()) results.putIfAbsent(number, name to number)
+            }
+        }
+    }
+    return results.values.toList()
+}
 
 private val Bg = Color(0xFFFDFBF7)
 private val Panel = Color(0xFFFFFFFF)
@@ -225,6 +251,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var fullImageUrl by remember { mutableStateOf<String?>(null) }
     var registerMode by remember { mutableStateOf(false) }
     var showNewChat by remember { mutableStateOf(false) }
+    var phoneContacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var showPhoneContacts by remember { mutableStateOf(false) }
     val familyMembers = remember { mutableStateListOf<CajumaProfile>() }
     val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
     val searchResults = remember { mutableStateListOf<CajumaProfile>() }
@@ -300,6 +328,19 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
 
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            phoneContacts = loadCajumaPhoneContacts(context)
+            notice = if (phoneContacts.isEmpty()) "La agenda no contiene teléfonos disponibles." else ""
+        } else notice = "Sin permiso de contactos no se puede mostrar la agenda del teléfono."
+    }
+    LaunchedEffect(showNewChat) {
+        if (showNewChat) {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                phoneContacts = loadCajumaPhoneContacts(context)
+            } else contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+        } else showPhoneContacts = false
+    }
     LaunchedEffect(session?.id) {
         if (session != null && android.os.Build.VERSION.SDK_INT >= 33 &&
             androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -1088,6 +1129,29 @@ busy = busy,
                             unfocusedContainerColor = Color.White
                         )
                     )
+                    OutlinedButton(onClick = { showPhoneContacts = !showPhoneContacts }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (showPhoneContacts) "Ocultar agenda del teléfono" else "Abrir agenda del teléfono")
+                    }
+                    if (showPhoneContacts) {
+                        Text("Invitar desde tu agenda (los contactos permanecen en este dispositivo)", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        if (phoneContacts.isEmpty()) Text("No hay contactos con número disponible o falta el permiso.", color = Color(0xFF718187), fontSize = 12.sp)
+                        else LazyColumn(Modifier.heightIn(max = 180.dp)) {
+                            items(phoneContacts.take(40), key = { it.second }) { contact ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(contact.first, color = Color(0xFF172B32), fontSize = 13.sp)
+                                        Text(contact.second, color = Color(0xFF718187), fontSize = 11.sp)
+                                    }
+                                    TextButton(onClick = {
+                                        val invite = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(contact.second)))
+                                            .putExtra("sms_body", "Te invito a unirte a CAJUMA, la aplicación de comunicación familiar. Busca CAJUMA en Google Play cuando esté disponible.")
+                                        runCatching { context.startActivity(Intent.createChooser(invite, "Enviar invitación CAJUMA")) }
+                                            .onFailure { notice = "No hay una aplicación de SMS disponible." }
+                                    }) { Text("Invitar") }
+                                }
+                            }
+                        }
+                    }
                     Button(onClick = { runTask { searchResults.clear(); searchResults.addAll(api.searchProfiles(newUsername)) } },
                         enabled = !busy && newUsername.trim().length >= 3, modifier = Modifier.fillMaxWidth()) { Text("Buscar e invitar") }
                     if (contactRequests.isNotEmpty()) {
