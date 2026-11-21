@@ -447,8 +447,10 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                                     val refreshedConversations = api.loadConversations()
                                     conversations.clear()
                                     conversations.addAll(refreshedConversations)
-                                } else if (messageId.isNotBlank() && !cajumaPrefs.getBoolean("mute_chat_$conversationId", false)) {
-                                    FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId)
+                                } else {
+                                    if (messageId.isNotBlank() && !cajumaPrefs.getBoolean("mute_chat_$conversationId", false)) {
+                                        FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId)
+                                    }
                                     val refreshedConversations = api.loadConversations()
                                     conversations.clear()
                                     conversations.addAll(refreshedConversations)
