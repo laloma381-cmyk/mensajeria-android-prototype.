@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 
 data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
 data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "", val avatarUrl: String = "", val subtitle: String = "")
-data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val imageUrl: String = "", val senderName: String = "", val mediaPath: String = "")
+data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val imageUrl: String = "", val senderName: String = "", val mediaPath: String = "", val replyToId: String = "", val messageType: String = "text", val isRead: Boolean = false)
 data class CajumaStory(val id: String, val userId: String, val ownerName: String, val type: String, val body: String, val backgroundIndex: Int, val imageUrl: String, val createdAt: String)
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
 data class CajumaProfile(val id: String, val username: String, val displayName: String, val avatarUrl: String)
@@ -354,7 +354,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val target = searchProfiles(username).firstOrNull { it.username.equals(username.trim().removePrefix("@"), true) }
             ?: throw IOException("No se ha encontrado ese nombre de usuario.")
         if (target.id == current.id) throw IOException("No puedes enviarte una solicitud a ti mismo.")
-        request("/rest/v1/contact_requests", "POST", JSONObject().put("requester_id", current.id).put("recipient_id", target.id).put("status", "pending").toString(), prefer = "return=minimal")
+        request("/rest/v1/rpc/create_contact_request", "POST", JSONObject().put("p_recipient_id", target.id).toString())
     }
 
     suspend fun loadIncomingContactRequests(): List<CajumaContactRequest> = withContext(Dispatchers.IO) {
@@ -429,7 +429,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     suspend fun loadMessages(conversationId: String): List<CajumaMessage> = withContext(Dispatchers.IO) {
-        val rows = request("/rest/v1/messages?select=id,sender_id,body,created_at,media_path&conversation_id=eq.$conversationId&deleted_at=is.null&order=created_at.asc&limit=200")?.optJSONArray("data") ?: JSONArray()
+        val rows = request("/rest/v1/messages?select=id,sender_id,body,created_at,media_path,reply_to_id,message_type&conversation_id=eq.$conversationId&deleted_at=is.null&order=created_at.asc&limit=200")?.optJSONArray("data") ?: JSONArray()
         if (rows.length() == 0) return@withContext emptyList()
         val senderIds = (0 until rows.length()).mapNotNull {
             rows.optJSONObject(it)?.optString("sender_id")?.takeIf { id -> id.isNotBlank() }
@@ -484,7 +484,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val row = result?.optJSONArray("data")?.optJSONObject(0)
             ?: throw IOException("El mensaje se envió, pero el servidor no devolvió su confirmación.")
         CajumaMessage(row.optString("id"), current.id, row.optString("body"),
-            row.optString("created_at"), senderName = "Tú")
+            row.optString("created_at"), senderName = "Tú", replyToId = row.optString("reply_to_id"))
     }
 
     suspend fun uploadConversationImage(context: Context, conversationId: String, uri: Uri) = withContext(Dispatchers.IO) {
