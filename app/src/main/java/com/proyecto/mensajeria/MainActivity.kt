@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyColumn\nimport androidx.compose.foundation.lazy.rememberLazyListState\nimport androidx.compose.material.icons.filled.Mic
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -216,7 +216,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var displayName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var newUsername by remember { mutableStateOf("") }
-    var messageDraft by remember { mutableStateOf("") }
+    var messageDraft by remember { mutableStateOf("") }\n    var replyToMessage by remember { mutableStateOf<CajumaMessage?>(null) }\n    val chatListState = rememberLazyListState()
     var messageToDelete by remember { mutableStateOf<CajumaMessage?>(null) }
     var fullImageUrl by remember { mutableStateOf<String?>(null) }
     var registerMode by remember { mutableStateOf(false) }
@@ -882,7 +882,7 @@ busy = busy,
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
                 )
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                LaunchedEffect(selected?.id, messages.size) { if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex) }\n                LaunchedEffect(selected?.id) { selected?.id?.let { id -> runCatching { api.markConversationRead(id) } } }\n                LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(messages, key = { it.id }) { msg ->
                         val mine = msg.senderId == session!!.id
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
@@ -946,7 +946,7 @@ busy = busy,
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (replyToMessage != null) Row(Modifier.fillMaxWidth().background(Color(0xFFE4EFF0)).padding(horizontal = 14.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {\n                    Text("Respondiendo: ${replyToMessage!!.body.take(70)}", modifier = Modifier.weight(1f), color = Color(0xFF145E6E), fontSize = 12.sp)\n                    TextButton(onClick = { replyToMessage = null }) { Text("Cancelar") }\n                }\n                Row(Modifier.fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
                         IconButton(onClick = { launchCamera("chat") }, enabled = !busy) { Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color(0xFF145E6E)) }
