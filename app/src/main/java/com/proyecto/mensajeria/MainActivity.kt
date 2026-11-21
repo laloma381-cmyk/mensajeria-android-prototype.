@@ -16,6 +16,8 @@ import org.jitsi.meet.sdk.JitsiMeetUserInfo
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -218,9 +220,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         authCallback = intent?.data
         pendingConversationId = intent?.getStringExtra(FamiLinkNotifications.EXTRA_CONVERSATION_ID)
-        window.statusBarColor = android.graphics.Color.rgb(20, 94, 110)
-        window.navigationBarColor = android.graphics.Color.WHITE
-        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE)
+        )
         val savedTheme = getSharedPreferences("cajuma_preferences", MODE_PRIVATE)
             .getString("app_theme", "Modo Claro").orEmpty()
         val useDarkTheme = when (savedTheme) {
@@ -1132,7 +1135,8 @@ busy = busy,
                             placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, singleLine = true, shape = CircleShape,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-                                focusedTextColor = Color(0xFF172B32), unfocusedTextColor = Color(0xFF172B32),
+                                focusedTextColor = Color(0xFF0F172A), unfocusedTextColor = Color(0xFF0F172A),
+                            focusedPlaceholderColor = Color(0xFF64748B), unfocusedPlaceholderColor = Color(0xFF64748B),
                                 focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent
                             )
                         )
@@ -1285,10 +1289,11 @@ busy = busy,
                     OutlinedTextField(
                         value = newUsername, onValueChange = { newUsername = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Buscar por nombre o @usuario") }, placeholder = { Text("Mínimo 3 caracteres") },
+                        label = { Text("Buscar por nombre o @usuario", color = Color(0xFF64748B)) }, placeholder = { Text("Mínimo 3 caracteres", color = Color(0xFF64748B)) },
                         singleLine = true, shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color(0xFF172B32), unfocusedTextColor = Color(0xFF172B32),
+                            focusedTextColor = Color(0xFF0F172A), unfocusedTextColor = Color(0xFF0F172A),
+                            focusedPlaceholderColor = Color(0xFF64748B), unfocusedPlaceholderColor = Color(0xFF64748B),
                             focusedLabelColor = Color(0xFF145E6E), focusedBorderColor = Color(0xFF145E6E),
                             unfocusedBorderColor = Color(0xFFD5E0E2), focusedContainerColor = Color.White,
                             unfocusedContainerColor = Color.White
@@ -1603,7 +1608,7 @@ private fun CajumaHomeScreen(
                 OutlinedTextField(
                     value = searchText, onValueChange = { searchText = it },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-                    placeholder = { Text("Buscar una conversación") }, singleLine = true,
+                    placeholder = { Text("Buscar una conversación", color = if (isDarkTheme) Color(0xFF9AADC1) else Color(0xFF64748B)) }, singleLine = true,
                     leadingIcon = { Icon(Icons.Outlined.Search, null, tint = teal) }
                 )
             }
@@ -1789,7 +1794,7 @@ private fun CajumaHomeScreen(
                                         Text((memoryLikeCounts["story:${story.id}"] ?: 0).toString(), color = Color.White, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp))
                                     }
                                     Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                        Text(story.ownerName.ifBlank { "Familiar" }, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                        Text(story.ownerName.ifBlank { "Familiar" }, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(story.createdAt.take(10), color = muted, fontSize = 10.sp)
                                     }
                                 }
@@ -1807,7 +1812,7 @@ private fun CajumaHomeScreen(
                                     }
                                     Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                         Text(media.ownerName.ifBlank { "Familiar" }, color = ink, fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp, maxLines = 1)
+                                            fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(media.createdAt.take(10), color = muted, fontSize = 10.sp)
                                     }
                                 }
@@ -1833,9 +1838,11 @@ private fun CajumaHomeScreen(
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = searchText, onValueChange = { searchText = it }, modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Buscar familiar") }, singleLine = true,
+                        placeholder = { Text("Buscar familiar", color = Color(0xFF64748B)) }, singleLine = true,
                         leadingIcon = { Icon(Icons.Outlined.Search, null, tint = teal) }, shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = ink, unfocusedTextColor = ink,
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color(0xFF0F172A), unfocusedTextColor = Color(0xFF0F172A),
+                            focusedPlaceholderColor = Color(0xFF64748B), unfocusedPlaceholderColor = Color(0xFF64748B),
+                            focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
                             focusedBorderColor = teal, unfocusedBorderColor = Color(0xFFDCE5E6),
                             focusedContainerColor = Color.White, unfocusedContainerColor = Color.White)
                     )
