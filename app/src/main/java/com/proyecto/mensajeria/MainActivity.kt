@@ -26,6 +26,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -506,7 +507,7 @@ private fun CajumaApp(authCallback: Uri?) {
                     border = androidx.compose.foundation.BorderStroke(3.dp, Color.White),
                     modifier = Modifier.size(104.dp)
                 ) {
-                    Image(
+                    androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(id = R.drawable.cajuma_family_icon),
                         contentDescription = "Logo familiar CAJUMA",
                         contentScale = ContentScale.Crop,
