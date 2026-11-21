@@ -456,9 +456,11 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val row = rows.getJSONObject(i)
             val senderId = row.optString("sender_id")
             val createdAt = row.optString("created_at")
+            val mediaPath = row.optString("media_path")
+            val mediaUrl = if (mediaPath.isBlank()) "" else runCatching { signedMediaUrl(mediaPath) }.getOrDefault("")
             CajumaMessage(
                 row.getString("id"), senderId, row.optString("body"), createdAt,
-                imageUrl = "", senderName = senderNames[senderId].orEmpty(), mediaPath = row.optString("media_path"),
+                imageUrl = mediaUrl, senderName = senderNames[senderId].orEmpty(), mediaPath = mediaPath,
                 replyToId = row.optString("reply_to_id"), messageType = row.optString("message_type", "text"),
                 isRead = senderId == currentUser && peerReadAt.isNotBlank() && peerReadAt >= createdAt
             )
@@ -500,6 +502,41 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             ?: throw IOException("El mensaje se envió, pero el servidor no devolvió su confirmación.")
         CajumaMessage(row.optString("id"), current.id, row.optString("body"),
             row.optString("created_at"), senderName = "Tú", replyToId = row.optString("reply_to_id"))
+    }
+
+
+    suspend fun sendVoiceNote(context: Context, conversationId: String, uri: Uri): CajumaMessage = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > 12 * 1024 * 1024) throw IOException("La nota de voz supera 12 MB.")
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        } ?: throw IOException("No se pudo leer la grabación.")
+        if (bytes.isEmpty()) throw IOException("La grabación está vacía.")
+        val path = "$conversationId/${UUID.randomUUID()}.m4a"
+        val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val upload = Request.Builder().url(projectUrl.trimEnd('/') + "/storage/v1/object/cajuma-media/" + encoded)
+            .header("apikey", anonKey).header("Authorization", "Bearer ${current.accessToken}")
+            .header("Content-Type", "audio/mp4").header("x-upsert", "false")
+            .post(bytes.toRequestBody("audio/mp4".toMediaType())).build()
+        http.newCall(upload).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("No se pudo subir la nota de voz (servidor ${response.code}).")
+        }
+        val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id)
+            .put("body", "Nota de voz").put("message_type", "audio").put("media_path", path)
+        val result = request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=representation")
+        val row = result?.optJSONArray("data")?.optJSONObject(0)
+            ?: throw IOException("La nota se subió, pero no se confirmó el mensaje.")
+        CajumaMessage(row.optString("id"), current.id, "Nota de voz", row.optString("created_at"),
+            imageUrl = signedMediaUrl(path), senderName = "Tú", mediaPath = path, messageType = "audio")
     }
 
     suspend fun uploadConversationImage(context: Context, conversationId: String, uri: Uri) = withContext(Dispatchers.IO) {
