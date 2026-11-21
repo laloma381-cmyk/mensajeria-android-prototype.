@@ -974,7 +974,7 @@ busy = busy,
                             Column(Modifier.weight(1f)) {
                                 Text(selected!!.title, color = Color(0xFF172B32), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 Text("En línea", color = Color(0xFF239B68), fontSize = 11.sp, maxLines = 1)
-                                    color = Color(0xFF718187), fontSize = 11.sp, maxLines = 1)
+
                             }
                         }
                     },
@@ -2083,4 +2083,3 @@ private fun CajumaSidebar(
         }
     }
 }
-
