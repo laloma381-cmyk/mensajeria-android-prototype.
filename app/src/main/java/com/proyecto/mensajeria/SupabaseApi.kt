@@ -83,7 +83,16 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
                 }
                 throw IOException(technical)
             }
-            return if (text.isBlank()) null else if (text.trimStart().startsWith("[")) JSONObject().put("data", JSONArray(text)) else JSONObject(text)
+            return if (text.isBlank()) null else when (text.trimStart().firstOrNull()) {
+                '[' -> JSONObject().put("data", JSONArray(text))
+                '{' -> JSONObject(text)
+                else -> JSONObject().put("data", when (text.trim()) {
+                    "true" -> true
+                    "false" -> false
+                    "null" -> JSONObject.NULL
+                    else -> text.trim()
+                })
+            }
         }
     }
 
