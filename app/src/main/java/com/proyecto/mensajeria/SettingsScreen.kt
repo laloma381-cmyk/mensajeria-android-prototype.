@@ -74,7 +74,8 @@ fun CajumaSettingsScreen(
     var status by remember { mutableStateOf(prefs.getString("profile_status", "Disponible").orEmpty()) }
     var fontSize by remember { mutableStateOf(prefs.getString("chat_font_size", "Mediano").orEmpty()) }
     var wallpaper by remember { mutableStateOf(prefs.getString("chat_wallpaper", "Crema WhatsApp").orEmpty()) }
-    var appTheme by remember { mutableStateOf(prefs.getString("app_theme", "Automático").orEmpty()) }
+    var appTheme by remember { mutableStateOf(prefs.getString("app_theme", "Modo Oscuro").orEmpty()) }
+    var childModeEnabled by remember { mutableStateOf(prefs.getString("familink_mode", "adulto") == "infantil") }
     var messageSound by remember { mutableStateOf(prefs.getBoolean("message_sound", true)) }
     var vibration by remember { mutableStateOf(prefs.getBoolean("vibration", true)) }
     var callSound by remember { mutableStateOf(prefs.getBoolean("call_sound", true)) }
@@ -223,6 +224,11 @@ fun CajumaSettingsScreen(
                 }
                 SettingsChoice("Tema de la aplicación", appTheme, listOf("Modo Claro", "Modo Oscuro", "Automático")) {
                     appTheme = it; syncPreferences(); onThemeChanged()
+                }
+                SettingsToggle("Modo Infantil", childModeEnabled) {
+                    childModeEnabled = it
+                    prefs.edit().putString("familink_mode", if (it) "infantil" else "adulto").apply()
+                    onThemeChanged()
                 }
             }
 

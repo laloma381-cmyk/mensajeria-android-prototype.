@@ -882,7 +882,16 @@ busy = busy,
                     famiLinkMode = if (famiLinkMode == "infantil") "adulto" else "infantil"
                     cajumaPrefs.edit().putString("familink_mode", famiLinkMode).apply()
                 },
-                onOpenChat = { selected = it },
+                onOpenChat = { chat ->
+                    runTask {
+                        selected = chat
+                        messages.clear()
+                        messages.addAll(api.loadMessages(chat.id))
+                        sharedImages.clear()
+                        sharedImages.addAll(api.loadConversationImages(chat.id))
+                        notice = ""
+                    }
+                },
                 onNewChat = { showNewChat = true },
                 onAddMemory = { memoryPicker.launch("image/*") },
                 onTakePhoto = { launchCamera("story") },
@@ -1899,6 +1908,8 @@ private fun CajumaSidebar(
     val railBg = if (childMode) Color(0xFFFFE8F0) else Color(0xFF0D1B2A)
     val active = if (childMode) Color(0xFFB34F86) else Color(0xFF36A9F5)
     val inactive = if (childMode) Color(0xFF815E79) else Color(0xFF9AADC1)
+    val context = LocalContext.current
+    var darkTheme by remember { mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getString("app_theme", "Modo Oscuro") != "Modo Claro") }
     val name = profile?.displayName?.ifBlank { "Mi perfil" } ?: "Mi perfil"
     Column(
         Modifier.width(76.dp).fillMaxHeight().background(railBg).padding(horizontal = 5.dp, vertical = 10.dp),
@@ -1933,8 +1944,8 @@ private fun CajumaSidebar(
         Spacer(Modifier.weight(1f))
         Text("Modo oscuro", color = inactive, fontSize = 8.sp, maxLines = 1)
         Switch(
-            checked = !childMode,
-            onCheckedChange = { onToggleTheme() },
+            checked = darkTheme,
+            onCheckedChange = { darkTheme = it; onToggleTheme() },
             modifier = Modifier.height(30.dp).width(48.dp),
             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = active)
         )
