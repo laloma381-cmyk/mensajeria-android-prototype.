@@ -91,6 +91,9 @@ fun CajumaSettingsScreen(
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
     var profileUri by remember { mutableStateOf<Uri?>(null) }
+    var avatarUrl by remember(profile?.avatarUrl) {
+        mutableStateOf(profile?.avatarUrl?.takeIf { it.isNotBlank() } ?: prefs.getString("profile_avatar_url", "").orEmpty())
+    }
     var showPhotoSource by remember { mutableStateOf(false) }
     var pendingProfileCameraUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -172,11 +175,13 @@ fun CajumaSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(104.dp).clip(CircleShape).background(Color(0xFFFF6B6B)).clickable { showPhotoSource = true },
+                    Box(Modifier.size(104.dp).clip(CircleShape).background(SettingsTeal).clickable { showPhotoSource = true },
                         contentAlignment = Alignment.Center) {
-                        if (!profile?.avatarUrl.isNullOrBlank()) AsyncImage(profile!!.avatarUrl, "Foto de perfil",
-                            Modifier.fillMaxSize().clip(CircleShape))
-                        else Text(name.take(1).ifBlank { "C" }.uppercase(), color = SettingsTeal, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                        val previewModel: Any? = profileUri ?: avatarUrl.takeIf { it.isNotBlank() }
+                        if (previewModel != null) AsyncImage(model = previewModel, contentDescription = "Foto de perfil",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape))
+                        else Text(name.take(1).ifBlank { "C" }.uppercase(), color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
                         Box(Modifier.align(Alignment.BottomEnd).size(30.dp).clip(CircleShape).background(SettingsTeal),
                             contentAlignment = Alignment.Center) { Icon(Icons.Default.CameraAlt, "Cambiar foto", tint = Color.White, modifier = Modifier.size(17.dp)) }
                     }
@@ -190,12 +195,14 @@ fun CajumaSettingsScreen(
                         scope.launch {
                             busy = true
                             runCatching {
-                                val avatarUrl = profileUri?.let { api.uploadProfileImage(context, it) }
-                                api.updateProfile(name, status, avatarUrl)
-                                prefs.edit().putString("profile_status", status).apply()
+                                val savedAvatarUrl = profileUri?.let { api.uploadProfileImage(context, it) } ?: avatarUrl
+                                api.updateProfile(name, status, savedAvatarUrl.takeIf { it.isNotBlank() })
+                                prefs.edit().putString("profile_status", status)
+                                    .putString("profile_avatar_url", savedAvatarUrl).apply()
+                                avatarUrl = savedAvatarUrl
                                 val old = profile
                                 onProfileUpdated(CajumaProfile(old?.id.orEmpty(), old?.username.orEmpty(),
-                                    name.trim(), avatarUrl ?: old?.avatarUrl.orEmpty()))
+                                    name.trim(), savedAvatarUrl))
                                 profileUri = null
                                 notice = "Perfil actualizado correctamente."
                             }.onFailure { notice = it.message ?: "No se pudo actualizar el perfil." }
