@@ -19,9 +19,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.text.style.TextOverflow
+import kotlin.math.abs
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -215,7 +221,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.WHITE
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val savedTheme = getSharedPreferences("cajuma_preferences", MODE_PRIVATE)
-            .getString("app_theme", "Modo Oscuro").orEmpty()
+            .getString("app_theme", "Modo Claro").orEmpty()
         val useDarkTheme = when (savedTheme) {
             "Modo Oscuro" -> true
             "Modo Claro" -> false
@@ -249,11 +255,13 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         "Grande" -> 18.sp
         else -> 15.sp
     }
-    val chatWallpaperColor = when (cajumaPrefs.getString("chat_wallpaper", "Azul suave")) {
-        "Azul suave" -> Color(0xFF101D2E)
+    val isDarkTheme = cajumaPrefs.getString("app_theme", "Modo Claro") == "Modo Oscuro"
+    val chatWallpaperColor = if (isDarkTheme) Color(0xFF101D2E) else when (cajumaPrefs.getString("chat_wallpaper", "Claro cálido")) {
+        "Claro cálido" -> Color(0xFFF4F7FA)
+        "Azul suave" -> Color(0xFFF4F7FA)
         "Verde menta" -> Color(0xFFE6F3EC)
         "Blanco puro" -> Color.White
-        else -> Color(0xFFEFEAE2)
+        else -> Color(0xFFFAF8F5)
     }
     val api = remember { SupabaseApi(context, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
     val scope = rememberCoroutineScope()
@@ -857,6 +865,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 familyMembers = familyMembers,
                 currentProfile = currentProfile,
                 famiLinkMode = famiLinkMode,
+                isDarkTheme = isDarkTheme,
                 likedMemoryIds = likedMemoryIds,
                 memoryLikeCounts = memoryLikeCounts,
                 onToggleMemoryLike = { type, id ->
@@ -997,14 +1006,21 @@ busy = busy,
                 LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(messages, key = { it.id }) { msg ->
                         val mine = msg.senderId == session!!.id
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                             Column(
-                                Modifier.widthIn(max = 300.dp).combinedClickable(
+                                Modifier.widthIn(max = 300.dp).animateContentSize().pointerInput(msg.id) {
+                                    var horizontalDrag = 0f
+                                    detectHorizontalDragGestures(
+                                        onHorizontalDrag = { change, dragAmount -> horizontalDrag += dragAmount; change.consume() },
+                                        onDragEnd = { if (abs(horizontalDrag) > 48f) replyToMessage = msg; horizontalDrag = 0f },
+                                        onDragCancel = { horizontalDrag = 0f }
+                                    )
+                                }.combinedClickable(
                                     onClick = { replyToMessage = msg },
-                                    onLongClick = { if (mine) messageToDelete = msg }
+                                    onLongClick = { replyToMessage = msg }
                                 )
                                     .then(if (mine) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp)))
-                                    .background(if (mine) { if (famiLinkMode == "infantil") Color(0xFFF7A9D0) else Color(0xFFD8ECEF) } else Color.White,
+                                    .background(if (mine) { if (famiLinkMode == "infantil") Color(0xFFF7A9D0) else Color(0xFF0E7490) } else Color.White,
                                         if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
                                     .padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 6.dp)
                             ) {
@@ -1028,9 +1044,9 @@ busy = busy,
                                             .clip(RoundedCornerShape(16.dp)).clickable { fullImageUrl = msg.imageUrl })
                                 }
                                 if (msg.replyToId.isNotBlank()) Text("↪ Respuesta a un mensaje", color = Color(0xFF718187), fontSize = 10.sp)
-                                if (msg.body.isNotBlank()) Text(msg.body, color = Color(0xFF172B32), fontSize = chatMessageFontSize)
+                                if (msg.body.isNotBlank()) Text(msg.body, color = if (mine && famiLinkMode != "infantil") Color.White else Color(0xFF0F172A), fontSize = chatMessageFontSize)
                                 Row(Modifier.align(Alignment.End).padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(cajumaLocalMessageTime(msg.createdAt), color = Color(0xFF718187), fontSize = 10.sp)
+                                    Text(cajumaLocalMessageTime(msg.createdAt), color = if (mine && famiLinkMode != "infantil") Color.White.copy(alpha = .78f) else Color(0xFF718187), fontSize = 10.sp)
                                     if (mine) Text(if (msg.isRead) "  ✓✓" else "  ✓", color = if (msg.isRead) Color(0xFF1687C9) else Color(0xFF718187), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
@@ -1381,6 +1397,7 @@ private fun CajumaHomeScreen(
     familyMembers: List<CajumaProfile>,
     currentProfile: CajumaProfile?,
     famiLinkMode: String,
+    isDarkTheme: Boolean,
     likedMemoryIds: Set<String>,
     memoryLikeCounts: Map<String, Int>,
     onToggleMemoryLike: (String, String) -> Unit,
@@ -1405,10 +1422,10 @@ private fun CajumaHomeScreen(
 ) {
     val childMode = famiLinkMode == "infantil"
     val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF36A9F5)
-    val bg = if (childMode) Color(0xFFEAF9FF) else Color(0xFF081321)
-    val ink = if (childMode) Color(0xFF16434A) else Color(0xFFF2F6FC)
-    val muted = if (childMode) Color(0xFF718187) else Color(0xFF9AADC1)
-    val panel = if (childMode) Color.White else Color(0xFF17283D)
+    val bg = if (childMode) Color(0xFFEAF9FF) else if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
+    val ink = if (childMode) Color(0xFF16434A) else if (isDarkTheme) Color(0xFFF2F6FC) else Color(0xFF0F172A)
+    val muted = if (childMode) Color(0xFF718187) else if (isDarkTheme) Color(0xFF9AADC1) else Color(0xFF475569)
+    val panel = if (childMode || !isDarkTheme) Color.White else Color(0xFF17283D)
     val tabs = listOf("Chats", "Llamadas", "Estados", "Contactos", "Ajustes")
     var searchVisible by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
@@ -1509,7 +1526,7 @@ private fun CajumaHomeScreen(
                 onOpenSettings = onOpenSettings,
                 onToggleTheme = {
                     val prefs = homeContext.getSharedPreferences("cajuma_preferences", 0)
-                    val next = if (prefs.getString("app_theme", "Modo Oscuro") == "Modo Oscuro") "Modo Claro" else "Modo Oscuro"
+                    val next = if (prefs.getString("app_theme", "Modo Claro") == "Modo Oscuro") "Modo Claro" else "Modo Oscuro"
                     prefs.edit().putString("app_theme", next).apply()
                     (homeContext as? Activity)?.recreate()
                 },
@@ -1545,7 +1562,7 @@ private fun CajumaHomeScreen(
                             }
                         }
                         items(stories, key = { "story-" + it.id }) { story ->
-                            Column(Modifier.width(76.dp).clickable { storyToView = story }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.width(82.dp).clickable { storyToView = story }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(70.dp).clip(CircleShape)
                                     .background(Brush.sweepGradient(listOf(Color(0xFFFF6B6B), Color(0xFFFFB74D), Color(0xFF1E8296), Color(0xFFFF6B6B)))).padding(3.dp), contentAlignment = Alignment.Center) {
                                     Box(Modifier.fillMaxSize().clip(CircleShape).background(panel), contentAlignment = Alignment.Center) {
@@ -1553,7 +1570,7 @@ private fun CajumaHomeScreen(
                                         else Text(story.body, color = teal, maxLines = 3, fontSize = 9.sp)
                                     }
                                 }
-                                Text(story.ownerName, color = ink, fontSize = 10.sp, maxLines = 1)
+                                Text(story.ownerName, color = ink, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         items(galleryImages, key = { it.id }) { media ->
@@ -1617,8 +1634,8 @@ private fun CajumaHomeScreen(
                         }
                     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 5.dp)) {
                         items(visibleChats, key = { it.id }) { chat ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).shadow(2.dp, RoundedCornerShape(20.dp))
-                                .background(panel, RoundedCornerShape(20.dp))
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize().shadow(2.dp, RoundedCornerShape(18.dp))
+                                .background(panel, RoundedCornerShape(18.dp))
                                 .combinedClickable(
                                     onClick = { onOpenChat(chat) },
                                     onLongClick = { selectedChatMenu = chat }
@@ -1631,7 +1648,7 @@ private fun CajumaHomeScreen(
                                         Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(chat.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2)
+                                    Text(chat.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (chat.subtitle.isNotBlank()) Text(chat.subtitle, color = muted, fontSize = 11.sp, maxLines = 1)
                                     Text(chat.lastMessage.ifBlank { if (chat.isGroup) "Grupo familiar" else "Toca para iniciar una conversación" },
                                         color = muted, fontSize = 12.sp, maxLines = 1)
@@ -1910,7 +1927,7 @@ private fun CajumaSidebar(
     val active = if (childMode) Color(0xFFB34F86) else Color(0xFF36A9F5)
     val inactive = if (childMode) Color(0xFF815E79) else Color(0xFF9AADC1)
     val context = LocalContext.current
-    var darkTheme by remember { mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getString("app_theme", "Modo Oscuro") != "Modo Claro") }
+    var darkTheme by remember { mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getString("app_theme", "Modo Claro") == "Modo Oscuro") }
     val name = profile?.displayName?.ifBlank { "Mi perfil" } ?: "Mi perfil"
     Column(
         Modifier.width(76.dp).fillMaxHeight().background(railBg).padding(horizontal = 5.dp, vertical = 10.dp),
@@ -1953,8 +1970,7 @@ private fun CajumaSidebar(
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onSwitchMode).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("🧒", fontSize = 16.sp)
-            Text("Modo", color = inactive, fontSize = 8.sp)
-            Text("Infantil", color = inactive, fontSize = 8.sp)
+            Text("Modo Infantil", color = inactive, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }
