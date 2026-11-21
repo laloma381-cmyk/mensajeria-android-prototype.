@@ -258,7 +258,7 @@ fun CajumaSettingsScreen(
             }
 
             SettingsSection("Ayuda e información", Icons.Default.Info) {
-                SettingsValue("Aplicación", "FamiLink")
+                SettingsValue("Aplicación", "CAJUMA")
                 val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "No disponible" }
                 SettingsValue("Versión", version)
             }
@@ -314,7 +314,7 @@ fun CajumaSettingsScreen(
     if (confirmLogout) AlertDialog(
         onDismissRequest = { confirmLogout = false },
         title = { Text("Cerrar sesión") },
-        text = { Text("¿Quieres salir de tu cuenta de FamiLink en este teléfono?") },
+        text = { Text("¿Quieres salir de tu cuenta de CAJUMA en este teléfono?") },
         confirmButton = { TextButton(onClick = { confirmLogout = false; onSignOut() }) { Text("Cerrar sesión", color = Color(0xFFB3261E)) } },
         dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancelar") } }
     )

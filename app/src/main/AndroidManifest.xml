@@ -7,7 +7,7 @@
     <application
         tools:replace="android:allowBackup,android:label"
         android:allowBackup="false"
-        android:label="FamiLink"
+        android:label="CAJUMA"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
