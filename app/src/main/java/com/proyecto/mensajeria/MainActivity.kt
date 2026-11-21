@@ -102,8 +102,8 @@ private fun friendlyCajumaError(error: Throwable): String {
         message.contains("jwt") || message.contains("token") || message.contains("auth") || message.contains("credential") ->
             "Tu sesión necesita actualizarse. Cierra sesión y vuelve a entrar."
         message.contains("row-level security") || message.contains("permission") || message.contains("policy") ->
-            "No tienes permiso para realizar esta acción. Revisa los permisos de la conversación."
-        else -> "No se ha podido completar la operación. Comprueba tu conexión e inténtalo de nuevo."
+            "Permisos de Supabase: " + (error.message ?: "acceso denegado")
+        else -> error.message?.takeIf { it.isNotBlank() } ?: "No se ha podido completar la operación."
     }
 }
 
@@ -207,6 +207,8 @@ private fun CajumaApp(authCallback: Uri?) {
     var registerMode by remember { mutableStateOf(false) }
     var showNewChat by remember { mutableStateOf(false) }
     val familyMembers = remember { mutableStateListOf<CajumaProfile>() }
+    val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
+    val searchResults = remember { mutableStateListOf<CajumaProfile>() }
     var homeTab by remember { mutableStateOf(0) }
     var famiLinkMode by remember { mutableStateOf(cajumaPrefs.getString("familink_mode", "").orEmpty()) }
     var likedMemoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -335,6 +337,8 @@ private fun CajumaApp(authCallback: Uri?) {
             runCatching {
                 familyMembers.clear()
                 familyMembers.addAll(api.loadFamilyMembers())
+                contactRequests.clear()
+                contactRequests.addAll(api.loadIncomingContactRequests())
             }.onFailure { notice = friendlyCajumaError(it) }
         }
     }
@@ -639,11 +643,12 @@ busy = busy,
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; conversations.clear(); familyMembers.clear() } } },
                 onFamilyChat = { member -> runTask { val chat = api.createDirectConversation(member.username); conversations.removeAll { it.id == chat.id }; conversations.add(0, chat); selected = chat } },
                 onFamilyCall = { member, audioOnly ->
-                    runCatching {
+                    runTask {
                         val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
-                        val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
-                        launchCajumaCall(activity, listOf(session?.id.orEmpty(), member.id).sorted().joinToString("-"), name, audioOnly)
-                    }.onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
+                        val chat = api.createDirectConversation(member.username)
+                        val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario FamiLink"
+                        launchCajumaCall(activity, chat.id, name, audioOnly)
+                    }
                 }
             )
         } else {
@@ -853,7 +858,7 @@ busy = busy,
                     OutlinedTextField(
                         value = newUsername, onValueChange = { newUsername = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Buscar familiar") }, placeholder = { Text("Nombre o usuario") },
+                        label = { Text("Buscar por nombre o @usuario") }, placeholder = { Text("Mínimo 3 caracteres") },
                         singleLine = true, shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color(0xFF172B32), unfocusedTextColor = Color(0xFF172B32),
@@ -862,14 +867,52 @@ busy = busy,
                             unfocusedContainerColor = Color.White
                         )
                     )
-                    Spacer(Modifier.height(10.dp))
-                    val filteredMembers = familyMembers.filter {
-                        it.displayName.contains(newUsername, true) || it.username.contains(newUsername.removePrefix("@"), true)
+                    Button(onClick = { runTask { searchResults.clear(); searchResults.addAll(api.searchProfiles(newUsername)) } },
+                        enabled = !busy && newUsername.trim().length >= 3, modifier = Modifier.fillMaxWidth()) { Text("Buscar e invitar") }
+                    if (contactRequests.isNotEmpty()) {
+                        Text("Solicitudes recibidas", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                        contactRequests.forEach { request ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(request.displayName.ifBlank { request.username }, color = Color(0xFF172B32), fontWeight = FontWeight.SemiBold)
+                                    Text("@${request.username}", color = Color(0xFF718187), fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { runTask {
+                                    api.respondToContactRequest(request.id, true)
+                                    contactRequests.removeAll { it.id == request.id }
+                                    familyMembers.clear(); familyMembers.addAll(api.loadFamilyMembers())
+                                } }, enabled = !busy) { Text("Aceptar") }
+                                TextButton(onClick = { runTask {
+                                    api.respondToContactRequest(request.id, false)
+                                    contactRequests.removeAll { it.id == request.id }
+                                } }, enabled = !busy) { Text("Rechazar") }
+                            }
+                        }
                     }
+                    if (searchResults.isNotEmpty()) {
+                        Text("Resultados de búsqueda", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        searchResults.forEach { result ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(result.displayName, color = Color(0xFF172B32), fontWeight = FontWeight.SemiBold)
+                                    Text("@${result.username}", color = Color(0xFF718187), fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { runTask {
+                                    api.sendContactRequest(result.username)
+                                    searchResults.removeAll { it.id == result.id }
+                                    notice = "Solicitud enviada a @${result.username}."
+                                } }, enabled = !busy) { Text("Solicitar") }
+                            }
+                        }
+                    }
+                    val filteredMembers = familyMembers.filter {
+                        newUsername.isBlank() || it.displayName.contains(newUsername, true) || it.username.contains(newUsername.removePrefix("@"), true)
+                    }
+                    Text("Contactos aceptados", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                     if (filteredMembers.isEmpty()) {
-                        Text(if (familyMembers.isEmpty()) "No se han encontrado miembros registrados." else "No hay coincidencias.",
+                        Text(if (familyMembers.isEmpty()) "Todavía no tienes contactos. Busca a alguien e invita por su @usuario." else "No hay coincidencias entre tus contactos.",
                             color = Color(0xFF718187), fontSize = 13.sp, modifier = Modifier.padding(12.dp))
-                    } else LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    } else LazyColumn(Modifier.heightIn(max = 220.dp)) {
                         items(filteredMembers, key = { it.id }) { member ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
