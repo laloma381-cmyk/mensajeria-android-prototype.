@@ -125,6 +125,14 @@ private class CajumaVoiceRecorder(context: android.content.Context) {
     }
 }
 
+private fun cajumaLocalMessageTime(value: String): String {
+    return runCatching {
+        java.time.OffsetDateTime.parse(value)
+            .atZoneSameInstant(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+    }.getOrElse { value.substringAfter("T", "").take(5) }
+}
+
 private fun loadCajumaPhoneContacts(context: android.content.Context): List<Pair<String, String>> {
     val results = linkedMapOf<String, Pair<String, String>>()
     val projection = arrayOf(
@@ -1013,7 +1021,7 @@ busy = busy,
                                 if (msg.replyToId.isNotBlank()) Text("↪ Respuesta a un mensaje", color = Color(0xFF718187), fontSize = 10.sp)
                                 if (msg.body.isNotBlank()) Text(msg.body, color = Color(0xFF172B32), fontSize = chatMessageFontSize)
                                 Row(Modifier.align(Alignment.End).padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(msg.createdAt.substringAfter("T", "").take(5), color = Color(0xFF718187), fontSize = 10.sp)
+                                    Text(cajumaLocalMessageTime(msg.createdAt), color = Color(0xFF718187), fontSize = 10.sp)
                                     if (mine) Text(if (msg.isRead) "  ✓✓" else "  ✓", color = if (msg.isRead) Color(0xFF1687C9) else Color(0xFF718187), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
