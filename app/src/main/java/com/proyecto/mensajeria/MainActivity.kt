@@ -97,12 +97,13 @@ import androidx.compose.animation.core.tween
 
 
 
+@Suppress("DEPRECATION")
 private class CajumaVoiceRecorder(context: android.content.Context) {
     private val output = java.io.File(context.cacheDir, "cajuma_voice_${System.currentTimeMillis()}.m4a")
     private var recorder: MediaRecorder? = null
     fun start() {
         val mediaRecorder = if (android.os.Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else {
-            @Suppress("DEPRECATION") MediaRecorder()
+            MediaRecorder()
         }
         recorder = mediaRecorder
         mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -188,6 +189,7 @@ private fun launchCajumaCall(context: Activity, roomId: String, displayName: Str
         .setAudioMuted(false)
         .setVideoMuted(audioOnly)
         .setFeatureFlag("welcomepage.enabled", false)
+        .setFeatureFlag("prejoinpage.enabled", false)
         .setConfigOverride("requireDisplayName", false)
         .build()
     JitsiMeetActivity.launch(context, options)
@@ -995,7 +997,14 @@ busy = busy,
                                     }, color = Color(0xFF145E6E), fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 3.dp))
                                 }
-                                if (msg.messageType == "audio") {\n                                    TextButton(onClick = {\n                                        if (msg.imageUrl.isNotBlank()) runCatching {\n                                            MediaPlayer().apply { setDataSource(msg.imageUrl); setOnPreparedListener { player -> player.start() }; setOnCompletionListener { player -> player.release() }; prepareAsync() }\n                                        }.onFailure { notice = "No se pudo reproducir la nota de voz." }\n                                    }) { Text("▶ Escuchar nota de voz", color = Color(0xFF145E6E)) }\n                                }\n                                if (msg.imageUrl.isNotBlank() && msg.messageType != "audio") {
+                                if (msg.messageType == "audio") {
+                                    TextButton(onClick = {
+                                        if (msg.imageUrl.isNotBlank()) runCatching {
+                                            MediaPlayer().apply { setDataSource(msg.imageUrl); setOnPreparedListener { player -> player.start() }; setOnCompletionListener { player -> player.release() }; prepareAsync() }
+                                        }.onFailure { notice = "No se pudo reproducir la nota de voz." }
+                                    }) { Text("▶ Escuchar nota de voz", color = Color(0xFF145E6E)) }
+                                }
+                                if (msg.imageUrl.isNotBlank() && msg.messageType != "audio") {
                                     AsyncImage(model = msg.imageUrl, contentDescription = "Fotografía del chat",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp)
