@@ -20,6 +20,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -294,6 +295,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var newUsername by remember { mutableStateOf("") }
     var messageDraft by remember { mutableStateOf("") }
     var replyToMessage by remember { mutableStateOf<CajumaMessage?>(null) }
+    var reactionMessage by remember { mutableStateOf<CajumaMessage?>(null) }
+    val messageReactions = remember { mutableStateMapOf<String, String>() }
     var voiceRecorder by remember { mutableStateOf<CajumaVoiceRecorder?>(null) }
     var isRecordingVoice by remember { mutableStateOf(false) }
     val chatListState = rememberLazyListState()
@@ -1003,7 +1006,9 @@ busy = busy,
                         runCatching { messages.clear(); messages.addAll(api.loadMessages(id)) }
                     }
                 }
-                LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    CajumaWallpaperCanvas(Modifier.matchParentSize(), isDarkTheme)
+                    LazyColumn(state = chatListState, modifier = Modifier.fillMaxSize().background(Color.Transparent).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(messages, key = { it.id }) { msg ->
                         val mine = msg.senderId == session!!.id
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
@@ -1017,7 +1022,7 @@ busy = busy,
                                     )
                                 }.combinedClickable(
                                     onClick = { replyToMessage = msg },
-                                    onLongClick = { replyToMessage = msg }
+                                    onLongClick = { reactionMessage = msg }
                                 )
                                     .then(if (mine) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp)))
                                     .background(if (mine) { if (famiLinkMode == "infantil") Color(0xFFF7A9D0) else Color(0xFF0E7490) } else Color.White,
@@ -1049,9 +1054,16 @@ busy = busy,
                                     Text(cajumaLocalMessageTime(msg.createdAt), color = if (mine && famiLinkMode != "infantil") Color.White.copy(alpha = .78f) else Color(0xFF718187), fontSize = 10.sp)
                                     if (mine) Text(if (msg.isRead) "  ✓✓" else "  ✓", color = if (msg.isRead) Color(0xFF1687C9) else Color(0xFF718187), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
+                                messageReactions[msg.id]?.let { Text(it, fontSize = 17.sp, modifier = Modifier.align(Alignment.End).padding(top = 2.dp)) }
+                                DropdownMenu(expanded = reactionMessage?.id == msg.id, onDismissRequest = { reactionMessage = null }) {
+                                    listOf("❤️", "👍", "😂", "😮", "🙏").forEach { emoji ->
+                                        DropdownMenuItem(text = { Text(emoji, fontSize = 20.sp) }, onClick = { messageReactions[msg.id] = emoji; reactionMessage = null })
+                                    }
+                                }
                             }
                         }
                     }
+                }
                 }
                 if (famiLinkMode == "infantil") {
                     LazyRow(
@@ -1911,6 +1923,49 @@ private fun CajumaHomeScreen(
 
 }
 
+}
+
+@Composable
+private fun CajumaWallpaperCanvas(modifier: Modifier = Modifier, dark: Boolean = false) {
+    Canvas(modifier) {
+        val ink = if (dark) Color(0xFFB8D2DD).copy(alpha = 0.045f) else Color(0xFF527080).copy(alpha = 0.045f)
+        val stepX = 92.dp.toPx()
+        val stepY = 84.dp.toPx()
+        var row = 0
+        var y = 34.dp.toPx()
+        while (y < size.height) {
+            var x = (if (row % 2 == 0) 30.dp else 72.dp).toPx()
+            while (x < size.width) {
+                when ((row + (x / stepX).toInt()) % 4) {
+                    0 -> {
+                        drawCircle(ink, 5.dp.toPx(), Offset(x, y))
+                        drawCircle(ink, 2.dp.toPx(), Offset(x + 10.dp.toPx(), y + 5.dp.toPx()))
+                    }
+                    1 -> {
+                        val radius = 6.dp.toPx()
+                        drawLine(ink, Offset(x - radius, y), Offset(x + radius, y), 1.2.dp.toPx())
+                        drawLine(ink, Offset(x, y - radius), Offset(x, y + radius), 1.2.dp.toPx())
+                        drawLine(ink, Offset(x - radius * .7f, y - radius * .7f), Offset(x + radius * .7f, y + radius * .7f), 1.dp.toPx())
+                        drawLine(ink, Offset(x - radius * .7f, y + radius * .7f), Offset(x + radius * .7f, y - radius * .7f), 1.dp.toPx())
+                    }
+                    2 -> {
+                        drawCircle(ink, 4.dp.toPx(), Offset(x - 3.dp.toPx(), y - 2.dp.toPx()))
+                        drawCircle(ink, 4.dp.toPx(), Offset(x + 3.dp.toPx(), y - 2.dp.toPx()))
+                        drawLine(ink, Offset(x - 6.dp.toPx(), y), Offset(x, y + 7.dp.toPx()), 1.4.dp.toPx())
+                        drawLine(ink, Offset(x + 6.dp.toPx(), y), Offset(x, y + 7.dp.toPx()), 1.4.dp.toPx())
+                    }
+                    else -> {
+                        drawCircle(ink, 2.5.dp.toPx(), Offset(x - 3.dp.toPx(), y + 4.dp.toPx()))
+                        drawLine(ink, Offset(x - 1.dp.toPx(), y + 4.dp.toPx()), Offset(x - 1.dp.toPx(), y - 8.dp.toPx()), 1.3.dp.toPx())
+                        drawLine(ink, Offset(x - 1.dp.toPx(), y - 8.dp.toPx()), Offset(x + 7.dp.toPx(), y - 5.dp.toPx()), 1.3.dp.toPx())
+                    }
+                }
+                x += stepX
+            }
+            y += stepY
+            row++
+        }
+    }
 }
 
 @Composable
