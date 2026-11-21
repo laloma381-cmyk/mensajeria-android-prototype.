@@ -249,8 +249,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         "Grande" -> 18.sp
         else -> 15.sp
     }
-    val chatWallpaperColor = when (cajumaPrefs.getString("chat_wallpaper", "Crema WhatsApp")) {
-        "Azul suave" -> Color(0xFFE8F1FA)
+    val chatWallpaperColor = when (cajumaPrefs.getString("chat_wallpaper", "Azul suave")) {
+        "Azul suave" -> Color(0xFF101D2E)
         "Verde menta" -> Color(0xFFE6F3EC)
         "Blanco puro" -> Color.White
         else -> Color(0xFFEFEAE2)
@@ -1395,11 +1395,11 @@ private fun CajumaHomeScreen(
     onSwitchMode: () -> Unit
 ) {
     val childMode = famiLinkMode == "infantil"
-    val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF42B8D5)
-    val bg = if (childMode) Color(0xFFEAF9FF) else Color(0xFF081522)
-    val ink = if (childMode) Color(0xFF16434A) else Color(0xFFEAF2F7)
-    val muted = if (childMode) Color(0xFF718187) else Color(0xFF9BAFBD)
-    val panel = if (childMode) Color.White else Color(0xFF122436)
+    val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF36A9F5)
+    val bg = if (childMode) Color(0xFFEAF9FF) else Color(0xFF081321)
+    val ink = if (childMode) Color(0xFF16434A) else Color(0xFFF2F6FC)
+    val muted = if (childMode) Color(0xFF718187) else Color(0xFF9AADC1)
+    val panel = if (childMode) Color.White else Color(0xFF17283D)
     val tabs = listOf("Chats", "Estados", "Llamadas", "Contactos", "Ajustes")
     var searchVisible by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
@@ -1438,10 +1438,10 @@ private fun CajumaHomeScreen(
             TopAppBar(
                 modifier = Modifier.statusBarsPadding().background(
                     Brush.horizontalGradient(if (childMode) listOf(Color(0xFF00AFA8), Color(0xFF35C9BE))
-                        else listOf(Color(0xFF0D2235), Color(0xFF164563)))),
+                        else listOf(Color(0xFF081321), Color(0xFF142B45)))),
                 windowInsets = WindowInsets(0.dp),
                 title = { Column {
-                    Text(if (famiLinkMode == "infantil") "¡Hola, familia!" else "Conversaciones", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(if (famiLinkMode == "infantil") "¡Hola, familia!" else "Mensajes", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("Conectados siempre ❤️", color = Color.White.copy(alpha = .88f), fontSize = 11.sp)
                 } },
                 actions = {
@@ -1495,7 +1495,7 @@ private fun CajumaHomeScreen(
                         icon = { Icon(icons[i], label) }, label = { Text(label, fontSize = 11.sp) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = teal, selectedTextColor = teal,
-                            indicatorColor = if (childMode) Color(0xFFE2EEF0) else Color(0xFF203B50),
+                            indicatorColor = if (childMode) Color(0xFFE2EEF0) else Color(0xFF1D3B59),
                             unselectedIconColor = muted, unselectedTextColor = muted
                         )
                     )
@@ -1520,7 +1520,7 @@ private fun CajumaHomeScreen(
             when (selectedTab) {
                 0 -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
                     Spacer(Modifier.height(10.dp))
-                    Text("RECUERDOS DE HOY", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                    Text("ESTADOS", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                     Spacer(Modifier.height(8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                         item(key = "add-memory") {
