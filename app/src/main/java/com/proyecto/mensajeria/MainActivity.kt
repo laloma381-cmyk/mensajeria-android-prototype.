@@ -25,6 +25,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.input.pointer.pointerInput
@@ -221,7 +222,7 @@ class MainActivity : ComponentActivity() {
         authCallback = intent?.data
         pendingConversationId = intent?.getStringExtra(FamiLinkNotifications.EXTRA_CONVERSATION_ID)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE),
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.rgb(244, 247, 250), android.graphics.Color.rgb(244, 247, 250)),
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE)
         )
         val savedTheme = getSharedPreferences("cajuma_preferences", MODE_PRIVATE)
@@ -257,7 +258,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val chatMessageFontSize = when (cajumaPrefs.getString("chat_font_size", "Mediano")) {
         "Pequeño" -> 13.sp
         "Grande" -> 18.sp
-        else -> 15.sp
+        else -> 14.5.sp
     }
     val isDarkTheme = cajumaPrefs.getString("app_theme", "Modo Claro") == "Modo Oscuro"
     val chatWallpaperColor = if (isDarkTheme) Color(0xFF101D2E) else when (cajumaPrefs.getString("chat_wallpaper", "Claro cálido")) {
@@ -956,13 +957,13 @@ busy = busy,
         } else {
             Column(Modifier.fillMaxSize().background(chatWallpaperColor)) {
                 TopAppBar(
-                    modifier = Modifier.statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp)
-                        .shadow(3.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)),
+                    modifier = Modifier.statusBarsPadding().height(52.dp).padding(horizontal = 8.dp, vertical = 3.dp)
+                        .shadow(2.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)),
                     windowInsets = WindowInsets(0.dp),
                     title = {
                         Row(Modifier.fillMaxWidth().clickable { showContactProfile = true }, verticalAlignment = Alignment.CenterVertically) {
                             Box(
-                                Modifier.size(42.dp).clip(CircleShape)
+                                Modifier.size(36.dp).clip(CircleShape)
                                     .background(cajumaAvatarColor(selected!!.title)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1037,7 +1038,7 @@ busy = busy,
                                     .then(if (mine) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp)))
                                     .background(if (mine) { if (famiLinkMode == "infantil") Color(0xFFF7A9D0) else Color(0xFFD5F3E8) } else Color.White,
                                         if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
-                                    .padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 6.dp)
+                                    .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 7.dp)
                             ) {
                                 if (!mine) {
                                     Text(msg.senderName.ifBlank {
@@ -1131,7 +1132,7 @@ busy = busy,
                             }
                         }, enabled = !busy) { Text(if (isRecordingVoice) "■" else "🎙", color = if (isRecordingVoice) Color.Red else Color(0xFF145E6E)) }
                         OutlinedTextField(
-                            value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f),
+                            value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f).height(46.dp),
                             placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, singleLine = true, shape = CircleShape,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
@@ -1533,13 +1534,13 @@ private fun CajumaHomeScreen(
         containerColor = bg,
         topBar = {
             TopAppBar(
-                modifier = Modifier.statusBarsPadding().background(
+                modifier = Modifier.statusBarsPadding().height(52.dp).background(
                     Brush.horizontalGradient(if (childMode) listOf(Color(0xFF00AFA8), Color(0xFF35C9BE))
                         else listOf(Color(0xFF081321), Color(0xFF142B45)))),
                 windowInsets = WindowInsets(0.dp),
                 title = { Column {
-                    Text(if (famiLinkMode == "infantil") "¡Hola, familia!" else "Mensajes", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("Conectados siempre ❤️", color = Color.White.copy(alpha = .88f), fontSize = 11.sp)
+                    Text(if (famiLinkMode == "infantil") "¡Hola, familia!" else "Mensajes", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Conectados siempre ❤️", color = Color.White.copy(alpha = .88f), fontSize = 9.sp)
                 } },
                 actions = {
                     TextButton(onClick = onSwitchMode) {
@@ -1710,9 +1711,9 @@ private fun CajumaHomeScreen(
                                 .combinedClickable(
                                     onClick = { onOpenChat(chat) },
                                     onLongClick = { selectedChatMenu = chat }
-                                ).padding(horizontal = 7.dp, vertical = 11.dp),
+                                ).padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(52.dp).clip(CircleShape).background(cajumaAvatarColor(chat.title)), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(46.dp).clip(CircleShape).background(cajumaAvatarColor(chat.title)), contentAlignment = Alignment.Center) {
                                     Text(chat.title.trim().take(1).uppercase().ifBlank { "C" },
                                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                                     if (chat.avatarUrl.isNotBlank()) AsyncImage(model = chat.avatarUrl, contentDescription = chat.title,
@@ -2046,10 +2047,10 @@ private fun CajumaSidebar(
     var darkTheme by remember { mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getString("app_theme", "Modo Claro") == "Modo Oscuro") }
     val name = profile?.displayName?.ifBlank { "Mi perfil" } ?: "Mi perfil"
     Column(
-        Modifier.width(76.dp).fillMaxHeight().background(railBg).padding(horizontal = 5.dp, vertical = 10.dp),
+        Modifier.width(60.dp).fillMaxHeight().background(railBg).padding(horizontal = 3.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(42.dp).clip(CircleShape).background(active), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(38.dp).clip(CircleShape).background(active), contentAlignment = Alignment.Center) {
             Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
             if (!profile?.avatarUrl.isNullOrBlank()) AsyncImage(profile!!.avatarUrl, "Mi avatar", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
             Box(Modifier.align(Alignment.BottomEnd).size(11.dp).clip(CircleShape).background(Color(0xFF35C46A)).border(1.dp, railBg, CircleShape))
@@ -2068,11 +2069,11 @@ private fun CajumaSidebar(
             val selected = if (tab == 4) false else selectedTab == tab
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) active.copy(alpha = .20f) else Color.Transparent)
-                    .clickable { if (tab == 4) onOpenSettings() else onTabSelected(tab) }.padding(vertical = 9.dp),
+                    .clickable { if (tab == 4) onOpenSettings() else onTabSelected(tab) }.padding(vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(icon, label, tint = if (selected) active else inactive, modifier = Modifier.size(21.dp))
-                Text(label, color = if (selected) active else inactive, fontSize = 8.sp, maxLines = 1)
+                Icon(icon, label, tint = if (selected) active else inactive, modifier = Modifier.size(22.dp))
+                Text(label, color = if (selected) active else inactive, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
             }
         }
         Spacer(Modifier.weight(1f))
@@ -2080,7 +2081,7 @@ private fun CajumaSidebar(
         Switch(
             checked = darkTheme,
             onCheckedChange = { darkTheme = it; onToggleTheme() },
-            modifier = Modifier.height(30.dp).width(48.dp),
+            modifier = Modifier.height(30.dp).width(48.dp).graphicsLayer(scaleX = 0.78f, scaleY = 0.78f),
             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = active)
         )
         Spacer(Modifier.height(8.dp))
