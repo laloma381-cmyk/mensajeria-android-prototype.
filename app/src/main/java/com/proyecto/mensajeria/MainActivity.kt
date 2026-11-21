@@ -29,6 +29,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,6 +63,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.*
@@ -688,6 +692,19 @@ private fun CajumaApp(authCallback: Uri?) {
                         }
                     }
                 }
+                if (famiLinkMode == "infantil") {
+                    LazyRow(modifier = Modifier.fillMaxWidth().background(Color(0xFFFFF0D5)).padding(vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        items(listOf("🥰", "😂", "🌈", "🦄", "🐻", "💖", "⭐", "🎉")) { sticker ->
+                            Text(sticker, fontSize = 34.sp, modifier = Modifier.clickable(enabled = !busy) {
+                                runTask {
+                                    api.sendMessage(selected!!.id, sticker)
+                                    messages.clear(); messages.addAll(api.loadMessages(selected!!.id))
+                                }
+                            }.padding(2.dp))
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
@@ -923,9 +940,10 @@ private fun CajumaHomeScreen(
     onOpenSettings: () -> Unit,
     onSwitchMode: () -> Unit
 ) {
-    val teal = Color(0xFF145E6E)
-    val bg = Color(0xFFFDFBF7)
-    val ink = Color(0xFF172B32)
+    val childMode = famiLinkMode == "infantil"
+    val teal = if (childMode) Color(0xFF00AFA8) else Color(0xFF145E6E)
+    val bg = if (childMode) Color(0xFFFFF8E8) else Color(0xFFFDFBF7)
+    val ink = if (childMode) Color(0xFF16434A) else Color(0xFF172B32)
     val muted = Color(0xFF718187)
     val tabs = listOf("Chats", "Recuerdos", "Llamadas", "Familia")
     var searchVisible by remember { mutableStateOf(false) }
@@ -944,6 +962,9 @@ private fun CajumaHomeScreen(
     val homeContext = LocalContext.current
     val pinnedPrefs = remember { homeContext.getSharedPreferences("cajuma_preferences", 0) }
     var pinnedChatIds by remember { mutableStateOf(pinnedPrefs.getStringSet("pinned_chat_ids", emptySet())?.toSet() ?: emptySet()) }
+    val likedMemoryIds = remember { mutableStateListOf<String>().apply {
+        addAll(pinnedPrefs.getStringSet("liked_memory_ids", emptySet()).orEmpty())
+    } }
     LaunchedEffect(notice) { if (notice.isNotBlank()) snackbar.showSnackbar(notice) }
 
     val visibleChats = conversations
@@ -964,7 +985,8 @@ private fun CajumaHomeScreen(
         topBar = {
             TopAppBar(
                 modifier = Modifier.statusBarsPadding().background(
-                    Brush.horizontalGradient(listOf(Color(0xFF145E6E), Color(0xFF1E8296)))),
+                    Brush.horizontalGradient(if (childMode) listOf(Color(0xFF00AFA8), Color(0xFF35C9BE))
+                        else listOf(Color(0xFF145E6E), Color(0xFF1E8296)))),
                 windowInsets = WindowInsets(0.dp),
                 title = { Column {
                     Text(if (famiLinkMode == "infantil") "¡Hola, familia!" else "Conversaciones", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -1006,11 +1028,11 @@ private fun CajumaHomeScreen(
         },
         floatingActionButton = {
             if (selectedTab == 0) FloatingActionButton(
-                onClick = onNewChat, containerColor = Color(0xFF145E6E), contentColor = Color.White
-            ) { Icon(Icons.Rounded.AddComment, "Nuevo mensaje") }
+                onClick = onNewChat, containerColor = if (childMode) Color(0xFFFF8066) else Color(0xFF145E6E), contentColor = Color.White
+            ) { Icon(Icons.Rounded.AddComment, "Nuevo mensaje", modifier = Modifier.size(if (childMode) 30.dp else 24.dp)) }
         },
         bottomBar = {
-            NavigationBar(containerColor = Color.White) {
+            NavigationBar(containerColor = if (childMode) Color(0xFFFFF3D7) else Color.White) {
                 val icons = listOf(Icons.Outlined.ChatBubble, Icons.Outlined.PhotoLibrary,
                     Icons.Outlined.Call, Icons.Outlined.Groups)
                 tabs.forEachIndexed { i, label ->
@@ -1178,15 +1200,54 @@ private fun CajumaHomeScreen(
                         }
                     }
                 }
-                1 -> Column(Modifier.fillMaxSize().padding(20.dp)) {
-                    Text("Recuerdos", color = ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    Text("Tus fotos compartidas en las conversaciones.", color = muted)
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                1 -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Text("Recuerdos", color = ink, fontSize = if (childMode) 27.sp else 23.sp, fontWeight = FontWeight.Bold)
+                    Text("Los momentos de la familia, siempre cerca.", color = muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = if (childMode) Color(0xFFFFE5D9) else Color(0xFFE5F2F2))) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text("Guarda un momento especial", color = ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("Comparte una foto para que todos puedan verla en Recuerdos.", color = muted, fontSize = 12.sp,
+                                modifier = Modifier.padding(top = 3.dp, bottom = 10.dp))
+                            Button(onClick = onAddMemory, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = if (childMode) Color(0xFFFF8066) else teal)) {
+                                Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp))
+                                Text("+ Subir nuevo recuerdo", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(onClick = onTakePhoto, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Outlined.PhotoCamera, null); Spacer(Modifier.width(8.dp))
+                                Text("Hacer una foto con la cámara")
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if (galleryImages.isEmpty()) {
+                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Text("Todavía no hay fotos compartidas. Sube el primer recuerdo de la familia.",
+                                color = muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    } else LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(galleryImages, key = { it.id }) { media ->
-                            Row(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                AsyncImage(media.url, media.fileName, Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)))
-                                Text(media.fileName, color = ink, modifier = Modifier.padding(start = 12.dp))
+                            Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                Column {
+                                    Box(Modifier.fillMaxWidth().height(150.dp).clickable { storyMedia = media }) {
+                                        AsyncImage(model = media.url, contentDescription = media.fileName,
+                                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        Text(if (media.id in likedMemoryIds) "♥" else "♡", color = Color(0xFFE85D75), fontSize = 27.sp,
+                                            modifier = Modifier.align(Alignment.TopEnd).clickable {
+                                                if (media.id in likedMemoryIds) likedMemoryIds.remove(media.id) else likedMemoryIds.add(media.id)
+                                                pinnedPrefs.edit().putStringSet("liked_memory_ids", likedMemoryIds.toSet()).apply()
+                                            }.padding(8.dp))
+                                    }
+                                    Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                        Text(media.ownerName.ifBlank { "Familiar" }, color = ink, fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp, maxLines = 1)
+                                        Text(media.createdAt.take(10), color = muted, fontSize = 10.sp)
+                                    }
+                                }
                             }
                         }
                     }
