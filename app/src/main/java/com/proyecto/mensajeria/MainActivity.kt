@@ -97,6 +97,13 @@ private val Mint = Color(0xFF145E6E)
 private val Muted = Color(0xFF718187)
 private val Txt = Color(0xFF172B32)
 
+private fun cajumaAvatarColor(seed: String): Color {
+    val palette = listOf(
+        Color(0xFF145E6E), Color(0xFF6A4C93), Color(0xFFB45F75),
+        Color(0xFF3D8068), Color(0xFFB06A35), Color(0xFF426A9B)
+    )
+    return palette[(seed.hashCode().ushr(1) % palette.size)]
+}
 
 private fun friendlyCajumaError(error: Throwable): String {
     val message = error.message.orEmpty().lowercase()
@@ -129,10 +136,12 @@ private fun launchCajumaCall(context: Activity, roomId: String, displayName: Str
 
 class MainActivity : ComponentActivity() {
     private var authCallback by mutableStateOf<Uri?>(null)
+    private var pendingConversationId by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         authCallback = intent?.data
+        pendingConversationId = intent?.getStringExtra(FamiLinkNotifications.EXTRA_CONVERSATION_ID)
         window.statusBarColor = android.graphics.Color.rgb(20, 94, 110)
         window.navigationBarColor = android.graphics.Color.WHITE
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -148,7 +157,7 @@ class MainActivity : ComponentActivity() {
             val scheme = if (useDarkTheme) darkColorScheme(primary = Color(0xFF72C7D5), secondary = Color(0xFF4F8791))
                 else lightColorScheme(primary = Mint, onPrimary = Color.White, background = Bg, surface = Panel, onSurface = Txt, secondary = Color(0xFF4F8791))
             MaterialTheme(colorScheme = scheme) {
-                CajumaApp(authCallback)
+                CajumaApp(authCallback, pendingConversationId) { pendingConversationId = null }
             }
         }
     }
@@ -157,12 +166,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         authCallback = intent.data
+        pendingConversationId = intent.getStringExtra(FamiLinkNotifications.EXTRA_CONVERSATION_ID)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun CajumaApp(authCallback: Uri?) {
+private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, onNotificationConsumed: () -> Unit) {
     val context = LocalContext.current
     val cajumaPrefs = context.getSharedPreferences("cajuma_preferences", 0)
     val chatMessageFontSize = when (cajumaPrefs.getString("chat_font_size", "Mediano")) {
@@ -299,8 +309,19 @@ private fun CajumaApp(authCallback: Uri?) {
             realtime.start { record ->
                 val senderId = record.optString("sender_id")
                 val conversationId = record.optString("conversation_id")
-                if (senderId.isNotBlank() && senderId != current.id && conversationId != activeConversationId) {
-                    FamiLinkNotifications.show(context, record.optString("body"), record.optString("id"))
+                val messageId = record.optString("id")
+                if (senderId.isNotBlank() && senderId != current.id && conversationId.isNotBlank()) {
+                    if (conversationId == activeConversationId) {
+                        scope.launch {
+                            runCatching {
+                                val fresh = api.loadMessages(conversationId)
+                                messages.clear()
+                                messages.addAll(fresh)
+                            }
+                        }
+                    } else if (messageId.isNotBlank()) {
+                        FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId)
+                    }
                 }
             }
             onDispose { realtime.stop() }
@@ -379,32 +400,57 @@ private fun CajumaApp(authCallback: Uri?) {
 
     LaunchedEffect(session?.id) {
         if (session != null) {
+            runCatching { conversations.clear(); conversations.addAll(api.loadConversations()) }
+                .onFailure { notice = friendlyCajumaError(it) }
+            // Storage and memories are ancillary: they must not block the chat list.
+            runCatching { galleryImages.clear(); galleryImages.addAll(api.loadAllConversationImages()) }
+            runCatching { stories.clear(); stories.addAll(api.loadStories()) }
             runCatching {
-                conversations.clear()
-                conversations.addAll(api.loadConversations())
-                galleryImages.clear()
-                galleryImages.addAll(api.loadAllConversationImages())
-                stories.clear()
-                stories.addAll(api.loadStories())
                 val memoryLikes = api.loadMemoryLikeStats()
                 likedMemoryIds = memoryLikes.first
                 memoryLikeCounts = memoryLikes.second
-            }.onFailure { notice = friendlyCajumaError(it) }
+            }
         }
+    }
+
+    LaunchedEffect(notificationConversationId, session?.id) {
+        val requestedId = notificationConversationId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (session == null) return@LaunchedEffect
+        runCatching {
+            val fresh = api.loadConversations()
+            conversations.clear()
+            conversations.addAll(fresh)
+            val target = fresh.firstOrNull { it.id == requestedId }
+            if (target != null) {
+                selected = target
+                homeTab = 0
+            } else {
+                notice = "La conversación de esta notificación ya no está disponible."
+            }
+        }.onFailure { notice = friendlyCajumaError(it) }
+        onNotificationConsumed()
     }
 
     LaunchedEffect(session?.id, selected?.id) {
         val conversationId = selected?.id
         if (session != null && conversationId != null) {
             while (true) {
+                // Renderiza primero las filas PostgreSQL; resuelve adjuntos en segundo plano.
                 runCatching {
                     val fresh = api.loadMessages(conversationId)
                     messages.clear()
                     messages.addAll(fresh)
+                    val withMedia = api.resolveMessageMedia(fresh)
+                    if (withMedia.any { it.imageUrl.isNotBlank() }) {
+                        messages.clear()
+                        messages.addAll(withMedia)
+                    }
+                }.onFailure { notice = friendlyCajumaError(it) }
+                runCatching {
                     val photos = api.loadConversationImages(conversationId)
                     sharedImages.clear()
                     sharedImages.addAll(photos)
-                }.onFailure { notice = friendlyCajumaError(it) }
+                }
                 kotlinx.coroutines.delay(4000)
             }
         } else messages.clear()
@@ -785,10 +831,28 @@ busy = busy,
                 TopAppBar(
                     modifier = Modifier.statusBarsPadding(),
                     windowInsets = WindowInsets(0.dp),
-                    title = { Column {
-                        Text(selected!!.title, color = Color(0xFF172B32), fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("En línea", color = Color(0xFF718187), fontSize = 11.sp)
-                    } },
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(42.dp).clip(CircleShape)
+                                    .background(cajumaAvatarColor(selected!!.title)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(selected!!.title.trim().take(1).uppercase().ifBlank { "C" },
+                                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                if (selected!!.avatarUrl.isNotBlank()) {
+                                    AsyncImage(model = selected!!.avatarUrl, contentDescription = selected!!.title,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(selected!!.title, color = Color(0xFF172B32), fontWeight = FontWeight.Bold, maxLines = 2)
+                                Text(selected!!.subtitle.ifBlank { if (selected!!.isGroup) "Grupo familiar" else "Contacto CAJUMA" },
+                                    color = Color(0xFF718187), fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                    },
                     navigationIcon = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) } },
                     actions = {
                         TextButton(onClick = {
@@ -831,6 +895,12 @@ busy = busy,
                                         if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
                                     .padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 6.dp)
                             ) {
+                                if (!mine) {
+                                    Text(msg.senderName.ifBlank {
+                                        selected!!.subtitle.removePrefix("@").ifBlank { selected!!.title }
+                                    }, color = Color(0xFF145E6E), fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 3.dp))
+                                }
                                 if (msg.imageUrl.isNotBlank()) {
                                     AsyncImage(model = msg.imageUrl, contentDescription = "Fotografía del chat",
                                         contentScale = ContentScale.Crop,
@@ -853,8 +923,9 @@ busy = busy,
                         items(listOf("Hablar con Papá", "Estoy bien ❤️", "Buenas noches 🌙")) { quickText ->
                             Button(onClick = {
                                 runTask {
-                                    api.sendMessage(selected!!.id, quickText)
-                                    messages.clear(); messages.addAll(api.loadMessages(selected!!.id))
+                                    val sent = api.sendMessage(selected!!.id, quickText)
+                                    messages.add(sent)
+                                    conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = quickText) else chat }
                                 }
                             }, enabled = !busy, shape = RoundedCornerShape(20.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF7A9D0), contentColor = Color(0xFF493047))
@@ -866,8 +937,9 @@ busy = busy,
                         items(listOf("🥰", "😂", "🌈", "🦄", "🐻", "💖", "⭐", "🎉")) { sticker ->
                             Text(sticker, fontSize = 34.sp, modifier = Modifier.clickable(enabled = !busy) {
                                 runTask {
-                                    api.sendMessage(selected!!.id, sticker)
-                                    messages.clear(); messages.addAll(api.loadMessages(selected!!.id))
+                                    val sent = api.sendMessage(selected!!.id, sticker)
+                                    messages.add(sent)
+                                    conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = sticker) else chat }
                                 }
                             }.padding(2.dp))
                         }
@@ -891,8 +963,8 @@ busy = busy,
                     IconButton(enabled = messageDraft.isNotBlank() && !busy, onClick = {
                         val text = messageDraft.trim(); messageDraft = ""
                         runTask {
-                            api.sendMessage(selected!!.id, text)
-                            messages.clear(); messages.addAll(api.loadMessages(selected!!.id))
+                            val sent = api.sendMessage(selected!!.id, text)
+                            messages.add(sent)
                             conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = text) else chat }
                         }
                     }) {
@@ -1057,14 +1129,13 @@ busy = busy,
                                     }.padding(vertical = 9.dp, horizontal = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (member.avatarUrl.isNotBlank()) {
-                                    AsyncImage(model = member.avatarUrl, contentDescription = member.displayName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.size(44.dp).clip(CircleShape))
-                                } else {
-                                    Box(Modifier.size(44.dp).background(Color(0xFFFF6B6B), CircleShape), contentAlignment = Alignment.Center) {
-                                        Text(member.displayName.take(1).uppercase(), color = Color(0xFF145E6E), fontWeight = FontWeight.Bold)
-                                    }
+                                Box(Modifier.size(44.dp).clip(CircleShape)
+                                    .background(cajumaAvatarColor(member.displayName)), contentAlignment = Alignment.Center) {
+                                    Text(member.displayName.trim().take(1).uppercase().ifBlank { "C" },
+                                        color = Color.White, fontWeight = FontWeight.Bold)
+                                    if (member.avatarUrl.isNotBlank()) AsyncImage(model = member.avatarUrl,
+                                        contentDescription = member.displayName, contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape))
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(member.displayName, color = Color(0xFF172B32), fontWeight = FontWeight.SemiBold)
@@ -1190,7 +1261,7 @@ private fun CajumaHomeScreen(
     LaunchedEffect(notice) { if (notice.isNotBlank()) snackbar.showSnackbar(notice) }
 
     val visibleChats = conversations
-        .distinctBy { chat -> if (chat.isGroup) "group:${chat.id}" else "direct:${chat.title.trim().lowercase()}" }
+        .distinctBy { chat -> chat.id }
         .filter { chat ->
             (searchText.isBlank() || chat.title.contains(searchText, true)) &&
                 when (filter) {
@@ -1228,9 +1299,11 @@ private fun CajumaHomeScreen(
                         Box(Modifier.padding(end = 4.dp).size(38.dp).clip(CircleShape)
                             .background(Color(0xFFFF6B6B)).clickable { onOpenSettings() }.shadow(3.dp, CircleShape),
                             contentAlignment = Alignment.Center) {
+                            Text(currentProfile?.displayName?.trim()?.take(1)?.uppercase() ?: "C",
+                                color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                             if (!currentProfile?.avatarUrl.isNullOrBlank()) {
                                 AsyncImage(currentProfile!!.avatarUrl, "Mi perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                            } else Text(currentProfile?.displayName?.take(1)?.uppercase() ?: "C", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                            }
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("Ajustes") },
@@ -1385,13 +1458,15 @@ private fun CajumaHomeScreen(
                                     onLongClick = { selectedChatMenu = chat }
                                 ).padding(horizontal = 7.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFFF6B6B)), contentAlignment = Alignment.Center) {
-                                    if (chat.avatarUrl.isNotBlank()) AsyncImage(chat.avatarUrl, chat.title,
+                                Box(Modifier.size(52.dp).clip(CircleShape).background(cajumaAvatarColor(chat.title)), contentAlignment = Alignment.Center) {
+                                    Text(chat.title.trim().take(1).uppercase().ifBlank { "C" },
+                                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                    if (chat.avatarUrl.isNotBlank()) AsyncImage(model = chat.avatarUrl, contentDescription = chat.title,
                                         Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                                    else Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(chat.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    Text(chat.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2)
+                                    if (chat.subtitle.isNotBlank()) Text(chat.subtitle, color = muted, fontSize = 11.sp, maxLines = 1)
                                     Text(chat.lastMessage.ifBlank { if (chat.isGroup) "Grupo familiar" else "Toca para iniciar una conversación" },
                                         color = muted, fontSize = 12.sp, maxLines = 1)
                                 }
@@ -1528,10 +1603,12 @@ private fun CajumaHomeScreen(
                         items(filteredFamily, key = { it.id }) { member ->
                             Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 10.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                if (member.avatarUrl.isNotBlank()) AsyncImage(member.avatarUrl, member.displayName,
-                                    Modifier.size(50.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                                else Box(Modifier.size(50.dp).background(Color(0xFFFF6B6B), CircleShape), contentAlignment = Alignment.Center) {
-                                    Text(member.displayName.take(1).uppercase(), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                Box(Modifier.size(50.dp).clip(CircleShape)
+                                    .background(cajumaAvatarColor(member.displayName)), contentAlignment = Alignment.Center) {
+                                    Text(member.displayName.trim().take(1).uppercase().ifBlank { "C" },
+                                        color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    if (member.avatarUrl.isNotBlank()) AsyncImage(member.avatarUrl, member.displayName,
+                                        Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(member.displayName, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
