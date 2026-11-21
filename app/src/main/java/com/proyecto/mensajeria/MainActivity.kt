@@ -1801,7 +1801,6 @@ private fun CajumaHomeScreen(
                 }
             }
         }
-    }
 
     if (composeStory) {
         Dialog(onDismissRequest = { composeStory = false }) {
