@@ -108,8 +108,8 @@ private fun friendlyCajumaError(error: Throwable): String {
 }
 
 private fun launchCajumaCall(context: Activity, roomId: String, displayName: String, audioOnly: Boolean) {
-    val room = "cajuma-" + roomId.replace("-", "")
-    val userInfo = JitsiMeetUserInfo().apply { setDisplayName(displayName.ifBlank { "Usuario CAJUMA" }) }
+    val room = "familink-" + roomId.replace("-", "")
+    val userInfo = JitsiMeetUserInfo().apply { setDisplayName(displayName.ifBlank { "Usuario FamiLink" }) }
     val options = JitsiMeetConferenceOptions.Builder()
         .setServerURL(URL("https://meet.jit.si"))
         .setRoom(room)
@@ -180,6 +180,7 @@ private fun CajumaApp(authCallback: Uri?) {
         mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getBoolean("terms_accepted_v1", false))
     }
     var termsChecked by remember { mutableStateOf(false) }
+    var legalDialog by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var pendingMemoryUri by remember { mutableStateOf<Uri?>(null) }
@@ -208,6 +209,8 @@ private fun CajumaApp(authCallback: Uri?) {
     val familyMembers = remember { mutableStateListOf<CajumaProfile>() }
     var homeTab by remember { mutableStateOf(0) }
     var famiLinkMode by remember { mutableStateOf(cajumaPrefs.getString("familink_mode", "").orEmpty()) }
+    var likedMemoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var memoryLikeCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
 
@@ -306,7 +309,7 @@ private fun CajumaApp(authCallback: Uri?) {
             runCatching { api.exchangePkceCode(code) }
                 .onSuccess {
                     session = api.user
-                    notice = "Sesión iniciada correctamente. Bienvenido a CAJUMA."
+                    notice = "Sesión iniciada correctamente. Bienvenido a FamiLink."
                 }
                 .onFailure { notice = "No se pudo completar el acceso con Google: " + (it.message ?: "error de autenticación") }
             busy = false
@@ -318,7 +321,7 @@ private fun CajumaApp(authCallback: Uri?) {
                     if (callbackType == "recovery") {
                         recoveryMode = true
                         notice = "Verifica el enlace y establece tu nueva contraseña."
-                    } else notice = "Sesión iniciada correctamente. Bienvenido a CAJUMA."
+                    } else notice = "Sesión iniciada correctamente. Bienvenido a FamiLink."
                 }
                 .onFailure { notice = friendlyCajumaError(it) }
             busy = false
@@ -352,6 +355,9 @@ private fun CajumaApp(authCallback: Uri?) {
                 galleryImages.addAll(api.loadAllConversationImages())
                 stories.clear()
                 stories.addAll(api.loadStories())
+                val memoryLikes = api.loadMemoryLikeStats()
+                likedMemoryIds = memoryLikes.first
+                memoryLikeCounts = memoryLikes.second
             }.onFailure { notice = friendlyCajumaError(it) }
         }
     }
@@ -380,23 +386,19 @@ private fun CajumaApp(authCallback: Uri?) {
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.Start
             ) {
-                Text("CAJUMA", color = Mint, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Text("FamiLink", color = Mint, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 Spacer(Modifier.height(18.dp))
                 Text("Antes de entrar", color = Txt, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
-                Text("Lee y acepta las condiciones para utilizar CAJUMA.", color = Muted, fontSize = 14.sp)
+                Text("Lee y acepta las condiciones para utilizar FamiLink.", color = Muted, fontSize = 14.sp)
                 Spacer(Modifier.height(18.dp))
-                Text("Términos de uso", color = Mint, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(
-                    "CAJUMA permite enviar mensajes y compartir contenido con otros usuarios. Debes utilizarla de forma legal y respetuosa, no enviar contenido ilícito, amenazante o que vulnere derechos de otras personas, y proteger tus credenciales. Eres responsable del contenido que compartes. No utilices la aplicación para emergencias. Las comunicaciones pueden depender de servicios externos y de la conexión a Internet.",
-                    color = Txt, fontSize = 13.sp, lineHeight = 19.sp
-                )
+                Text("Términos de uso", color = Mint, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                    modifier = Modifier.clickable { legalDialog = "terms" })
+                Text("Consulta las condiciones de uso antes de aceptar.", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
-                Text("Privacidad", color = Mint, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(
-                    "Los datos de cuenta, mensajes y archivos se procesan mediante los servicios conectados a CAJUMA para prestar sus funciones. No compartas información sensible si no deseas que la reciban los participantes de la conversación. Puedes dejar de utilizar la aplicación cerrando sesión.",
-                    color = Txt, fontSize = 13.sp, lineHeight = 19.sp
-                )
+                Text("Política de privacidad", color = Mint, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                    modifier = Modifier.clickable { legalDialog = "privacy" })
+                Text("Consulta qué datos utiliza la aplicación y cómo se comparten.", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
@@ -424,7 +426,7 @@ private fun CajumaApp(authCallback: Uri?) {
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("CAJUMA", color = Mint, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Text("FamiLink", color = Mint, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 Spacer(Modifier.height(18.dp))
                 Text("Crear contraseña nueva", color = Txt, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Text("Introduce y confirma tu nueva contraseña.", color = Muted, fontSize = 13.sp)
@@ -442,7 +444,7 @@ private fun CajumaApp(authCallback: Uri?) {
                             newPassword = ""
                             confirmNewPassword = ""
                             password = ""
-                            notice = "Contraseña actualizada. Ya puedes utilizar CAJUMA."
+                            notice = "Contraseña actualizada. Ya puedes utilizar FamiLink."
                         }
                     },
                     Modifier.fillMaxWidth().height(50.dp),
@@ -461,8 +463,8 @@ private fun CajumaApp(authCallback: Uri?) {
                     Text("C", color = Mint, fontSize = 42.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.height(18.dp))
-                Text("CAJUMA", color = Mint, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                Text("Mensajería real, entre personas", color = Txt, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("FamiLink", color = Mint, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Text("Conectados siempre ❤️", color = Txt, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(22.dp))
                 if (registerMode) {
                     OutlinedTextField(displayName, { displayName = it }, Modifier.fillMaxWidth(), label = { Text("Nombre visible") }, singleLine = true)
@@ -579,7 +581,23 @@ private fun CajumaApp(authCallback: Uri?) {
                 familyMembers = familyMembers,
                 currentProfile = currentProfile,
                 famiLinkMode = famiLinkMode,
-                busy = busy,
+                likedMemoryIds = likedMemoryIds,
+                memoryLikeCounts = memoryLikeCounts,
+                onToggleMemoryLike = { type, id ->
+                    val key = "$type:$id"
+                    val wasLiked = key in likedMemoryIds
+                    likedMemoryIds = if (wasLiked) likedMemoryIds - key else likedMemoryIds + key
+                    memoryLikeCounts = memoryLikeCounts.toMutableMap().apply {
+                        this[key] = ((this[key] ?: 0) + if (wasLiked) -1 else 1).coerceAtLeast(0)
+                    }
+                    runTask {
+                        api.setMemoryLike(type, id, !wasLiked)
+                        val freshLikes = api.loadMemoryLikeStats()
+                        likedMemoryIds = freshLikes.first
+                        memoryLikeCounts = freshLikes.second
+                    }
+                },
+busy = busy,
                 notice = notice,
                 selectedTab = homeTab,
                 onTabSelected = { homeTab = it },
@@ -623,7 +641,7 @@ private fun CajumaApp(authCallback: Uri?) {
                 onFamilyCall = { member, audioOnly ->
                     runCatching {
                         val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
-                        val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
+                        val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario FamiLink"
                         launchCajumaCall(activity, listOf(session?.id.orEmpty(), member.id).sorted().joinToString("-"), name, audioOnly)
                     }.onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
                 }
@@ -648,14 +666,14 @@ private fun CajumaApp(authCallback: Uri?) {
                         IconButton(onClick = {
                             runCatching {
                                 val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
-                                val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
+                                val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario FamiLink"
                                 launchCajumaCall(activity, selected!!.id, name, true)
                             }.onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
                         }) { Icon(Icons.Default.Call, "Llamada de audio", tint = Color(0xFF145E6E)) }
                         IconButton(onClick = {
                             runCatching {
                                 val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la videollamada.")
-                                val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
+                                val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario FamiLink"
                                 launchCajumaCall(activity, selected!!.id, name, false)
                             }.onFailure { notice = "No se pudo iniciar la videollamada: ${it.message ?: "error desconocido"}" }
                         }) { Icon(Icons.Default.Videocam, "Videollamada", tint = Color(0xFF145E6E)) }
@@ -675,7 +693,7 @@ private fun CajumaApp(authCallback: Uri?) {
                                     onLongClick = { if (mine) messageToDelete = msg }
                                 )
                                     .then(if (mine) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp)))
-                                    .background(if (mine) Color(0xFFD8ECEF) else Color.White,
+                                    .background(if (mine) { if (famiLinkMode == "infantil") Color(0xFFF7A9D0) else Color(0xFFD8ECEF) } else Color.White,
                                         if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
                                     .padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 6.dp)
                             ) {
@@ -693,7 +711,23 @@ private fun CajumaApp(authCallback: Uri?) {
                     }
                 }
                 if (famiLinkMode == "infantil") {
-                    LazyRow(modifier = Modifier.fillMaxWidth().background(Color(0xFFFFF0D5)).padding(vertical = 7.dp),
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().background(Color(0xFFEAF9FF)).padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) {
+                        items(listOf("Hablar con Papá", "Estoy bien ❤️", "Buenas noches 🌙")) { quickText ->
+                            Button(onClick = {
+                                runTask {
+                                    api.sendMessage(selected!!.id, quickText)
+                                    messages.clear(); messages.addAll(api.loadMessages(selected!!.id))
+                                }
+                            }, enabled = !busy, shape = RoundedCornerShape(20.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF7A9D0), contentColor = Color(0xFF493047))
+                            ) { Text(quickText, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                    LazyRow(modifier = Modifier.fillMaxWidth().background(Color(0xFFFFE28A)).padding(vertical = 7.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         items(listOf("🥰", "😂", "🌈", "🦄", "🐻", "💖", "⭐", "🎉")) { sticker ->
                             Text(sticker, fontSize = 34.sp, modifier = Modifier.clickable(enabled = !busy) {
@@ -738,6 +772,22 @@ private fun CajumaApp(authCallback: Uri?) {
         }
     }
 
+
+    if (legalDialog.isNotBlank()) {
+        val isTerms = legalDialog == "terms"
+        AlertDialog(
+            onDismissRequest = { legalDialog = "" },
+            title = { Text(if (isTerms) "Términos de uso de FamiLink" else "Política de privacidad de FamiLink") },
+            text = {
+                Text(
+                    if (isTerms) "FamiLink permite la comunicación familiar mediante mensajes, fotografías y llamadas. Utiliza la aplicación de forma legal y respetuosa. No publiques contenido ilícito, amenazante o que vulnere derechos de terceros. Eres responsable de lo que compartes y de proteger tus credenciales. No utilices FamiLink para emergencias. Las funciones de comunicación requieren conexión a Internet y pueden depender de servicios externos."
+                    else "FamiLink procesa los datos necesarios para crear tu cuenta y prestar sus funciones: correo y perfil, mensajes, fotografías, datos técnicos y preferencias. La infraestructura de autenticación, base de datos y almacenamiento utiliza Supabase en la región europea configurada para el proyecto. Los mensajes y archivos compartidos son accesibles para los miembros de cada conversación; las fotos de perfil son públicas para permitir que aparezcan en los dispositivos de la familia. No compartas datos sensibles que no quieras mostrar a otros miembros. Cerrar sesión no elimina los datos almacenados. Para solicitar acceso, rectificación o supresión de datos, utiliza los canales de soporte del responsable de la aplicación."
+                )
+            },
+            confirmButton = { TextButton(onClick = { legalDialog = "" }) { Text("Cerrar") } },
+            containerColor = Color.White
+        )
+    }
 
     fullImageUrl?.let { imageUrl ->
         Dialog(onDismissRequest = { fullImageUrl = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
@@ -840,7 +890,7 @@ private fun CajumaApp(authCallback: Uri?) {
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.size(44.dp).clip(CircleShape))
                                 } else {
-                                    Box(Modifier.size(44.dp).background(Color(0xFFD8ECEF), CircleShape), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(44.dp).background(Color(0xFFFF6B6B), CircleShape), contentAlignment = Alignment.Center) {
                                         Text(member.displayName.take(1).uppercase(), color = Color(0xFF145E6E), fontWeight = FontWeight.Bold)
                                     }
                                 }
@@ -876,7 +926,7 @@ private fun FamiLinkModeSelector(displayName: String, onSelect: (String) -> Unit
         }
         Spacer(Modifier.height(18.dp))
         Text("FamiLink", color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text("Conectados siempre", color = teal, fontSize = 15.sp)
+        Text("Conectados siempre ❤️", color = teal, fontSize = 15.sp)
         Spacer(Modifier.height(10.dp))
         Text("Hola, $displayName", color = ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         Text("¿Cómo quieres entrar?", color = Color(0xFF718187), fontSize = 14.sp)
@@ -921,6 +971,9 @@ private fun CajumaHomeScreen(
     familyMembers: List<CajumaProfile>,
     currentProfile: CajumaProfile?,
     famiLinkMode: String,
+    likedMemoryIds: Set<String>,
+    memoryLikeCounts: Map<String, Int>,
+    onToggleMemoryLike: (String, String) -> Unit,
     busy: Boolean,
     notice: String,
     selectedTab: Int,
@@ -941,8 +994,8 @@ private fun CajumaHomeScreen(
     onSwitchMode: () -> Unit
 ) {
     val childMode = famiLinkMode == "infantil"
-    val teal = if (childMode) Color(0xFF00AFA8) else Color(0xFF145E6E)
-    val bg = if (childMode) Color(0xFFFFF8E8) else Color(0xFFFDFBF7)
+    val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF145E6E)
+    val bg = if (childMode) Color(0xFFEAF9FF) else Color(0xFFFDFBF7)
     val ink = if (childMode) Color(0xFF16434A) else Color(0xFF172B32)
     val muted = Color(0xFF718187)
     val tabs = listOf("Chats", "Recuerdos", "Llamadas", "Familia")
@@ -962,9 +1015,6 @@ private fun CajumaHomeScreen(
     val homeContext = LocalContext.current
     val pinnedPrefs = remember { homeContext.getSharedPreferences("cajuma_preferences", 0) }
     var pinnedChatIds by remember { mutableStateOf(pinnedPrefs.getStringSet("pinned_chat_ids", emptySet())?.toSet() ?: emptySet()) }
-    val likedMemoryIds = remember { mutableStateListOf<String>().apply {
-        addAll(pinnedPrefs.getStringSet("liked_memory_ids", emptySet()).orEmpty())
-    } }
     LaunchedEffect(notice) { if (notice.isNotBlank()) snackbar.showSnackbar(notice) }
 
     val visibleChats = conversations
@@ -990,7 +1040,7 @@ private fun CajumaHomeScreen(
                 windowInsets = WindowInsets(0.dp),
                 title = { Column {
                     Text(if (famiLinkMode == "infantil") "¡Hola, familia!" else "Conversaciones", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("FamiLink · Conectados siempre", color = Color.White.copy(alpha = .88f), fontSize = 11.sp)
+                    Text("Conectados siempre ❤️", color = Color.White.copy(alpha = .88f), fontSize = 11.sp)
                 } },
                 actions = {
                     TextButton(onClick = onSwitchMode) {
@@ -1004,7 +1054,7 @@ private fun CajumaHomeScreen(
                     }
                     Box {
                         Box(Modifier.padding(end = 4.dp).size(38.dp).clip(CircleShape)
-                            .background(Color(0xFF145E6E)).clickable { onOpenSettings() }.shadow(3.dp, CircleShape),
+                            .background(Color(0xFFFF6B6B)).clickable { onOpenSettings() }.shadow(3.dp, CircleShape),
                             contentAlignment = Alignment.Center) {
                             if (!currentProfile?.avatarUrl.isNullOrBlank()) {
                                 AsyncImage(currentProfile!!.avatarUrl, "Mi perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
@@ -1028,11 +1078,11 @@ private fun CajumaHomeScreen(
         },
         floatingActionButton = {
             if (selectedTab == 0) FloatingActionButton(
-                onClick = onNewChat, containerColor = if (childMode) Color(0xFFFF8066) else Color(0xFF145E6E), contentColor = Color.White
+                onClick = onNewChat, containerColor = if (childMode) Color(0xFFF7A9D0) else Color(0xFF145E6E), contentColor = Color.White
             ) { Icon(Icons.Rounded.AddComment, "Nuevo mensaje", modifier = Modifier.size(if (childMode) 30.dp else 24.dp)) }
         },
         bottomBar = {
-            NavigationBar(containerColor = if (childMode) Color(0xFFFFF3D7) else Color.White) {
+            NavigationBar(containerColor = if (childMode) Color(0xFFFFE8F0) else Color.White) {
                 val icons = listOf(Icons.Outlined.ChatBubble, Icons.Outlined.PhotoLibrary,
                     Icons.Outlined.Call, Icons.Outlined.Groups)
                 tabs.forEachIndexed { i, label ->
@@ -1163,8 +1213,10 @@ private fun CajumaHomeScreen(
                                     onLongClick = { selectedChatMenu = chat }
                                 ).padding(horizontal = 7.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFE2EEF0)), contentAlignment = Alignment.Center) {
-                                    Text(chat.title.take(1).uppercase(), color = teal, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFFF6B6B)), contentAlignment = Alignment.Center) {
+                                    if (chat.avatarUrl.isNotBlank()) AsyncImage(chat.avatarUrl, chat.title,
+                                        Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                                    else Text(chat.title.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(chat.title, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -1236,11 +1288,9 @@ private fun CajumaHomeScreen(
                                     Box(Modifier.fillMaxWidth().height(if (childMode) 180.dp else 150.dp).clickable { storyToView = story }) {
                                         AsyncImage(model = story.imageUrl, contentDescription = story.ownerName,
                                             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        Text(if (story.id in likedMemoryIds) "♥" else "♡", color = Color(0xFFE85D75), fontSize = 27.sp,
-                                            modifier = Modifier.align(Alignment.TopEnd).clickable {
-                                                if (story.id in likedMemoryIds) likedMemoryIds.remove(story.id) else likedMemoryIds.add(story.id)
-                                                pinnedPrefs.edit().putStringSet("liked_memory_ids", likedMemoryIds.toSet()).apply()
-                                            }.padding(8.dp))
+                                        Text(if ("story:${story.id}" in likedMemoryIds) "♥" else "♡", color = Color(0xFFE85D75), fontSize = 27.sp,
+                                            modifier = Modifier.align(Alignment.TopEnd).clickable { onToggleMemoryLike("story", story.id) }.padding(8.dp))
+                                        Text((memoryLikeCounts["story:${story.id}"] ?: 0).toString(), color = Color.White, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp))
                                     }
                                     Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                         Text(story.ownerName.ifBlank { "Familiar" }, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
@@ -1255,11 +1305,9 @@ private fun CajumaHomeScreen(
                                     Box(Modifier.fillMaxWidth().height(150.dp).clickable { storyMedia = media }) {
                                         AsyncImage(model = media.url, contentDescription = media.fileName,
                                             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        Text(if (media.id in likedMemoryIds) "♥" else "♡", color = Color(0xFFE85D75), fontSize = 27.sp,
-                                            modifier = Modifier.align(Alignment.TopEnd).clickable {
-                                                if (media.id in likedMemoryIds) likedMemoryIds.remove(media.id) else likedMemoryIds.add(media.id)
-                                                pinnedPrefs.edit().putStringSet("liked_memory_ids", likedMemoryIds.toSet()).apply()
-                                            }.padding(8.dp))
+                                        Text(if ("media:${media.id}" in likedMemoryIds) "♥" else "♡", color = Color(0xFFE85D75), fontSize = 27.sp,
+                                            modifier = Modifier.align(Alignment.TopEnd).clickable { onToggleMemoryLike("media", media.id) }.padding(8.dp))
+                                        Text((memoryLikeCounts["media:${media.id}"] ?: 0).toString(), color = Color.White, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp))
                                     }
                                     Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                                         Text(media.ownerName.ifBlank { "Familiar" }, color = ink, fontWeight = FontWeight.SemiBold,
@@ -1310,8 +1358,8 @@ private fun CajumaHomeScreen(
                                 verticalAlignment = Alignment.CenterVertically) {
                                 if (member.avatarUrl.isNotBlank()) AsyncImage(member.avatarUrl, member.displayName,
                                     Modifier.size(50.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                                else Box(Modifier.size(50.dp).background(Color(0xFFD8ECEF), CircleShape), contentAlignment = Alignment.Center) {
-                                    Text(member.displayName.take(1).uppercase(), color = teal, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                else Box(Modifier.size(50.dp).background(Color(0xFFFF6B6B), CircleShape), contentAlignment = Alignment.Center) {
+                                    Text(member.displayName.take(1).uppercase(), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(member.displayName, color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)

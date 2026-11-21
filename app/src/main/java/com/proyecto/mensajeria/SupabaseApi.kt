@@ -18,7 +18,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
-data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "")
+data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "", val avatarUrl: String = "")
 data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val imageUrl: String = "")
 data class CajumaStory(val id: String, val userId: String, val ownerName: String, val type: String, val body: String, val backgroundIndex: Int, val imageUrl: String, val createdAt: String)
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
@@ -294,12 +294,19 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val id = row.getString("id")
             val latestRows = request("/rest/v1/messages?select=body,created_at&conversation_id=eq.$id&deleted_at=is.null&order=created_at.desc&limit=1")?.optJSONArray("data") ?: JSONArray()
             val latest = latestRows.optJSONObject(0)
+            val isGroup = row.optBoolean("is_group")
+            val avatarUrl = if (isGroup) "" else {
+                val peerRows = request("/rest/v1/conversation_members?select=user_id&conversation_id=eq.$id&user_id=neq.${current.id}&limit=1")?.optJSONArray("data")
+                val peerId = peerRows?.optJSONObject(0)?.optString("user_id").orEmpty()
+                if (peerId.isBlank()) "" else request("/rest/v1/profiles?select=avatar_url&id=eq.$peerId&limit=1")?.optJSONArray("data")?.optJSONObject(0)?.optString("avatar_url").orEmpty()
+            }
             CajumaConversation(
                 id,
                 row.optString("title").ifBlank { "Conversación" },
-                row.optBoolean("is_group"),
+                isGroup,
                 latest?.optString("body").orEmpty(),
-                latest?.optString("created_at").orEmpty()
+                latest?.optString("created_at").orEmpty(),
+                avatarUrl
             )
         }
     }
@@ -421,6 +428,27 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
                 row.optString("story_type"), row.optString("body"), row.optInt("background_index"),
                 if (path.isBlank()) "" else signedMediaUrl(path), row.optString("created_at"))
         }
+    }
+
+    suspend fun loadMemoryLikeStats(): Pair<Set<String>, Map<String, Int>> = withContext(Dispatchers.IO) {
+        val current = user ?: return@withContext emptySet<String>() to emptyMap()
+        val rows = request("/rest/v1/family_memory_likes?select=target_type,target_id,user_id")?.optJSONArray("data") ?: JSONArray()
+        val mine = linkedSetOf<String>()
+        val counts = linkedMapOf<String, Int>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val key = row.optString("target_type") + ":" + row.optString("target_id")
+            counts[key] = (counts[key] ?: 0) + 1
+            if (row.optString("user_id") == current.id) mine.add(key)
+        }
+        mine to counts
+    }
+
+    suspend fun setMemoryLike(targetType: String, targetId: String, liked: Boolean) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        if (targetType !in setOf("story", "media")) throw IOException("Tipo de recuerdo no válido.")
+        if (liked) request("/rest/v1/family_memory_likes", "POST", JSONObject().put("target_type", targetType).put("target_id", targetId).put("user_id", current.id).toString(), prefer = "resolution=ignore-duplicates,return=minimal")
+        else request("/rest/v1/family_memory_likes?target_type=eq.$targetType&target_id=eq.$targetId&user_id=eq.${current.id}", "DELETE", prefer = "return=minimal")
     }
 
     suspend fun loadConversationImages(conversationId: String): List<CajumaMedia> = withContext(Dispatchers.IO) {
