@@ -1,6 +1,7 @@
 package com.proyecto.mensajeria
 
 import android.os.Bundle
+import android.util.Log
 import android.app.Activity
 import android.Manifest
 import android.media.MediaRecorder
@@ -96,6 +97,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
@@ -219,6 +222,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            Log.e("CAJUMA", "Excepción no controlada en ${thread.name}", error)
+            previousHandler?.uncaughtException(thread, error)
+        }
         authCallback = intent?.data
         pendingConversationId = intent?.getStringExtra(FamiLinkNotifications.EXTRA_CONVERSATION_ID)
         enableEdgeToEdge(
@@ -425,20 +433,30 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         if (current != null) {
             val realtime = SupabaseRealtimeListener(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY, current.accessToken)
             realtime.start { record ->
-                val senderId = record.optString("sender_id")
-                val conversationId = record.optString("conversation_id")
-                val messageId = record.optString("id")
-                if (senderId.isNotBlank() && senderId != current.id && conversationId.isNotBlank()) {
-                    if (conversationId == activeConversationId) {
-                        scope.launch {
-                            runCatching {
-                                val fresh = api.loadMessages(conversationId)
-                                messages.clear()
-                                messages.addAll(fresh)
+                scope.launch {
+                    withContext(Dispatchers.Main.immediate) {
+                        try {
+                            val senderId = record.optString("sender_id")
+                            val conversationId = record.optString("conversation_id")
+                            val messageId = record.optString("id")
+                            if (senderId.isNotBlank() && senderId != current.id && conversationId.isNotBlank()) {
+                                if (conversationId == activeConversationId) {
+                                    val fresh = api.loadMessages(conversationId)
+                                    messages.clear()
+                                    messages.addAll(fresh)
+                                    val refreshedConversations = api.loadConversations()
+                                    conversations.clear()
+                                    conversations.addAll(refreshedConversations)
+                                } else if (messageId.isNotBlank() && !cajumaPrefs.getBoolean("mute_chat_$conversationId", false)) {
+                                    FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId)
+                                    val refreshedConversations = api.loadConversations()
+                                    conversations.clear()
+                                    conversations.addAll(refreshedConversations)
+                                }
                             }
+                        } catch (e: Exception) {
+                            Log.e("CAJUMA", "Error Realtime", e)
                         }
-                    } else if (messageId.isNotBlank() && !cajumaPrefs.getBoolean("mute_chat_$conversationId", false)) {
-                        FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId)
                     }
                 }
             }
@@ -976,7 +994,7 @@ busy = busy,
                             }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(selected!!.title, color = Color(0xFF172B32), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                Text(selected!!.title, modifier = Modifier.weight(1f), color = Color(0xFF172B32), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 Text("En línea", color = Color(0xFF239B68), fontSize = 11.sp, maxLines = 1)
 
                             }
@@ -1010,68 +1028,90 @@ busy = busy,
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
                 )
-                LaunchedEffect(selected?.id, messages.size) { if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex) }
+                LaunchedEffect(selected?.id, messages.size) {
+                    try {
+                        if (messages.isNotEmpty()) chatListState.scrollToItem(messages.lastIndex)
+                    } catch (e: Exception) {
+                        Log.e("CAJUMA", "Error al desplazar la lista de mensajes", e)
+                    }
+                }
                 LaunchedEffect(selected?.id) {
                     selected?.id?.let { id ->
                         runCatching { api.markConversationRead(id) }
                         runCatching { messages.clear(); messages.addAll(api.loadMessages(id)) }
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    CajumaWallpaperCanvas(Modifier.matchParentSize(), isDarkTheme)
-                    LazyColumn(state = chatListState, modifier = Modifier.fillMaxSize().background(Color.Transparent).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-                    items(messages, key = { it.id }) { msg ->
+                Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFF3EFEA))) {
+                    LazyColumn(state = chatListState, modifier = Modifier.fillMaxSize().background(Color(0xFFF3EFEA)).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    items(messages, key = { msg -> msg.id.ifBlank { "${msg.createdAt}_${msg.hashCode()}" } }) { msg ->
                         val mine = msg.senderId == session!!.id
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                            Column(
-                                Modifier.widthIn(max = 280.dp).animateContentSize().pointerInput(msg.id) {
-                                    var horizontalDrag = 0f
-                                    detectHorizontalDragGestures(
-                                        onHorizontalDrag = { change, dragAmount -> horizontalDrag += dragAmount; change.consume() },
-                                        onDragEnd = { if (abs(horizontalDrag) > 48f) replyToMessage = msg; horizontalDrag = 0f },
-                                        onDragCancel = { horizontalDrag = 0f }
-                                    )
-                                }.combinedClickable(
-                                    onClick = { replyToMessage = msg },
-                                    onLongClick = { reactionMessage = msg }
-                                )
-                                    .then(if (mine) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp)))
-                                    .background(if (mine) { if (famiLinkMode == "infantil") Color(0xFFF7A9D0) else Color(0xFFD5F3E8) } else Color.White,
-                                        if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
-                                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize(),
+                            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                            Surface(
+                                modifier = Modifier.wrapContentWidth().widthIn(min = 72.dp, max = 275.dp)
+                                    .animateContentSize().pointerInput(msg.id) {
+                                        var horizontalDrag = 0f
+                                        detectHorizontalDragGestures(
+                                            onHorizontalDrag = { change, dragAmount -> horizontalDrag += dragAmount; change.consume() },
+                                            onDragEnd = { if (abs(horizontalDrag) > 48f) replyToMessage = msg; horizontalDrag = 0f },
+                                            onDragCancel = { horizontalDrag = 0f }
+                                        )
+                                    }.combinedClickable(
+                                        onClick = { replyToMessage = msg },
+                                        onLongClick = { reactionMessage = msg }
+                                    ),
+                                shape = if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp)
+                                    else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp),
+                                color = if (mine) Color(0xFFD9FDD3) else Color(0xFFFFFFFF),
+                                shadowElevation = 0.5.dp
                             ) {
-                                if (!mine) {
-                                    Text(msg.senderName.ifBlank {
-                                        selected!!.subtitle.removePrefix("@").ifBlank { selected!!.title }
-                                    }, color = Color(0xFF145E6E), fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 3.dp))
-                                }
-                                if (msg.messageType == "audio") {
-                                    TextButton(onClick = {
-                                        if (msg.imageUrl.isNotBlank()) runCatching {
-                                            MediaPlayer().apply { setDataSource(msg.imageUrl); setOnPreparedListener { player -> player.start() }; setOnCompletionListener { player -> player.release() }; prepareAsync() }
-                                        }.onFailure { notice = "No se pudo reproducir la nota de voz." }
-                                    }) { Text("▶ Escuchar nota de voz", color = Color(0xFF145E6E)) }
-                                }
-                                if (msg.imageUrl.isNotBlank() && msg.messageType != "audio") {
-                                    AsyncImage(model = msg.imageUrl, contentDescription = "Fotografía del chat",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp)
-                                            .clip(RoundedCornerShape(16.dp)).clickable { fullImageUrl = msg.imageUrl })
-                                }
-                                if (msg.body.isNotBlank()) Text(msg.body, color = Color(0xFF0F172A), fontSize = chatMessageFontSize)
-                                Row(Modifier.align(Alignment.End).padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(cajumaLocalMessageTime(msg.createdAt), color = Color(0xFF64748B), fontSize = 10.sp)
-                                    if (mine) Text(if (msg.isRead) "  ✓✓" else "  ✓", color = if (msg.isRead) Color(0xFF1687C9) else Color(0xFF64748B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                                messageReactions[msg.id]?.let { Text(it, fontSize = 17.sp, modifier = Modifier.align(Alignment.End).padding(top = 2.dp)) }
-                                DropdownMenu(expanded = reactionMessage?.id == msg.id, onDismissRequest = { reactionMessage = null }) {
-                                    listOf("❤️", "👍", "😂", "😮", "🙏").forEach { emoji ->
-                                        DropdownMenuItem(text = { Text(emoji, fontSize = 20.sp) }, onClick = { messageReactions[msg.id] = emoji; reactionMessage = null })
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    if (!mine && selected?.isGroup == true) {
+                                        Text(msg.senderName.ifBlank { selected?.title.orEmpty() },
+                                            color = Color(0xFF145E6E), fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 3.dp))
+                                    }
+                                    if (!msg.replyToId.isNullOrBlank()) {
+                                        Text("↳ Respuesta a un mensaje", color = Color(0xFF64748B), fontSize = 10.sp)
+                                    }
+                                    if (msg.messageType == "audio") {
+                                        TextButton(onClick = {
+                                            if (msg.imageUrl.isNotBlank()) runCatching {
+                                                MediaPlayer().apply {
+                                                    setDataSource(msg.imageUrl)
+                                                    setOnPreparedListener { player -> player.start() }
+                                                    setOnCompletionListener { player -> player.release() }
+                                                    prepareAsync()
+                                                }
+                                            }.onFailure { notice = "No se pudo reproducir la nota de voz." }
+                                        }) { Text("▶ Escuchar nota de voz", color = Color(0xFF145E6E)) }
+                                    }
+                                    if (msg.imageUrl.isNotBlank() && msg.messageType != "audio") {
+                                        AsyncImage(model = msg.imageUrl, contentDescription = "Fotografía del chat",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp)
+                                                .clip(RoundedCornerShape(12.dp)).clickable { fullImageUrl = msg.imageUrl })
+                                    }
+                                    if (msg.body.isNotBlank()) Text(msg.body, color = Color(0xFF111B21), fontSize = chatMessageFontSize)
+                                    Row(Modifier.align(Alignment.End).padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(cajumaLocalMessageTime(msg.createdAt), color = Color(0xFF64748B), fontSize = 10.sp)
+                                        if (mine) Text(if (msg.isRead) "  ✓✓" else "  ✓",
+                                            color = if (msg.isRead) Color(0xFF1687C9) else Color(0xFF64748B),
+                                            fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    messageReactions[msg.id]?.let {
+                                        Text(it, fontSize = 17.sp, modifier = Modifier.align(Alignment.End).padding(top = 2.dp))
+                                    }
+                                    DropdownMenu(expanded = reactionMessage?.id == msg.id, onDismissRequest = { reactionMessage = null }) {
+                                        listOf("❤️", "👍", "😂", "😮", "🙏").forEach { emoji ->
+                                            DropdownMenuItem(text = { Text(emoji, fontSize = 20.sp) },
+                                                onClick = { messageReactions[msg.id] = emoji; reactionMessage = null })
+                                        }
                                     }
                                 }
                             }
                         }
+                    }
                     }
                 }
                 }
@@ -1110,7 +1150,7 @@ busy = busy,
                     Text("Respondiendo: ${replyToMessage!!.body.take(70)}", modifier = Modifier.weight(1f), color = Color(0xFF145E6E), fontSize = 12.sp)
                     TextButton(onClick = { replyToMessage = null }) { Text("Cancelar") }
                 }
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().background(chatWallpaperColor).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).wrapContentHeight().navigationBarsPadding().background(Color(0xFFF3EFEA)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
                         IconButton(onClick = { launchCamera("chat") }, enabled = !busy) { Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color(0xFF145E6E)) }
@@ -1131,7 +1171,7 @@ busy = busy,
                             }
                         }, enabled = !busy) { Text(if (isRecordingVoice) "■" else "🎙", color = if (isRecordingVoice) Color.Red else Color(0xFF145E6E)) }
                         OutlinedTextField(
-                            value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f).height(46.dp),
+                            value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f).heightIn(min = 46.dp).wrapContentHeight(),
                             placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, singleLine = true, shape = CircleShape,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
