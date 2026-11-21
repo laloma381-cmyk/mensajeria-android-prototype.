@@ -25,10 +25,20 @@ class SupabaseRealtimeListener(
 ) {
     private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
     private var socket: WebSocket? = null
-    private val heartbeat = Executors.newSingleThreadScheduledExecutor()
+    private val scheduler = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var ref = 1
+    @Volatile private var stopped = false
+    @Volatile private var messageCallback: ((JSONObject) -> Unit)? = null
+    @Volatile private var heartbeatTask: java.util.concurrent.ScheduledFuture<*>? = null
 
     fun start(onNewMessage: (JSONObject) -> Unit) {
+        stopped = false
+        messageCallback = onNewMessage
+        connect()
+    }
+
+    private fun connect() {
+        if (stopped) return
         val base = projectUrl.trimEnd('/').replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
         val url = base + "/realtime/v1/websocket?apikey=" + URLEncoder.encode(anonKey, "UTF-8") + "&vsn=1.0.0"
         val request = Request.Builder().url(url).build()
@@ -43,8 +53,9 @@ class SupabaseRealtimeListener(
                 val payload = JSONObject().put("config", config).put("access_token", accessToken)
                 webSocket.send(JSONObject().put("topic", "realtime:public:messages")
                     .put("event", "phx_join").put("payload", payload).put("ref", (ref++).toString()).toString())
-                heartbeat.scheduleAtFixedRate({
-                    runCatching {
+                heartbeatTask?.cancel(false)
+                heartbeatTask = scheduler.scheduleAtFixedRate({
+                    if (!stopped) runCatching {
                         webSocket.send(JSONObject().put("topic", "phoenix").put("event", "heartbeat")
                             .put("payload", JSONObject()).put("ref", (ref++).toString()).toString())
                     }
@@ -58,21 +69,35 @@ class SupabaseRealtimeListener(
                         val payload = event.optJSONObject("payload") ?: return
                         val data = payload.optJSONObject("data") ?: return
                         val record = data.optJSONObject("record") ?: return
-                        if (record.optString("id").isNotBlank()) onNewMessage(record)
+                        if (record.optString("id").isNotBlank()) messageCallback?.invoke(record)
                     }
                 }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                // Realtime is best-effort; normal REST messaging remains available.
+                scheduleReconnect()
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                scheduleReconnect()
             }
         })
     }
 
+    private fun scheduleReconnect() {
+        if (stopped) return
+        runCatching {
+            scheduler.schedule({ if (!stopped) connect() }, 5, TimeUnit.SECONDS)
+        }
+    }
+
     fun stop() {
-        heartbeat.shutdownNow()
-        socket?.close(1000, "FamiLink screen closed")
+        stopped = true
+        heartbeatTask?.cancel(true)
+        scheduler.shutdownNow()
+        socket?.close(1000, "CAJUMA screen closed")
         socket = null
+        messageCallback = null
     }
 }
 
