@@ -262,7 +262,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
     val isDarkTheme = cajumaPrefs.getString("app_theme", "Modo Claro") == "Modo Oscuro"
     val chatWallpaperColor = if (isDarkTheme) Color(0xFF101D2E) else when (cajumaPrefs.getString("chat_wallpaper", "Claro cálido")) {
-        "Claro cálido" -> Color(0xFFF4F7FA)
+        "Claro cálido" -> Color(0xFFEFEAE2)
         "Azul suave" -> Color(0xFFF4F7FA)
         "Verde menta" -> Color(0xFFE6F3EC)
         "Blanco puro" -> Color.White
@@ -1024,7 +1024,7 @@ busy = busy,
                         val mine = msg.senderId == session!!.id
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                             Column(
-                                Modifier.widthIn(max = 300.dp).animateContentSize().pointerInput(msg.id) {
+                                Modifier.widthIn(max = 280.dp).animateContentSize().pointerInput(msg.id) {
                                     var horizontalDrag = 0f
                                     detectHorizontalDragGestures(
                                         onHorizontalDrag = { change, dragAmount -> horizontalDrag += dragAmount; change.consume() },
@@ -1038,7 +1038,7 @@ busy = busy,
                                     .then(if (mine) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp)))
                                     .background(if (mine) { if (famiLinkMode == "infantil") Color(0xFFF7A9D0) else Color(0xFFD5F3E8) } else Color.White,
                                         if (mine) RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp) else RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp))
-                                    .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 7.dp)
+                                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
                             ) {
                                 if (!mine) {
                                     Text(msg.senderName.ifBlank {
@@ -1059,7 +1059,6 @@ busy = busy,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp)
                                             .clip(RoundedCornerShape(16.dp)).clickable { fullImageUrl = msg.imageUrl })
                                 }
-                                if (msg.replyToId.isNotBlank()) Text("↪ Respuesta a un mensaje", color = Color(0xFF718187), fontSize = 10.sp)
                                 if (msg.body.isNotBlank()) Text(msg.body, color = Color(0xFF0F172A), fontSize = chatMessageFontSize)
                                 Row(Modifier.align(Alignment.End).padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(cajumaLocalMessageTime(msg.createdAt), color = Color(0xFF64748B), fontSize = 10.sp)
@@ -1111,7 +1110,7 @@ busy = busy,
                     Text("Respondiendo: ${replyToMessage!!.body.take(70)}", modifier = Modifier.weight(1f), color = Color(0xFF145E6E), fontSize = 12.sp)
                     TextButton(onClick = { replyToMessage = null }) { Text("Cancelar") }
                 }
-                Row(Modifier.fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().background(chatWallpaperColor).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
                         IconButton(onClick = { launchCamera("chat") }, enabled = !busy) { Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color(0xFF145E6E)) }
@@ -1633,7 +1632,12 @@ private fun CajumaHomeScreen(
                                 Text("+ Añadir", color = Color(0xFFE56B4D), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
-                        items(stories, key = { "story-" + it.id }) { story ->
+                        items(
+                            stories.groupBy { it.userId.ifBlank { it.ownerName } }.values
+                                .map { userStories -> userStories.sortedBy { it.createdAt } },
+                            key = { userStories -> "story-user-" + userStories.first().userId.ifBlank { userStories.first().ownerName } }
+                        ) { userStories ->
+                            val story = userStories.last()
                             Column(Modifier.width(82.dp).clickable { storyToView = story }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(70.dp).clip(CircleShape)
                                     .background(Brush.sweepGradient(listOf(Color(0xFFFF6B6B), Color(0xFFFFB74D), Color(0xFF1E8296), Color(0xFFFF6B6B)))).padding(3.dp), contentAlignment = Alignment.Center) {
@@ -1641,6 +1645,8 @@ private fun CajumaHomeScreen(
                                         if (story.type == "image" && story.imageUrl.isNotBlank()) AsyncImage(story.imageUrl, story.ownerName, Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                                         else Text(story.body, color = teal, maxLines = 3, fontSize = 9.sp)
                                     }
+                                    if (userStories.size > 1) Box(Modifier.align(Alignment.BottomEnd).size(20.dp).background(teal, CircleShape),
+                                        contentAlignment = Alignment.Center) { Text(userStories.size.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                 }
                                 Text(story.ownerName, color = ink, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
@@ -1919,7 +1925,7 @@ private fun CajumaHomeScreen(
     }
     storyToView?.let { story ->
         val progress = remember(story.id) { Animatable(0f) }
-        androidx.compose.runtime.LaunchedEffect(story.id) { progress.animateTo(1f, animationSpec = tween(7000)); storyToView = null }
+        androidx.compose.runtime.LaunchedEffect(story.id) { progress.animateTo(1f, animationSpec = tween(5000)); storyToView = null }
         Dialog(onDismissRequest = { storyToView = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                 if (story.type == "image" && story.imageUrl.isNotBlank()) AsyncImage(story.imageUrl, story.ownerName, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
