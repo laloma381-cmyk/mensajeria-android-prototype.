@@ -413,6 +413,9 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         }
     }
     val activeConversationId = selected?.id
+    LaunchedEffect(activeConversationId) {
+        muteContactNotifications = activeConversationId?.let { cajumaPrefs.getBoolean("mute_chat_$it", false) } ?: false
+    }
     DisposableEffect(session?.id, activeConversationId) {
         val current = session
         if (current != null) {
@@ -430,7 +433,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                                 messages.addAll(fresh)
                             }
                         }
-                    } else if (messageId.isNotBlank()) {
+                    } else if (messageId.isNotBlank() && !cajumaPrefs.getBoolean("mute_chat_$conversationId", false)) {
                         FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId)
                     }
                 }
@@ -1178,7 +1181,10 @@ busy = busy,
                         color = Color(0xFF475569), fontSize = 13.sp)
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Silenciar notificaciones", modifier = Modifier.weight(1f), color = Color(0xFF0F172A), fontSize = 13.sp)
-                        Switch(checked = muteContactNotifications, onCheckedChange = { muteContactNotifications = it })
+                        Switch(checked = muteContactNotifications, onCheckedChange = {
+                            muteContactNotifications = it
+                            selected?.id?.let { id -> cajumaPrefs.edit().putBoolean("mute_chat_$id", it).apply() }
+                        })
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Multimedia", "Archivos", "Enlaces").forEachIndexed { index, label ->
