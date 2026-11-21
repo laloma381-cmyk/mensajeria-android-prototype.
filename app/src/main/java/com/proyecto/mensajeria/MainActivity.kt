@@ -82,6 +82,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -481,109 +484,216 @@ private fun CajumaApp(authCallback: Uri?) {
                 if (notice.isNotBlank()) Text(notice, color = if (notice.contains("actualizada")) Mint else Color(0xFFFF8A80), fontSize = 13.sp)
             }
         } else if (session == null) {
+            val loginTeal = Color(0xFF0E5A6D)
+            val loginDark = Color(0xFF111827)
+            val loginMuted = Color(0xFF4B5563)
+            val loginBackground = Brush.verticalGradient(
+                colors = listOf(Color(0xFFDDF3F5), Color(0xFFFFFBF5), Color(0xFFFFEDE6))
+            )
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(loginBackground)
+                    .systemBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Box(Modifier.size(76.dp).background(Mint.copy(alpha = .14f), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
-                    Text("C", color = Mint, fontSize = 42.sp, fontWeight = FontWeight.Black)
-                }
-                Spacer(Modifier.height(18.dp))
-                Text("CAJUMA", color = Mint, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                Text("Conectados siempre ❤️", color = Txt, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(22.dp))
-                if (registerMode) {
-                    OutlinedTextField(displayName, { displayName = it }, Modifier.fillMaxWidth(), label = { Text("Nombre visible") }, singleLine = true)
-                    OutlinedTextField(username, { username = it.trimStart('@') }, Modifier.fillMaxWidth(), label = { Text("Nombre de usuario único") }, singleLine = true)
-                }
-                OutlinedTextField(email, { value ->
-                    email = value
-                    if (rememberSession && !registerMode) loginPrefs.edit().putString("saved_login_email", value.trim()).apply()
-                }, Modifier.fillMaxWidth(), label = { Text("Correo electrónico") }, singleLine = true)
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Contraseña") },
-                    singleLine = true,
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = if (passwordVisible) "Ocultar contraseña" else "Mostrar contraseña",
-                                tint = Mint
-                            )
-                        }
-                    }
-                )
-                if (!registerMode) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = rememberSession,
-                            onCheckedChange = { enabled ->
-                                rememberSession = enabled
-                                api.setRememberSession(enabled)
-                                if (enabled) loginPrefs.edit().putString("saved_login_email", email.trim()).apply()
-                                else loginPrefs.edit().remove("saved_login_email").apply()
-                            },
-                            colors = CheckboxDefaults.colors(checkedColor = Mint, checkmarkColor = Bg, uncheckedColor = Muted)
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text("Guardar inicio de sesión", color = Txt, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text("No tendrás que escribir tu correo y contraseña cada vez.", color = Muted, fontSize = 11.sp)
-                        }
-                    }
+                Surface(
+                    shape = CircleShape,
+                    shadowElevation = 8.dp,
+                    border = androidx.compose.foundation.BorderStroke(3.dp, Color.White),
+                    modifier = Modifier.size(104.dp)
+                ) {
+                    Image(
+                        painter = androidx.compose.ui.res.painterResource(id = R.mipmap.ic_launcher_foreground),
+                        contentDescription = "Logo familiar CAJUMA",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
                 Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = {
-                        runTask {
-                            if (email.isBlank() || password.length < 6) throw IllegalArgumentException("Introduce un correo y una contraseña de al menos 6 caracteres.")
-                            if (registerMode) {
-                                if (displayName.isBlank() || username.isBlank()) throw IllegalArgumentException("Completa el nombre y el usuario.")
-                                notice = api.signUp(email, password, displayName, username)
-                                if (api.user != null) session = api.user
-                            } else {
-                                api.signIn(email, password)
-                                if (rememberSession) loginPrefs.edit().putString("saved_login_email", email.trim()).apply()
-                                session = api.user
+                Text("CAJUMA", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 2.sp, color = loginTeal)
+                Spacer(Modifier.height(4.dp))
+                Text("Conectados siempre ❤️", fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold, color = loginDark)
+                Spacer(Modifier.height(22.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color.White,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (registerMode) {
+                            OutlinedTextField(
+                                value = displayName, onValueChange = { displayName = it },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("Nombre visible", color = loginMuted) },
+                                singleLine = true, shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = loginDark, unfocusedTextColor = loginDark,
+                                    focusedContainerColor = Color(0xFFF9FAFB), unfocusedContainerColor = Color(0xFFF9FAFB),
+                                    focusedBorderColor = loginTeal, unfocusedBorderColor = Color(0xFF9CA3AF),
+                                    focusedLabelColor = loginTeal, unfocusedLabelColor = loginMuted, cursorColor = loginTeal
+                                )
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = username, onValueChange = { username = it.trimStart('@') },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("Nombre de usuario único", color = loginMuted) },
+                                singleLine = true, shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = loginDark, unfocusedTextColor = loginDark,
+                                    focusedContainerColor = Color(0xFFF9FAFB), unfocusedContainerColor = Color(0xFFF9FAFB),
+                                    focusedBorderColor = loginTeal, unfocusedBorderColor = Color(0xFF9CA3AF),
+                                    focusedLabelColor = loginTeal, unfocusedLabelColor = loginMuted, cursorColor = loginTeal
+                                )
+                            )
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = { value ->
+                                email = value
+                                if (rememberSession && !registerMode) loginPrefs.edit().putString("saved_login_email", value.trim()).apply()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Correo electrónico", color = loginMuted) },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = loginDark, unfocusedTextColor = loginDark,
+                                focusedContainerColor = Color(0xFFF9FAFB), unfocusedContainerColor = Color(0xFFF9FAFB),
+                                focusedBorderColor = loginTeal, unfocusedBorderColor = Color(0xFF9CA3AF),
+                                focusedLabelColor = loginTeal, unfocusedLabelColor = loginMuted, cursorColor = loginTeal
+                            )
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = password, onValueChange = { password = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Contraseña", color = loginMuted) },
+                            singleLine = true,
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                            trailingIcon = {
+                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Icon(
+                                        imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                        contentDescription = "Mostrar u ocultar contraseña",
+                                        tint = loginTeal
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = loginDark, unfocusedTextColor = loginDark,
+                                focusedContainerColor = Color(0xFFF9FAFB), unfocusedContainerColor = Color(0xFFF9FAFB),
+                                focusedBorderColor = loginTeal, unfocusedBorderColor = Color(0xFF9CA3AF),
+                                focusedLabelColor = loginTeal, unfocusedLabelColor = loginMuted, cursorColor = loginTeal
+                            )
+                        )
+                        if (!registerMode) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    rememberSession = !rememberSession
+                                    api.setRememberSession(rememberSession)
+                                    if (rememberSession) loginPrefs.edit().putString("saved_login_email", email.trim()).apply()
+                                    else loginPrefs.edit().remove("saved_login_email").apply()
+                                }
+                            ) {
+                                Checkbox(
+                                    checked = rememberSession,
+                                    onCheckedChange = { enabled ->
+                                        rememberSession = enabled
+                                        api.setRememberSession(enabled)
+                                        if (enabled) loginPrefs.edit().putString("saved_login_email", email.trim()).apply()
+                                        else loginPrefs.edit().remove("saved_login_email").apply()
+                                    },
+                                    colors = CheckboxDefaults.colors(checkedColor = loginTeal)
+                                )
+                                Column(Modifier.padding(start = 4.dp)) {
+                                    Text("Guardar inicio de sesión", fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp, color = loginDark)
+                                    Text("Entra directo sin escribir tus datos cada vez",
+                                        fontSize = 12.sp, color = loginMuted)
+                                }
                             }
                         }
-                    },
-                    Modifier.fillMaxWidth().height(50.dp),
-                    enabled = !busy,
-                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg)
-                ) { Text(if (busy) "Conectando…" else if (registerMode) "Crear cuenta" else "Iniciar sesión", fontWeight = FontWeight.Bold) }
-                if (!registerMode) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(api.googleOAuthUrl()))) }
-                            .onFailure { notice = "No se pudo abrir Google: " + (it.message ?: "error") }
-                    }, modifier = Modifier.fillMaxWidth().height(50.dp), enabled = !busy,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = Color(0xFF263238))) {
-                        Text("G   Continuar con Google", fontWeight = FontWeight.SemiBold)
+                        if (notice.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Surface(color = if (notice.startsWith("Cuenta creada") || notice.contains("correctamente")) Color(0xFFE6F4EA) else Color(0xFFFEE2E2),
+                                shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Text(notice, color = if (notice.startsWith("Cuenta creada") || notice.contains("correctamente")) Color(0xFF166534) else Color(0xFFB91C1C),
+                                    fontSize = 13.sp, modifier = Modifier.padding(10.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Button(
+                            onClick = {
+                                runTask {
+                                    if (email.isBlank() || password.length < 6) throw IllegalArgumentException("Introduce un correo y una contraseña de al menos 6 caracteres.")
+                                    if (registerMode) {
+                                        if (displayName.isBlank() || username.isBlank()) throw IllegalArgumentException("Completa el nombre y el usuario.")
+                                        notice = api.signUp(email, password, displayName, username)
+                                        if (api.user != null) session = api.user
+                                    } else {
+                                        api.signIn(email, password)
+                                        if (rememberSession) loginPrefs.edit().putString("saved_login_email", email.trim()).apply()
+                                        session = api.user
+                                    }
+                                }
+                            },
+                            enabled = !busy,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = loginTeal),
+                            modifier = Modifier.fillMaxWidth().height(52.dp)
+                        ) {
+                            if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                            else Text(if (registerMode) "Crear cuenta" else "Iniciar sesión",
+                                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                        if (!registerMode) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(api.googleOAuthUrl()))) }
+                                        .onFailure { notice = "No se pudo abrir Google: " + (it.message ?: "error") }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(50.dp),
+                                enabled = !busy, shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = loginDark)
+                            ) { Text("G   Continuar con Google", fontWeight = FontWeight.SemiBold) }
+                        }
+                        TextButton(onClick = { registerMode = !registerMode; notice = "" }) {
+                            Text(if (registerMode) "Ya tengo cuenta · Iniciar sesión" else "Crear una cuenta nueva", color = loginTeal)
+                        }
+                        if (!registerMode) {
+                            TextButton(
+                                onClick = {
+                                    runTask {
+                                        if (email.isBlank()) throw IllegalArgumentException("Escribe primero tu correo electrónico.")
+                                        api.requestPasswordRecovery(email)
+                                        notice = "Te hemos enviado un enlace. Abre el correo en este móvil y pulsa Restablecer contraseña."
+                                    }
+                                },
+                                enabled = !busy
+                            ) { Text("¿Has olvidado tu contraseña?", color = loginTeal) }
+                        }
                     }
                 }
-                TextButton(onClick = { registerMode = !registerMode; notice = "" }) {
-                    Text(if (registerMode) "Ya tengo cuenta · Iniciar sesión" else "Crear una cuenta nueva", color = Mint)
-                }
-                if (!registerMode) {
-                    TextButton(
-                        onClick = {
-                            runTask {
-                                if (email.isBlank()) throw IllegalArgumentException("Escribe primero tu correo electrónico.")
-                                api.requestPasswordRecovery(email)
-                                notice = "Te hemos enviado un enlace. Abre el correo en este móvil y pulsa Restablecer contraseña."
-                            }
-                        },
-                        enabled = !busy
-                    ) { Text("¿Has olvidado tu contraseña?", color = Mint) }
-                }
-                if (notice.isNotBlank()) Text(notice, color = if (notice.startsWith("Cuenta creada")) Mint else Color(0xFFFF8A80), fontSize = 13.sp)
-                Text("Las cuentas y los mensajes se gestionan en Supabase.", color = Muted, fontSize = 11.sp)
+                Spacer(Modifier.height(12.dp))
+                Text("Las cuentas y los mensajes se gestionan de forma segura.",
+                    color = loginMuted, fontSize = 11.sp)
             }
         } else if (famiLinkMode.isBlank() && session != null) {
             CAJUMAModeSelector(
