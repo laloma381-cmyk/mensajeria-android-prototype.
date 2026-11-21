@@ -144,9 +144,9 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             true
         } catch (e: Exception) {
             val message = e.message.orEmpty()
-            val refreshRejected = message.contains("Error de servidor (400)") ||
-                message.contains("Error de servidor (401)") ||
-                message.contains("Error de servidor (403)")
+            val refreshRejected = Regex("HTTP (400|401|403)").containsMatchIn(message) ||
+                message.contains("invalid refresh token", ignoreCase = true) ||
+                message.contains("refresh token not found", ignoreCase = true)
             if (refreshRejected) {
                 user = null
                 sessionStore.clear()
