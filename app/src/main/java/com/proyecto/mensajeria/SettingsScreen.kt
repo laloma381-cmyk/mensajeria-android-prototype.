@@ -44,9 +44,9 @@ import coil.imageLoader
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-private val SettingsTeal = Color(0xFF145E6E)
-private val SettingsMuted = Color(0xFF718187)
-private val SettingsInk = Color(0xFF172B32)
+private val SettingsTeal = Color(0xFF36A9F5)
+private val SettingsMuted = Color(0xFFB7C7D8)
+private val SettingsInk = Color(0xFFFFFFFF)
 
 private fun cleanRingtoneTitle(context: Context, uriValue: String): String {
     if (uriValue.isBlank()) return "Predeterminado"
@@ -165,15 +165,15 @@ fun CajumaSettingsScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFFFDFBF7))) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0D1B2A))) {
         TopAppBar(
             title = { Text("Ajustes", color = Color.White, fontWeight = FontWeight.Bold) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color.White) } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = SettingsTeal)
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF0D1B2A))
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B263B)), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(104.dp).clip(CircleShape).background(SettingsTeal).clickable { showPhotoSource = true },
                         contentAlignment = Alignment.Center) {
@@ -187,7 +187,7 @@ fun CajumaSettingsScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre visible") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                        singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(color = Color.White), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = Color(0xFF72C7D5), unfocusedLabelColor = Color(0xFFB7C7D8), cursorColor = Color(0xFF72C7D5), focusedBorderColor = Color(0xFF36A9F5), unfocusedBorderColor = Color(0xFF60758D)))
                     Text(email, color = SettingsMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     OutlinedTextField(value = status, onValueChange = { status = it }, label = { Text("Estado / Info") },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -209,7 +209,7 @@ fun CajumaSettingsScreen(
                             busy = false
                         }
                     }, enabled = !busy && name.isNotBlank(), modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF145E6E))) { Text("Guardar perfil") }
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF36A9F5), contentColor = Color.White)) { Text("Guardar perfil", color = Color.White) }
                 }
             }
 
@@ -261,6 +261,33 @@ fun CajumaSettingsScreen(
                 SettingsValue("Aplicación", "CAJUMA")
                 val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "No disponible" }
                 SettingsValue("Versión", version)
+            }
+
+            SettingsSection("Cuenta", Icons.Default.Person) {
+                SettingsValue("Correo electrónico", email)
+                SettingsAction("Sesiones y dispositivos", "Gestiona esta sesión") { notice = "La sesión activa está protegida en este dispositivo." }
+            }
+            SettingsSection("Llamadas", Icons.Default.Notifications) {
+                SettingsToggle("Sonido de llamadas", callSound) { callSound = it; syncPreferences() }
+                SettingsValue("Videollamadas", "Jitsi · cajuma-")
+            }
+            SettingsSection("Estados", Icons.Default.Info) {
+                SettingsValue("Visibilidad", "Solo contactos aceptados")
+                SettingsValue("Duración", "24 horas")
+            }
+            SettingsSection("Idioma", Icons.Default.Info) {
+                SettingsValue("Idioma de la aplicación", "Español")
+            }
+            SettingsSection("Dispositivos y sesiones", Icons.Default.Lock) {
+                SettingsValue("Dispositivo actual", android.os.Build.MODEL)
+                SettingsAction("Cerrar sesión en este teléfono", "Salir de CAJUMA") { confirmLogout = true }
+            }
+            SettingsSection("Ayuda", Icons.Default.Info) {
+                SettingsValue("Soporte", "Ayuda y preguntas frecuentes")
+            }
+            SettingsSection("Acerca de", Icons.Default.Info) {
+                SettingsValue("Nombre", "CAJUMA")
+                SettingsValue("Lema", "Conectados siempre ❤️")
             }
 
             Button(onClick = { confirmLogout = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
@@ -322,7 +349,7 @@ fun CajumaSettingsScreen(
 
 @Composable
 private fun SettingsSection(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B263B)), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, tint = SettingsTeal)
@@ -348,8 +375,8 @@ private fun SettingsChoice(title: String, selected: String, options: List<String
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Text(title, color = SettingsInk, fontSize = 13.sp)
         Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(selected, modifier = Modifier.weight(1f)); Text("⌄")
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                Text(selected, color = Color.White, modifier = Modifier.weight(1f)); Text("⌄", color = Color.White)
             }
             DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { expanded = false; onSelect(option) }) }
@@ -363,7 +390,7 @@ private fun SettingsAction(title: String, detail: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(title, color = SettingsInk, fontSize = 14.sp); Text(detail, color = SettingsMuted, fontSize = 11.sp) }
-        Text("›", color = SettingsTeal, fontSize = 24.sp)
+        Text("›", color = Color(0xFF36A9F5), fontSize = 24.sp)
     }
 }
 

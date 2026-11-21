@@ -1400,7 +1400,7 @@ private fun CajumaHomeScreen(
     val ink = if (childMode) Color(0xFF16434A) else Color(0xFFF2F6FC)
     val muted = if (childMode) Color(0xFF718187) else Color(0xFF9AADC1)
     val panel = if (childMode) Color.White else Color(0xFF17283D)
-    val tabs = listOf("Chats", "Estados", "Llamadas", "Contactos", "Ajustes")
+    val tabs = listOf("Chats", "Llamadas", "Estados", "Contactos", "Ajustes")
     var searchVisible by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
@@ -1485,30 +1485,28 @@ private fun CajumaHomeScreen(
                 onClick = onNewChat, containerColor = if (childMode) Color(0xFFF7A9D0) else Color(0xFF145E6E), contentColor = Color.White
             ) { Icon(Icons.Rounded.AddComment, "Nuevo mensaje", modifier = Modifier.size(if (childMode) 30.dp else 24.dp)) }
         },
-        bottomBar = {
-            NavigationBar(containerColor = if (childMode) Color(0xFFFFE8F0) else Color(0xFF0E2030)) {
-                val icons = listOf(Icons.Outlined.ChatBubble, Icons.Outlined.PhotoLibrary,
-                    Icons.Outlined.Call, Icons.Outlined.Groups, Icons.Default.Person)
-                tabs.forEachIndexed { i, label ->
-                    NavigationBarItem(
-                        selected = selectedTab == i, onClick = { if (i == 4) onOpenSettings() else onTabSelected(i) },
-                        icon = { Icon(icons[i], label) }, label = { Text(label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = teal, selectedTextColor = teal,
-                            indicatorColor = if (childMode) Color(0xFFE2EEF0) else Color(0xFF1D3B59),
-                            unselectedIconColor = muted, unselectedTextColor = muted
-                        )
-                    )
-                }
-            }
-        },
         snackbarHost = {
             SnackbarHost(snackbar) { data ->
                 Snackbar(snackbarData = data, containerColor = Color(0xFF183B43), contentColor = Color.White)
             }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).background(bg)) {
+        Row(Modifier.fillMaxSize().padding(padding).background(bg)) {
+            CajumaSidebar(
+                profile = currentProfile,
+                selectedTab = selectedTab,
+                childMode = childMode,
+                onTabSelected = onTabSelected,
+                onOpenSettings = onOpenSettings,
+                onToggleTheme = {
+                    val prefs = homeContext.getSharedPreferences("cajuma_preferences", 0)
+                    val next = if (prefs.getString("app_theme", "Modo Oscuro") == "Modo Oscuro") "Modo Claro" else "Modo Oscuro"
+                    prefs.edit().putString("app_theme", next).apply()
+                    (homeContext as? Activity)?.recreate()
+                },
+                onSwitchMode = onSwitchMode
+            )
+            Column(Modifier.weight(1f).fillMaxHeight().background(bg)) {
             if (searchVisible && selectedTab == 0) {
                 OutlinedTextField(
                     value = searchText, onValueChange = { searchText = it },
@@ -1795,6 +1793,8 @@ private fun CajumaHomeScreen(
             }
         }
     }
+        }
+    }
 
     if (composeStory) {
         Dialog(onDismissRequest = { composeStory = false }) {
@@ -1885,3 +1885,65 @@ private fun CajumaHomeScreen(
         )
     }
 }
+
+@Composable
+private fun CajumaSidebar(
+    profile: CajumaProfile?,
+    selectedTab: Int,
+    childMode: Boolean,
+    onTabSelected: (Int) -> Unit,
+    onOpenSettings: () -> Unit,
+    onToggleTheme: () -> Unit,
+    onSwitchMode: () -> Unit
+) {
+    val railBg = if (childMode) Color(0xFFFFE8F0) else Color(0xFF0D1B2A)
+    val active = if (childMode) Color(0xFFB34F86) else Color(0xFF36A9F5)
+    val inactive = if (childMode) Color(0xFF815E79) else Color(0xFF9AADC1)
+    val name = profile?.displayName?.ifBlank { "Mi perfil" } ?: "Mi perfil"
+    Column(
+        Modifier.width(76.dp).fillMaxHeight().background(railBg).padding(horizontal = 5.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(active), contentAlignment = Alignment.Center) {
+            Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+            if (!profile?.avatarUrl.isNullOrBlank()) AsyncImage(profile!!.avatarUrl, "Mi avatar", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+            Box(Modifier.align(Alignment.BottomEnd).size(11.dp).clip(CircleShape).background(Color(0xFF35C46A)).border(1.dp, railBg, CircleShape))
+        }
+        Text(name, color = if (childMode) Color(0xFF713D69) else Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text("En línea", color = Color(0xFF35C46A), fontSize = 8.sp)
+        Spacer(Modifier.height(18.dp))
+        val entries = listOf(
+            Triple("Chats", 0, Icons.Outlined.ChatBubble),
+            Triple("Llamadas", 2, Icons.Outlined.Call),
+            Triple("Estados", 1, Icons.Outlined.PhotoLibrary),
+            Triple("Contactos", 3, Icons.Outlined.Groups),
+            Triple("Ajustes", 4, Icons.Default.Person)
+        )
+        entries.forEach { (label, tab, icon) ->
+            val selected = if (tab == 4) false else selectedTab == tab
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (selected) active.copy(alpha = .20f) else Color.Transparent)
+                    .clickable { if (tab == 4) onOpenSettings() else onTabSelected(tab) }.padding(vertical = 9.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(icon, label, tint = if (selected) active else inactive, modifier = Modifier.size(21.dp))
+                Text(label, color = if (selected) active else inactive, fontSize = 8.sp, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text("Modo oscuro", color = inactive, fontSize = 8.sp, maxLines = 1)
+        Switch(
+            checked = !childMode,
+            onCheckedChange = { onToggleTheme() },
+            modifier = Modifier.height(30.dp).width(48.dp),
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = active)
+        )
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onSwitchMode).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("🧒", fontSize = 16.sp)
+            Text("Modo", color = inactive, fontSize = 8.sp)
+            Text("Infantil", color = inactive, fontSize = 8.sp)
+        }
+    }
+}
+
