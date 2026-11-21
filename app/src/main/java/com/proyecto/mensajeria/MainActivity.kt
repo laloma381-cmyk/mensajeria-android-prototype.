@@ -1894,6 +1894,8 @@ private fun CajumaHomeScreen(
 
 }
 
+}
+
 @Composable
 private fun CajumaSidebar(
     profile: CajumaProfile?,
