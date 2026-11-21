@@ -882,13 +882,18 @@ busy = busy,
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
                 )
-                LaunchedEffect(selected?.id, messages.size) { if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex) }\n                LaunchedEffect(selected?.id) { selected?.id?.let { id -> runCatching { api.markConversationRead(id) } } }\n                LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                LaunchedEffect(selected?.id, messages.size) { if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex) }\n                LaunchedEffect(selected?.id) {
+                    selected?.id?.let { id ->
+                        runCatching { api.markConversationRead(id) }
+                        runCatching { messages.clear(); messages.addAll(api.loadMessages(id)) }
+                    }
+                }\n                LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth().background(chatWallpaperColor).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(messages, key = { it.id }) { msg ->
                         val mine = msg.senderId == session!!.id
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                             Column(
                                 Modifier.widthIn(max = 300.dp).combinedClickable(
-                                    onClick = {},
+                                    onClick = { replyToMessage = msg },
                                     onLongClick = { if (mine) messageToDelete = msg }
                                 )
                                     .then(if (mine) Modifier else Modifier.shadow(2.dp, RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp)))
@@ -908,9 +913,12 @@ busy = busy,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp)
                                             .clip(RoundedCornerShape(16.dp)).clickable { fullImageUrl = msg.imageUrl })
                                 }
+                                if (msg.replyToId.isNotBlank()) Text("↪ Respuesta a un mensaje", color = Color(0xFF718187), fontSize = 10.sp)
                                 if (msg.body.isNotBlank()) Text(msg.body, color = Color(0xFF172B32), fontSize = chatMessageFontSize)
-                                Text(msg.createdAt.substringAfter("T", "").take(5), color = Color(0xFF718187),
-                                    fontSize = 10.sp, modifier = Modifier.align(Alignment.End).padding(top = 3.dp))
+                                Row(Modifier.align(Alignment.End).padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(msg.createdAt.substringAfter("T", "").take(5), color = Color(0xFF718187), fontSize = 10.sp)
+                                    if (mine) Text(if (msg.isRead) "  ✓✓" else "  ✓", color = if (msg.isRead) Color(0xFF1687C9) else Color(0xFF718187), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -964,8 +972,9 @@ busy = busy,
                     IconButton(enabled = messageDraft.isNotBlank() && !busy, onClick = {
                         val text = messageDraft.trim(); messageDraft = ""
                         runTask {
-                            val sent = api.sendMessage(selected!!.id, text)
+                            val sent = api.sendMessage(selected!!.id, text, replyToMessage?.id)
                             messages.add(sent)
+                            replyToMessage = null
                             conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = text) else chat }
                         }
                     }) {
