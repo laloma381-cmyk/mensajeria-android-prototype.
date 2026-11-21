@@ -447,12 +447,20 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
                 }
             }
         }.getOrDefault(emptyMap())
+        val currentUser = user?.id.orEmpty()
+        val peerReadAt = if (currentUser.isBlank()) "" else runCatching {
+            val peerRows = request("/rest/v1/conversation_members?select=last_read_at&conversation_id=eq.$conversationId&user_id=neq.$currentUser&last_read_at=not.is.null&order=last_read_at.desc&limit=1")?.optJSONArray("data") ?: JSONArray()
+            peerRows.optJSONObject(0)?.optString("last_read_at").orEmpty()
+        }.getOrDefault("")
         (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             val senderId = row.optString("sender_id")
+            val createdAt = row.optString("created_at")
             CajumaMessage(
-                row.getString("id"), senderId, row.optString("body"), row.optString("created_at"),
-                imageUrl = "", senderName = senderNames[senderId].orEmpty(), mediaPath = row.optString("media_path")
+                row.getString("id"), senderId, row.optString("body"), createdAt,
+                imageUrl = "", senderName = senderNames[senderId].orEmpty(), mediaPath = row.optString("media_path"),
+                replyToId = row.optString("reply_to_id"), messageType = row.optString("message_type", "text"),
+                isRead = senderId == currentUser && peerReadAt.isNotBlank() && peerReadAt >= createdAt
             )
         }
     }
@@ -477,9 +485,16 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         if (removed == 0) throw IOException("Supabase no ha eliminado la conversación. Comprueba los permisos de tu cuenta.")
     }
 
-    suspend fun sendMessage(conversationId: String, body: String): CajumaMessage = withContext(Dispatchers.IO) {
+    suspend fun markConversationRead(conversationId: String) = withContext(Dispatchers.IO) {
+        val current = user ?: return@withContext
+        request("/rest/v1/conversation_members?conversation_id=eq.$conversationId&user_id=eq.${current.id}", "PATCH",
+            JSONObject().put("last_read_at", java.time.Instant.now().toString()).toString(), prefer = "return=minimal")
+    }
+
+    suspend fun sendMessage(conversationId: String, body: String, replyToId: String? = null): CajumaMessage = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión de nuevo.")
         val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id).put("body", body.trim())
+        if (!replyToId.isNullOrBlank()) payload.put("reply_to_id", replyToId)
         val result = request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=representation")
         val row = result?.optJSONArray("data")?.optJSONObject(0)
             ?: throw IOException("El mensaje se envió, pero el servidor no devolvió su confirmación.")
