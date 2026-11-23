@@ -360,7 +360,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var fullImageUrl by remember { mutableStateOf<String?>(null) }
     var registerMode by remember { mutableStateOf(false) }
     var showNewChat by remember { mutableStateOf(false) }
-    var phoneContacts by remember { mutableStateOf<List<CajumaDeviceContact>>(emptyList()) }
     var matchedPhoneContacts by remember { mutableStateOf<List<CajumaMatchedDeviceContact>>(emptyList()) }
     var unmatchedPhoneContacts by remember { mutableStateOf<List<CajumaDeviceContact>>(emptyList()) }
     var isSyncingContacts by remember { mutableStateOf(false) }
@@ -420,7 +419,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         isSyncingContacts = true
         try {
             val loaded = withContext(Dispatchers.IO) { loadCajumaPhoneContacts(context) }
-            phoneContacts = loaded
             val identifiers = loaded.flatMap { contact ->
                 contact.phones.mapNotNull { raw -> runCatching { normalizeCajumaPhone(raw) }.getOrNull() } +
                     contact.emails.map { it.trim().lowercase() }.filter { it.contains("@") }
