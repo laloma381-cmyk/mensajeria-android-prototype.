@@ -9,7 +9,7 @@ on:
     branches: [ "main" ]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: cajuma-android-${{ github.ref }}
@@ -138,10 +138,23 @@ jobs:
           "$APKSIGNER_PATH" verify --print-certs "$APK_PATH"
           sha256sum "$APK_PATH"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.signing.outputs.artifact_name }}
-          path: ${{ steps.signing.outputs.apk_path }}
-          if-no-files-found: error
-          retention-days: 14
+      - name: Publish signed APK as GitHub Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_PATH: ${{ steps.signing.outputs.apk_path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="cajuma-build-${GITHUB_SHA:0:12}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$APK_PATH" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "CAJUMA Android Release ${GITHUB_SHA:0:7}" \
+              --notes "APK Release firmado con el keystore permanente de CAJUMA. La firma se verificó con apksigner en GitHub Actions." \
+              --prerelease
+          fi
+          RELEASE_URL="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
+          echo "APK publicado en: $RELEASE_URL"
+          echo "release_url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
