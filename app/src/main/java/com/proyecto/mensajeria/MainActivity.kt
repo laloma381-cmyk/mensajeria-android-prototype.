@@ -308,7 +308,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
     val api = remember { SupabaseApi(context, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) }
     val scope = rememberCoroutineScope()
-    var session by remember { mutableStateOf<CajumaUser?>(null) }
+    var session by remember { mutableStateOf(api.restoreCachedSession()) }
     var currentProfile by remember { mutableStateOf<CajumaProfile?>(null) }
     var acceptedTerms by remember {
         mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getBoolean("terms_accepted_v1", false))
@@ -321,6 +321,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var muteContactNotifications by remember { mutableStateOf(false) }
     var contactProfileTab by remember { mutableStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
+    var showAdminPanel by remember { mutableStateOf(false) }
     var pendingMemoryUri by remember { mutableStateOf<Uri?>(null) }
     var showMemoryDestination by remember { mutableStateOf(false) }
     val conversations = remember { mutableStateListOf<CajumaConversation>() }
@@ -368,7 +369,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
     val searchResults = remember { mutableStateListOf<CajumaProfile>() }
     var homeTab by remember { mutableStateOf(0) }
-    var famiLinkMode by remember { mutableStateOf(cajumaPrefs.getString("familink_mode", "").orEmpty()) }
+    var famiLinkMode by remember { mutableStateOf(cajumaPrefs.getString("familink_mode", if (api.user != null) "adulto" else "").orEmpty()) }
     var likedMemoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var memoryLikeCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
@@ -588,11 +589,11 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
 
     LaunchedEffect(Unit) {
         if (authCallback == null) {
-            busy = true
+            // A cached encrypted session has already opened the chat UI synchronously.
+            // Validate/refresh it here without returning to the login screen during startup.
             runCatching { api.restoreSavedSession() }
-                .onSuccess { restored -> if (restored) session = api.user }
+                .onSuccess { restored -> if (restored || api.user != null) session = api.user }
                 .onFailure { notice = friendlyCajumaError(it) }
-            busy = false
         }
     }
 
@@ -1017,13 +1018,17 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     famiLinkMode = mode
                 }
             )
+        } else if (selected == null && showAdminPanel && currentProfile?.isAdmin == true) {
+            CajumaOwnerAdminScreen(api = api, onBack = { showAdminPanel = false })
         } else if (selected == null && showSettings) {
             CajumaSettingsScreen(
                 api = api, profile = currentProfile, email = session?.email.orEmpty(),
                 onBack = { showSettings = false },
                 onProfileUpdated = { currentProfile = it },
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; showSettings = false; conversations.clear(); familyMembers.clear() } } },
-                onThemeChanged = { (context as? Activity)?.recreate() }
+                onThemeChanged = { (context as? Activity)?.recreate() },
+                isAdmin = currentProfile?.isAdmin == true,
+                onOpenAdmin = { if (currentProfile?.isAdmin == true) showAdminPanel = true }
             )
         } else if (selected == null && openingConversationId != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Cargando chat...", color = Color(0xFF718187)) }
