@@ -22,8 +22,25 @@ data class CajumaConversation(val id: String, val title: String, val isGroup: Bo
 data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val imageUrl: String = "", val senderName: String = "", val mediaPath: String = "", val replyToId: String = "", val messageType: String = "text", val isRead: Boolean = false)
 data class CajumaStory(val id: String, val userId: String, val ownerName: String, val type: String, val body: String, val backgroundIndex: Int, val imageUrl: String, val createdAt: String)
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
-data class CajumaProfile(val id: String, val username: String, val displayName: String, val avatarUrl: String)
+data class CajumaProfile(
+    val id: String, val username: String, val displayName: String, val avatarUrl: String,
+    val email: String = "", val phone: String = ""
+)
+data class CajumaDirectoryMatch(val profile: CajumaProfile, val matchedIdentifier: String)
 data class CajumaContactRequest(val id: String, val requesterId: String, val username: String, val displayName: String, val avatarUrl: String, val createdAt: String)
+
+fun normalizeCajumaPhone(raw: String): String {
+    val trimmed = raw.trim()
+    val digits = trimmed.filter { it.isDigit() }
+    if (digits.length !in 7..15) throw IOException("Introduce un número de teléfono válido con prefijo internacional.")
+    return when {
+        trimmed.startsWith("00") -> "+${digits.drop(2)}"
+        trimmed.startsWith("+") -> "+$digits"
+        digits.length == 9 -> "+34$digits"
+        digits.length == 11 && digits.startsWith("34") -> "+$digits"
+        else -> "+$digits"
+    }
+}
 
 class SupabaseApi(context: Context, private val projectUrl: String, private val anonKey: String) {
     private val appContext = context.applicationContext
@@ -96,9 +113,12 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         }
     }
 
-    suspend fun signUp(email: String, password: String, displayName: String, username: String): String = withContext(Dispatchers.IO) {
-        val payload = JSONObject().put("email", email.trim()).put("password", password)
-            .put("data", JSONObject().put("display_name", displayName.trim()).put("username", username.trim().removePrefix("@")))
+    suspend fun signUp(email: String, password: String, displayName: String, username: String, phone: String = ""): String = withContext(Dispatchers.IO) {
+        val normalizedPhone = phone.trim().takeIf { it.isNotBlank() }?.let(::normalizeCajumaPhone)
+        val metadata = JSONObject().put("display_name", displayName.trim()).put("username", username.trim().removePrefix("@"))
+        if (normalizedPhone != null) metadata.put("phone", normalizedPhone)
+        val payload = JSONObject().put("email", email.trim().lowercase()).put("password", password)
+            .put("data", metadata)
         val redirect = java.net.URLEncoder.encode("cajuma://auth-callback", "UTF-8")
         val result = request("/auth/v1/signup?redirect_to=$redirect", "POST", payload.toString(), token = null)
         val session = result?.optJSONObject("session")
@@ -275,7 +295,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun loadMyProfile(): CajumaProfile? = withContext(Dispatchers.IO) {
         val current = user ?: return@withContext null
-        val rows = request("/rest/v1/profiles?select=id,username,display_name,avatar_url&id=eq.${current.id}&limit=1")?.optJSONArray("data") ?: JSONArray()
+        val rows = request("/rest/v1/profiles?select=id,username,display_name,avatar_url,email,phone&id=eq.${current.id}&limit=1")?.optJSONArray("data") ?: JSONArray()
         if (rows.length() == 0) return@withContext null
         val row = rows.getJSONObject(0)
         val username = row.optString("username")
@@ -283,7 +303,9 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             row.optString("id", current.id),
             username,
             row.optString("display_name").ifBlank { username.ifBlank { current.email.substringBefore("@") } },
-            row.optString("avatar_url")
+            row.optString("avatar_url"),
+            row.optString("email").ifBlank { current.email },
+            row.optString("phone")
         )
     }
 
@@ -339,7 +361,39 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val rows = request("/rest/v1/rpc/search_profiles", "POST", JSONObject().put("search_text", term).toString())?.optJSONArray("data") ?: JSONArray()
         (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
-            CajumaProfile(row.optString("id"), row.optString("username"), row.optString("display_name").ifBlank { row.optString("username") }, row.optString("avatar_url"))
+            CajumaProfile(row.optString("id"), row.optString("username"),
+                row.optString("display_name").ifBlank { row.optString("username") }, row.optString("avatar_url"))
+        }
+    }
+
+    suspend fun searchContacts(query: String): List<CajumaProfile> = withContext(Dispatchers.IO) {
+        val value = query.trim()
+        if (value.isBlank()) throw IOException("Escribe un teléfono, correo o @usuario.")
+        val looksLikeEmail = value.contains("@") && value.substringAfter("@").contains(".")
+        val looksLikePhone = value.any { it.isDigit() } && value.all { it.isDigit() || it in "+ -()." }
+        if (looksLikeEmail || looksLikePhone) {
+            val rows = request("/rest/v1/rpc/find_user_by_phone_or_email", "POST",
+                JSONObject().put("p_identifier", value).toString())?.optJSONArray("data") ?: JSONArray()
+            (0 until rows.length()).map { i ->
+                val row = rows.getJSONObject(i)
+                CajumaProfile(row.optString("id"), row.optString("username"),
+                    row.optString("display_name").ifBlank { row.optString("username") }, row.optString("avatar_url"))
+            }
+        } else searchProfiles(value)
+    }
+
+    suspend fun findUsersByPhoneOrEmail(identifiers: List<String>): List<CajumaDirectoryMatch> = withContext(Dispatchers.IO) {
+        if (identifiers.isEmpty()) return@withContext emptyList()
+        val rows = request("/rest/v1/rpc/find_user_by_phone_or_email", "POST",
+            JSONObject().put("p_identifiers", JSONArray(identifiers.distinct())).toString())?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).mapNotNull { i ->
+            val row = rows.getJSONObject(i)
+            val id = row.optString("id")
+            if (id.isBlank()) null else CajumaDirectoryMatch(
+                CajumaProfile(id, row.optString("username"),
+                    row.optString("display_name").ifBlank { row.optString("username") }, row.optString("avatar_url")),
+                row.optString("matched_identifier")
+            )
         }
     }
 
@@ -350,11 +404,15 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     suspend fun sendContactRequest(username: String) = withContext(Dispatchers.IO) {
-        val current = user ?: throw IOException("Inicia sesión de nuevo.")
         val target = searchProfiles(username).firstOrNull { it.username.equals(username.trim().removePrefix("@"), true) }
             ?: throw IOException("No se ha encontrado ese nombre de usuario.")
-        if (target.id == current.id) throw IOException("No puedes enviarte una solicitud a ti mismo.")
-        request("/rest/v1/rpc/create_contact_request", "POST", JSONObject().put("p_recipient_id", target.id).toString())
+        sendContactRequestToUser(target.id)
+    }
+
+    suspend fun sendContactRequestToUser(userId: String) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        if (userId.isBlank() || userId == current.id) throw IOException("No puedes enviarte una solicitud a ti mismo.")
+        request("/rest/v1/rpc/create_contact_request", "POST", JSONObject().put("p_recipient_id", userId).toString())
     }
 
     suspend fun loadIncomingContactRequests(): List<CajumaContactRequest> = withContext(Dispatchers.IO) {
@@ -688,14 +746,17 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
 
-    suspend fun updateProfile(displayName: String, status: String, avatarUrl: String? = null) = withContext(Dispatchers.IO) {
+    suspend fun updateProfile(displayName: String, status: String, phone: String = "", avatarUrl: String? = null) = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión de nuevo.")
         val name = displayName.trim()
         if (name.isBlank()) throw IOException("El nombre no puede estar vacío.")
+        val normalizedPhone = phone.trim().takeIf { it.isNotBlank() }?.let(::normalizeCajumaPhone)
         val metadata = JSONObject().put("display_name", name).put("status", status.trim())
+        if (normalizedPhone != null) metadata.put("phone", normalizedPhone)
         if (avatarUrl != null) metadata.put("avatar_url", avatarUrl)
         request("/auth/v1/user", "PUT", JSONObject().put("data", metadata).toString())
         val profile = JSONObject().put("display_name", name)
+            .put("phone", normalizedPhone ?: JSONObject.NULL)
         if (avatarUrl != null) profile.put("avatar_url", avatarUrl)
         request("/rest/v1/profiles?id=eq.${current.id}", "PATCH", profile.toString(), prefer = "return=minimal")
     }
