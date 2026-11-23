@@ -93,6 +93,7 @@ fun CajumaSettingsScreen(
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var confirmLogout by remember { mutableStateOf(false) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
     var profileUri by remember { mutableStateOf<Uri?>(null) }
     var avatarUrl by remember(profile?.avatarUrl) {
@@ -313,6 +314,7 @@ fun CajumaSettingsScreen(
             SettingsSection("Cuenta", Icons.Default.Person) {
                 SettingsValue("Correo electrónico", email)
                 SettingsAction("Sesiones y dispositivos", "Gestiona esta sesión") { notice = "La sesión activa está protegida en este dispositivo." }
+                SettingsAction("Eliminar mi cuenta y mis datos", "Borrado permanente de CAJUMA") { confirmDeleteAccount = true }
             }
             if (isAdmin) {
                 SettingsSection("Administración del propietario", Icons.Default.Lock) {
@@ -393,6 +395,22 @@ fun CajumaSettingsScreen(
                 .onFailure { notice = "No se pudo limpiar toda la caché: ${it.message}" }
         }) { Text("Limpiar", color = Color(0xFFB3261E)) } },
         dismissButton = { TextButton(onClick = { confirmClearCache = false }) { Text("Cancelar") } }
+    )
+    if (confirmDeleteAccount) AlertDialog(
+        onDismissRequest = { confirmDeleteAccount = false },
+        title = { Text("Eliminar mi cuenta y mis datos") },
+        text = { Text("Esta acción es permanente. Se eliminará tu cuenta y los datos asociados. No podrás recuperar tus conversaciones ni tu perfil.") },
+        confirmButton = { TextButton(enabled = !busy, onClick = {
+            confirmDeleteAccount = false
+            scope.launch {
+                busy = true
+                runCatching { api.deleteMyAccount() }
+                    .onSuccess { notice = "Cuenta eliminada."; onSignOut() }
+                    .onFailure { notice = it.message ?: "No se pudo eliminar la cuenta." }
+                busy = false
+            }
+        }) { Text("Eliminar definitivamente", color = Color(0xFFB3261E)) } },
+        dismissButton = { TextButton(onClick = { confirmDeleteAccount = false }) { Text("Cancelar") } }
     )
     if (confirmLogout) AlertDialog(
         onDismissRequest = { confirmLogout = false },
