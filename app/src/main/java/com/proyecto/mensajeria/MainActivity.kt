@@ -1822,7 +1822,7 @@ private fun CajumaHomeScreen(
                             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize().shadow(2.dp, RoundedCornerShape(18.dp))
                                 .background(panel, RoundedCornerShape(18.dp))
                                 .combinedClickable(
-                                    onClick = { onOpenChat(chat) },
+                                    onClick = { onOpenChat(chat.id) },
                                     onLongClick = { selectedChatMenu = chat }
                                 ).padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
@@ -1941,7 +1941,7 @@ private fun CajumaHomeScreen(
                             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(panel,
                                 RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(chat.title, color = ink, modifier = Modifier.weight(1f))
-                                IconButton(onClick = { onOpenChat(chat) }) { Icon(Icons.Outlined.Call, "Abrir llamada", tint = teal) }
+                                IconButton(onClick = { onOpenChat(chat.id) }) { Icon(Icons.Outlined.Call, "Abrir llamada", tint = teal) }
                             }
                         }
                     }
