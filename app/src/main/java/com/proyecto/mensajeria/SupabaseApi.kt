@@ -369,7 +369,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     suspend fun searchContacts(query: String): List<CajumaProfile> = withContext(Dispatchers.IO) {
         val value = query.trim()
         if (value.isBlank()) throw IOException("Escribe un teléfono, correo o @usuario.")
-        val looksLikeEmail = value.contains("@")
+        val looksLikeEmail = value.contains("@") && !value.startsWith("@")
         val looksLikePhone = value.any { it.isDigit() } && value.all { it.isDigit() || it in "+ -()." }
         if (looksLikeEmail || looksLikePhone) {
             val rows = request("/rest/v1/rpc/find_user_by_phone_or_email", "POST",
@@ -756,7 +756,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         if (name.isBlank()) throw IOException("El nombre no puede estar vacío.")
         val normalizedPhone = phone.trim().takeIf { it.isNotBlank() }?.let(::normalizeCajumaPhone)
         val metadata = JSONObject().put("display_name", name).put("status", status.trim())
-        if (normalizedPhone != null) metadata.put("phone", normalizedPhone)
+        metadata.put("phone", normalizedPhone ?: JSONObject.NULL)
         if (avatarUrl != null) metadata.put("avatar_url", avatarUrl)
         request("/auth/v1/user", "PUT", JSONObject().put("data", metadata).toString())
         val profile = JSONObject().put("display_name", name)
