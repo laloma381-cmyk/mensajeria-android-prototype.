@@ -149,28 +149,47 @@ private fun cajumaLocalMessageTime(value: String): String {
     }.getOrElse { value.substringAfter("T", "").take(5) }
 }
 
-private fun loadCajumaPhoneContacts(context: android.content.Context): List<Pair<String, String>> {
-    val results = linkedMapOf<String, Pair<String, String>>()
-    val projection = arrayOf(
-        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-        ContactsContract.CommonDataKinds.Phone.NUMBER
-    )
+private data class CajumaDeviceContact(val contactId: String, val name: String, val phones: List<String>, val emails: List<String>)
+private data class CajumaMatchedDeviceContact(val contact: CajumaDeviceContact, val profile: CajumaProfile, val matchedIdentifier: String)
+private data class MutableCajumaDeviceContact(var name: String = "Contacto", val phones: MutableSet<String> = linkedSetOf(), val emails: MutableSet<String> = linkedSetOf())
+
+private fun loadCajumaPhoneContacts(context: android.content.Context): List<CajumaDeviceContact> {
+    val results = linkedMapOf<String, MutableCajumaDeviceContact>()
     runCatching {
-        context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            projection, null, null,
-            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
-        )?.use { cursor ->
+        val phoneProjection = arrayOf(ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+        context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, phoneProjection, null, null,
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")?.use { cursor ->
+            val idIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
             val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            val valueIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
             while (cursor.moveToNext()) {
-                val name = cursor.getString(nameIndex).orEmpty().ifBlank { "Contacto" }
-                val number = cursor.getString(numberIndex).orEmpty().trim()
-                if (number.isNotBlank()) results.putIfAbsent(number, name to number)
+                val id = cursor.getString(idIndex).orEmpty()
+                val value = cursor.getString(valueIndex).orEmpty().trim()
+                if (id.isBlank() || value.isBlank()) continue
+                val entry = results.getOrPut(id) { MutableCajumaDeviceContact() }
+                entry.name = cursor.getString(nameIndex).orEmpty().ifBlank { entry.name }
+                entry.phones.add(value)
+            }
+        }
+        val emailProjection = arrayOf(ContactsContract.CommonDataKinds.Email.CONTACT_ID, ContactsContract.CommonDataKinds.Email.DISPLAY_NAME, ContactsContract.CommonDataKinds.Email.ADDRESS)
+        context.contentResolver.query(ContactsContract.CommonDataKinds.Email.CONTENT_URI, emailProjection, null, null,
+            ContactsContract.CommonDataKinds.Email.DISPLAY_NAME + " ASC")?.use { cursor ->
+            val idIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Email.CONTACT_ID)
+            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Email.DISPLAY_NAME)
+            val valueIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Email.ADDRESS)
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(idIndex).orEmpty()
+                val value = cursor.getString(valueIndex).orEmpty().trim()
+                if (id.isBlank() || value.isBlank()) continue
+                val entry = results.getOrPut(id) { MutableCajumaDeviceContact() }
+                entry.name = cursor.getString(nameIndex).orEmpty().ifBlank { entry.name }
+                entry.emails.add(value)
             }
         }
     }
-    return results.values.toList()
+    return results.map { (id, value) ->
+        CajumaDeviceContact(id, value.name.ifBlank { "Contacto" }, value.phones.toList(), value.emails.toList())
+    }.filter { it.phones.isNotEmpty() || it.emails.isNotEmpty() }
 }
 
 private val Bg = Color(0xFFFDFBF7)
@@ -319,6 +338,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var confirmNewPassword by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
+    var registrationPhone by remember { mutableStateOf("") }
     var newUsername by remember { mutableStateOf("") }
     var messageDraft by remember { mutableStateOf("") }
     var replyToMessage by remember { mutableStateOf<CajumaMessage?>(null) }
@@ -340,7 +360,10 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var fullImageUrl by remember { mutableStateOf<String?>(null) }
     var registerMode by remember { mutableStateOf(false) }
     var showNewChat by remember { mutableStateOf(false) }
-    var phoneContacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var phoneContacts by remember { mutableStateOf<List<CajumaDeviceContact>>(emptyList()) }
+    var matchedPhoneContacts by remember { mutableStateOf<List<CajumaMatchedDeviceContact>>(emptyList()) }
+    var unmatchedPhoneContacts by remember { mutableStateOf<List<CajumaDeviceContact>>(emptyList()) }
+    var isSyncingContacts by remember { mutableStateOf(false) }
     var showPhoneContacts by remember { mutableStateOf(false) }
     val familyMembers = remember { mutableStateListOf<CajumaProfile>() }
     val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
@@ -391,6 +414,48 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             try { task() } catch (e: Exception) { notice = friendlyCajumaError(e) }
             finally { busy = false }
         }
+    }
+
+    suspend fun refreshPhoneContacts() {
+        isSyncingContacts = true
+        try {
+            val loaded = withContext(Dispatchers.IO) { loadCajumaPhoneContacts(context) }
+            phoneContacts = loaded
+            val identifiers = loaded.flatMap { contact ->
+                contact.phones.mapNotNull { raw -> runCatching { normalizeCajumaPhone(raw) }.getOrNull() } +
+                    contact.emails.map { it.trim().lowercase() }.filter { it.contains("@") }
+            }.distinct()
+            val matches = api.findUsersByPhoneOrEmail(identifiers)
+            val byIdentifier = matches.associateBy { it.matchedIdentifier }
+            val matched = mutableListOf<CajumaMatchedDeviceContact>()
+            val unmatched = mutableListOf<CajumaDeviceContact>()
+            loaded.forEach { contact ->
+                val keys = contact.phones.mapNotNull { raw -> runCatching { normalizeCajumaPhone(raw) }.getOrNull() } +
+                    contact.emails.map { it.trim().lowercase() }
+                val match = keys.firstNotNullOfOrNull { byIdentifier[it] }
+                if (match != null) {
+                    if (matched.none { it.profile.id == match.profile.id }) matched.add(CajumaMatchedDeviceContact(contact, match.profile, match.matchedIdentifier))
+                } else unmatched.add(contact)
+            }
+            matchedPhoneContacts = matched
+            unmatchedPhoneContacts = unmatched
+            notice = "Agenda sincronizada: ${matched.size} cuenta(s) en CAJUMA y ${unmatched.size} invitación(es) pendiente(s)."
+        } finally { isSyncingContacts = false }
+    }
+
+    fun searchCajumaDirectory(query: String) {
+        runTask { searchResults.clear(); searchResults.addAll(api.searchContacts(query)) }
+    }
+
+    fun inviteCajumaContact(contact: CajumaDeviceContact) {
+        val shareText = "Hola ${contact.name}, te invito a unirte a CAJUMA, la aplicación de comunicación familiar. Podrás encontrarme por mi teléfono, correo o @usuario."
+        val invite = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Invitación a CAJUMA")
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        runCatching { context.startActivity(Intent.createChooser(invite, "Invitar a CAJUMA")) }
+            .onFailure { notice = "No se pudo abrir el menú para compartir." }
     }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -467,17 +532,11 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         else notice = "Debes permitir el micrófono para grabar notas de voz."
     }
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            phoneContacts = loadCajumaPhoneContacts(context)
-            notice = if (phoneContacts.isEmpty()) "La agenda no contiene teléfonos disponibles." else ""
-        } else notice = "Sin permiso de contactos no se puede mostrar la agenda del teléfono."
+        if (granted) runTask { refreshPhoneContacts() }
+        else notice = "Sin permiso de contactos no se puede sincronizar la agenda del teléfono."
     }
     LaunchedEffect(showNewChat) {
-        if (showNewChat) {
-            if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-                phoneContacts = loadCajumaPhoneContacts(context)
-            } else contactsPermission.launch(Manifest.permission.READ_CONTACTS)
-        } else showPhoneContacts = false
+        if (!showNewChat) showPhoneContacts = false
     }
     LaunchedEffect(session?.id) {
         if (session != null && android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -802,6 +861,22 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                                 )
                             )
                             Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = registrationPhone, onValueChange = { registrationPhone = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Número de teléfono (opcional)", color = loginMuted) },
+                                placeholder = { Text("+34 600 123 456", color = loginMuted) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = loginDark, unfocusedTextColor = loginDark,
+                                    focusedContainerColor = Color(0xFFF9FAFB), unfocusedContainerColor = Color(0xFFF9FAFB),
+                                    focusedBorderColor = loginTeal, unfocusedBorderColor = Color(0xFF9CA3AF),
+                                    focusedLabelColor = loginTeal, unfocusedLabelColor = loginMuted, cursorColor = loginTeal
+                                )
+                            )
+                            Spacer(Modifier.height(10.dp))
                         }
                         OutlinedTextField(
                             value = email,
@@ -885,7 +960,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                                     if (email.isBlank() || password.length < 6) throw IllegalArgumentException("Introduce un correo y una contraseña de al menos 6 caracteres.")
                                     if (registerMode) {
                                         if (displayName.isBlank() || username.isBlank()) throw IllegalArgumentException("Completa el nombre y el usuario.")
-                                        notice = api.signUp(email, password, displayName, username)
+                                        notice = api.signUp(email, password, displayName, username, registrationPhone)
                                         if (api.user != null) session = api.user
                                     } else {
                                         api.signIn(email, password)
