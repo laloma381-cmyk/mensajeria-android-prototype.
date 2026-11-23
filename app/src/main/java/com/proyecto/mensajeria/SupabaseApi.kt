@@ -24,9 +24,22 @@ data class CajumaStory(val id: String, val userId: String, val ownerName: String
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
 data class CajumaProfile(
     val id: String, val username: String, val displayName: String, val avatarUrl: String,
-    val email: String = "", val phone: String = ""
+    val email: String = "", val phone: String = "", val isAdmin: Boolean = false
 )
 data class CajumaDirectoryMatch(val profile: CajumaProfile, val matchedIdentifier: String)
+data class CajumaAdminUser(
+    val id: String, val email: String, val username: String, val displayName: String,
+    val avatarUrl: String, val phone: String, val createdAt: String,
+    val lastSignInAt: String, val isSuspended: Boolean
+)
+data class CajumaAdminReport(
+    val id: String, val reporterName: String, val reportedName: String,
+    val reason: String, val status: String, val createdAt: String, val adminNote: String
+)
+data class CajumaAdminOverview(
+    val reports: List<CajumaAdminReport>, val totalUsers: Int, val activeUsers: Int,
+    val suspendedUsers: Int, val totalMessages: Int, val openReports: Int
+)
 data class CajumaContactRequest(val id: String, val requesterId: String, val username: String, val displayName: String, val avatarUrl: String, val createdAt: String)
 
 fun normalizeCajumaPhone(raw: String): String {
@@ -51,6 +64,13 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         private set
 
     fun setRememberSession(enabled: Boolean) = sessionStore.setRememberSession(enabled)
+
+    /** Reads the encrypted Android Keystore session synchronously before Compose draws its first frame. */
+    fun restoreCachedSession(): CajumaUser? {
+        val cached = sessionStore.read()
+        if (cached != null) user = cached
+        return cached
+    }
 
     private fun tokenExpiresSoon(token: String): Boolean = try {
         val parts = token.split(".")
@@ -295,7 +315,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun loadMyProfile(): CajumaProfile? = withContext(Dispatchers.IO) {
         val current = user ?: return@withContext null
-        val rows = request("/rest/v1/profiles?select=id,username,display_name,avatar_url,email,phone&id=eq.${current.id}&limit=1")?.optJSONArray("data") ?: JSONArray()
+        val rows = request("/rest/v1/profiles?select=id,username,display_name,avatar_url,email,phone,is_admin&id=eq.${current.id}&limit=1")?.optJSONArray("data") ?: JSONArray()
         if (rows.length() == 0) return@withContext null
         val row = rows.getJSONObject(0)
         val username = row.optString("username")
@@ -305,7 +325,8 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             row.optString("display_name").ifBlank { username.ifBlank { current.email.substringBefore("@") } },
             row.optString("avatar_url"),
             row.optString("email").ifBlank { current.email },
-            row.optString("phone")
+            row.optString("phone"),
+            row.optBoolean("is_admin", false)
         )
     }
 
@@ -804,6 +825,55 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     suspend fun savePreferences(values: JSONObject) = withContext(Dispatchers.IO) {
         if (user == null) throw IOException("Inicia sesión de nuevo.")
         request("/auth/v1/user", "PUT", JSONObject().put("data", JSONObject().put("cajuma_preferences", values)).toString())
+    }
+
+
+    suspend fun adminListUsers(): List<CajumaAdminUser> = withContext(Dispatchers.IO) {
+        val rows = request("/rest/v1/rpc/admin_list_users", "POST", "{}")?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            CajumaAdminUser(
+                row.optString("user_id"), row.optString("email"), row.optString("username"),
+                row.optString("display_name"), row.optString("avatar_url"), row.optString("phone"),
+                row.optString("created_at"), row.optString("last_sign_in_at"), row.optBoolean("is_suspended")
+            )
+        }
+    }
+
+    suspend fun adminToggleUserStatus(userId: String, suspended: Boolean) = withContext(Dispatchers.IO) {
+        request("/rest/v1/rpc/admin_toggle_user_status", "POST",
+            JSONObject().put("p_user_id", userId).put("p_is_suspended", suspended).toString())
+    }
+
+    suspend fun adminSendPasswordReset(userId: String) = withContext(Dispatchers.IO) {
+        val result = request("/rest/v1/rpc/admin_send_password_reset", "POST",
+            JSONObject().put("p_user_id", userId).toString())
+        val email = result?.optString("data").orEmpty().ifBlank { result?.optString("result").orEmpty() }
+        if (email.isBlank() || email == "null") throw IOException("No se pudo obtener el correo del usuario.")
+        requestPasswordRecovery(email)
+    }
+
+    suspend fun adminDeleteUser(userId: String) = withContext(Dispatchers.IO) {
+        request("/rest/v1/rpc/admin_delete_user", "POST", JSONObject().put("p_user_id", userId).toString())
+    }
+
+    suspend fun adminGetReports(): CajumaAdminOverview = withContext(Dispatchers.IO) {
+        val result = request("/rest/v1/rpc/admin_get_reports", "POST", "{}")
+            ?: throw IOException("Supabase no devolvió el resumen de administración.")
+        val data = result.optJSONObject("data") ?: result
+        val rows = data.optJSONArray("reports") ?: JSONArray()
+        val reports = (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            CajumaAdminReport(
+                row.optString("id"), row.optString("reporter_name"), row.optString("reported_name"),
+                row.optString("reason"), row.optString("status"), row.optString("created_at"),
+                row.optString("admin_note")
+            )
+        }
+        CajumaAdminOverview(
+            reports, data.optInt("total_users"), data.optInt("active_users"),
+            data.optInt("suspended_users"), data.optInt("total_messages"), data.optInt("open_reports")
+        )
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
