@@ -1703,7 +1703,7 @@ busy = busy,
                                         conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
                                         selected = chat; showNewChat = false
                                     } }) { Text("Abrir chat") }
-                                } else TextButton(onClick = { runTask { api.sendContactRequestToUser(match.profile.id); notice = "Solicitud enviada." } }) { Text("Enviar solicitud") }
+                                } else TextButton(onClick = { runTask { api.sendContactRequestToUser(match.profile.id); notice = "Solicitud enviada." } }) { Text("Enviar solicitud de contacto") }
                             }
                         }
                         Text("Invitar a CAJUMA", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
@@ -1758,7 +1758,7 @@ busy = busy,
                                     api.sendContactRequestToUser(result.id)
                                     searchResults.removeAll { it.id == result.id }
                                     notice = "Solicitud enviada a @${result.username}."
-                                } }, enabled = !busy) { Text("Enviar solicitud") }
+                                } }, enabled = !busy) { Text("Enviar solicitud de contacto") }
                             }
                         }
                     }
@@ -2280,7 +2280,7 @@ private fun CajumaHomeScreen(
                                 if (familyMembers.any { it.id == result.id }) {
                                     TextButton(onClick = { onFamilyChat(result) }, enabled = !busy) { Text("Abrir chat") }
                                 } else {
-                                    TextButton(onClick = { onSendContactRequest(result) }, enabled = !busy) { Text("Enviar solicitud") }
+                                    TextButton(onClick = { onSendContactRequest(result) }, enabled = !busy) { Text("Enviar solicitud de contacto") }
                                 }
                             }
                         }
@@ -2300,7 +2300,7 @@ private fun CajumaHomeScreen(
                                 if (familyMembers.any { it.id == match.profile.id }) {
                                     TextButton(onClick = { onFamilyChat(match.profile) }, enabled = !busy) { Text("Abrir chat") }
                                 } else {
-                                    TextButton(onClick = { onSendContactRequest(match.profile) }, enabled = !busy) { Text("Enviar solicitud") }
+                                    TextButton(onClick = { onSendContactRequest(match.profile) }, enabled = !busy) { Text("Enviar solicitud de contacto") }
                                 }
                             }
                         }
