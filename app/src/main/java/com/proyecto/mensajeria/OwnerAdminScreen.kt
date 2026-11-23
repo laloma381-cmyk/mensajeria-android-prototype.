@@ -144,13 +144,13 @@ fun CajumaOwnerAdminScreen(api: SupabaseApi, onBack: () -> Unit) {
                         item {
                             Text("ACTIVIDAD GENERAL", color = AdminMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                                AdminStat("Usuarios", stats?.totalUsers ?: users.size)
-                                AdminStat("Activos", stats?.activeUsers ?: 0)
-                                AdminStat("Bloqueados", stats?.suspendedUsers ?: 0)
+                                AdminStat("Usuarios", stats?.totalUsers ?: users.size, Modifier.weight(1f))
+                                AdminStat("Activos", stats?.activeUsers ?: 0, Modifier.weight(1f))
+                                AdminStat("Bloqueados", stats?.suspendedUsers ?: 0, Modifier.weight(1f))
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                                AdminStat("Mensajes", stats?.totalMessages ?: 0)
-                                AdminStat("Denuncias abiertas", stats?.openReports ?: 0)
+                                AdminStat("Mensajes", stats?.totalMessages ?: 0, Modifier.weight(1f))
+                                AdminStat("Denuncias abiertas", stats?.openReports ?: 0, Modifier.weight(1f))
                             }
                             Text("DENUNCIAS RECIBIDAS", color = AdminMuted, fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
@@ -249,8 +249,8 @@ private fun AdminUserCard(
 }
 
 @Composable
-private fun AdminStat(title: String, value: Int) {
-    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = AdminPanel), shape = RoundedCornerShape(12.dp)) {
+private fun AdminStat(title: String, value: Int, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = AdminPanel), shape = RoundedCornerShape(12.dp)) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text(value.toString(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(title, color = AdminMuted, fontSize = 10.sp)
