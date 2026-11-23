@@ -1690,8 +1690,8 @@ busy = busy,
                         if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
                             runTask { refreshPhoneContacts() }
                         } else contactsPermission.launch(Manifest.permission.READ_CONTACTS)
-                    }, modifier = Modifier.fillMaxWidth(), enabled = !contactsSyncing) {
-                        Text(if (contactsSyncing) "Sincronizando agenda..." else "Sincronizar agenda del teléfono")
+                    }, modifier = Modifier.fillMaxWidth(), enabled = !isSyncingContacts) {
+                        Text(if (isSyncingContacts) "Sincronizando agenda..." else "Sincronizar agenda del teléfono")
                     }
                     if (showPhoneContacts) {
                         Text("Ya están en CAJUMA", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
