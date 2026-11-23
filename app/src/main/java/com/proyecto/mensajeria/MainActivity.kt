@@ -334,6 +334,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
     var pendingImageFile by remember { mutableStateOf<File?>(null) }
     var pendingImageCaption by remember { mutableStateOf("") }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     val chatListState = rememberLazyListState()
     var messageToDelete by remember { mutableStateOf<CajumaMessage?>(null) }
     var fullImageUrl by remember { mutableStateOf<String?>(null) }
@@ -403,7 +404,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     // Captura real con la cámara del dispositivo mediante FileProvider.
     var cameraPurpose by remember { mutableStateOf("story") }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val uri = pendingCameraUri
         if (saved && uri != null) {
