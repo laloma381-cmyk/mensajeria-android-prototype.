@@ -1055,6 +1055,22 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 },
 busy = busy,
                 notice = notice,
+                directoryResults = searchResults,
+                matchedDeviceContacts = matchedPhoneContacts,
+                unmatchedDeviceContacts = unmatchedPhoneContacts,
+                contactsSyncing = isSyncingContacts,
+                onSearchDirectory = { searchCajumaDirectory(it) },
+                onSendContactRequest = { profile -> runTask {
+                    api.sendContactRequestToUser(profile.id)
+                    searchResults.removeAll { it.id == profile.id }
+                    notice = "Solicitud enviada a @${profile.username}."
+                } },
+                onSyncDeviceContacts = {
+                    if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                        runTask { refreshPhoneContacts() }
+                    } else contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                },
+                onInviteDeviceContact = { inviteCajumaContact(it) },
                 selectedTab = homeTab,
                 onTabSelected = { homeTab = it },
                 onOpenSettings = { showSettings = true },
@@ -1666,30 +1682,45 @@ busy = busy,
                             unfocusedContainerColor = Color.White
                         )
                     )
-                    OutlinedButton(onClick = { showPhoneContacts = !showPhoneContacts }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (showPhoneContacts) "Ocultar agenda del teléfono" else "Abrir agenda del teléfono")
+                    OutlinedButton(onClick = {
+                        showPhoneContacts = true
+                        if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                            runTask { refreshPhoneContacts() }
+                        } else contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                    }, modifier = Modifier.fillMaxWidth(), enabled = !contactsSyncing) {
+                        Text(if (contactsSyncing) "Sincronizando agenda..." else "Sincronizar agenda del teléfono")
                     }
                     if (showPhoneContacts) {
-                        Text("Invitar desde tu agenda (los contactos permanecen en este dispositivo)", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                        if (phoneContacts.isEmpty()) Text("No hay contactos con número disponible o falta el permiso.", color = Color(0xFF718187), fontSize = 12.sp)
-                        else LazyColumn(Modifier.heightIn(max = 180.dp)) {
-                            items(phoneContacts.take(40), key = { it.second }) { contact ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(contact.first, color = Color(0xFF172B32), fontSize = 13.sp)
-                                        Text(contact.second, color = Color(0xFF718187), fontSize = 11.sp)
-                                    }
-                                    TextButton(onClick = {
-                                        val invite = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(contact.second)))
-                                            .putExtra("sms_body", "Te invito a unirte a CAJUMA, la aplicación de comunicación familiar. Busca CAJUMA en Google Play cuando esté disponible.")
-                                        runCatching { context.startActivity(Intent.createChooser(invite, "Enviar invitación CAJUMA")) }
-                                            .onFailure { notice = "No hay una aplicación de SMS disponible." }
-                                    }) { Text("Invitar") }
+                        Text("Ya están en CAJUMA", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        if (matchedPhoneContacts.isEmpty()) Text("Todavía no hay coincidencias.", color = Color(0xFF718187), fontSize = 12.sp)
+                        matchedPhoneContacts.take(20).forEach { match ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(match.contact.name, color = Color(0xFF172B32), fontSize = 13.sp)
+                                    Text("@${match.profile.username}", color = Color(0xFF718187), fontSize = 11.sp)
                                 }
+                                if (familyMembers.any { it.id == match.profile.id }) {
+                                    TextButton(onClick = { runTask {
+                                        val chat = api.createDirectConversation(match.profile.username)
+                                        conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
+                                        selected = chat; showNewChat = false
+                                    } }) { Text("Abrir chat") }
+                                } else TextButton(onClick = { runTask { api.sendContactRequestToUser(match.profile.id); notice = "Solicitud enviada." } }) { Text("Enviar solicitud") }
+                            }
+                        }
+                        Text("Invitar a CAJUMA", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                        if (unmatchedPhoneContacts.isEmpty()) Text("No hay contactos pendientes de invitación.", color = Color(0xFF718187), fontSize = 12.sp)
+                        unmatchedPhoneContacts.take(20).forEach { contact ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(contact.name, color = Color(0xFF172B32), fontSize = 13.sp)
+                                    Text(contact.phones.firstOrNull() ?: contact.emails.firstOrNull().orEmpty(), color = Color(0xFF718187), fontSize = 10.sp, maxLines = 1)
+                                }
+                                TextButton(onClick = { inviteCajumaContact(contact) }) { Text("Invitar") }
                             }
                         }
                     }
-                    Button(onClick = { runTask { searchResults.clear(); searchResults.addAll(api.searchProfiles(newUsername)) } },
+                    Button(onClick = { runTask { searchResults.clear(); searchResults.addAll(api.searchContacts(newUsername)) } },
                         enabled = !busy && newUsername.trim().length >= 3, modifier = Modifier.fillMaxWidth()) { Text("Buscar e invitar") }
                     if (contactRequests.isNotEmpty()) {
                         Text("Solicitudes recibidas", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
@@ -1719,11 +1750,17 @@ busy = busy,
                                     Text(result.displayName, color = Color(0xFF172B32), fontWeight = FontWeight.SemiBold)
                                     Text("@${result.username}", color = Color(0xFF718187), fontSize = 12.sp)
                                 }
-                                TextButton(onClick = { runTask {
-                                    api.sendContactRequest(result.username)
+                                if (familyMembers.any { it.id == result.id }) {
+                                    TextButton(onClick = { runTask {
+                                        val chat = api.createDirectConversation(result.username)
+                                        conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
+                                        selected = chat; showNewChat = false
+                                    } }, enabled = !busy) { Text("Abrir chat") }
+                                } else TextButton(onClick = { runTask {
+                                    api.sendContactRequestToUser(result.id)
                                     searchResults.removeAll { it.id == result.id }
                                     notice = "Solicitud enviada a @${result.username}."
-                                } }, enabled = !busy) { Text("Solicitar") }
+                                } }, enabled = !busy) { Text("Enviar solicitud") }
                             }
                         }
                     }
@@ -1834,6 +1871,14 @@ private fun CajumaHomeScreen(
     galleryImages: List<CajumaMedia>,
     familyMembers: List<CajumaProfile>,
     currentProfile: CajumaProfile?,
+    directoryResults: List<CajumaProfile>,
+    matchedDeviceContacts: List<CajumaMatchedDeviceContact>,
+    unmatchedDeviceContacts: List<CajumaDeviceContact>,
+    contactsSyncing: Boolean,
+    onSearchDirectory: (String) -> Unit,
+    onSendContactRequest: (CajumaProfile) -> Unit,
+    onSyncDeviceContacts: () -> Unit,
+    onInviteDeviceContact: (CajumaDeviceContact) -> Unit,
     famiLinkMode: String,
     isDarkTheme: Boolean,
     likedMemoryIds: Set<String>,
@@ -2213,14 +2258,67 @@ private fun CajumaHomeScreen(
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = searchText, onValueChange = { searchText = it }, modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Buscar familiar", color = Color(0xFF64748B)) }, singleLine = true,
-                        leadingIcon = { Icon(Icons.Outlined.Search, null, tint = teal) }, shape = RoundedCornerShape(18.dp),
+                        placeholder = { Text("Teléfono, correo o @usuario", color = Color(0xFF64748B)) }, singleLine = true,
+                        leadingIcon = { Icon(Icons.Outlined.Search, null, tint = teal) },
+                        trailingIcon = {
+                            IconButton(onClick = { onSearchDirectory(searchText) }, enabled = searchText.trim().isNotBlank() && !busy) {
+                                Icon(Icons.Default.Search, "Buscar en CAJUMA", tint = teal)
+                            }
+                        }, shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color(0xFF0F172A), unfocusedTextColor = Color(0xFF0F172A),
                             focusedPlaceholderColor = Color(0xFF64748B), unfocusedPlaceholderColor = Color(0xFF64748B),
                             focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
                             focusedBorderColor = teal, unfocusedBorderColor = Color(0xFFDCE5E6))
                     )
                     Spacer(Modifier.height(8.dp))
+                    if (directoryResults.isNotEmpty()) {
+                        Text("Cuentas encontradas", color = teal, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 5.dp))
+                        directoryResults.forEach { result ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(result.displayName, color = ink, fontWeight = FontWeight.SemiBold)
+                                    Text("@${result.username}", color = muted, fontSize = 12.sp)
+                                }
+                                if (familyMembers.any { it.id == result.id }) {
+                                    TextButton(onClick = { onFamilyChat(result) }, enabled = !busy) { Text("Abrir chat") }
+                                } else {
+                                    TextButton(onClick = { onSendContactRequest(result) }, enabled = !busy) { Text("Enviar solicitud") }
+                                }
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = onSyncDeviceContacts, enabled = !contactsSyncing && !busy,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(if (contactsSyncing) "Sincronizando agenda..." else "Sincronizar agenda del teléfono")
+                    }
+                    if (matchedDeviceContacts.isNotEmpty()) {
+                        Text("Ya están en CAJUMA", color = teal, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
+                        matchedDeviceContacts.take(8).forEach { match ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(match.contact.name, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text("@${match.profile.username}", color = muted, fontSize = 11.sp)
+                                }
+                                if (familyMembers.any { it.id == match.profile.id }) {
+                                    TextButton(onClick = { onFamilyChat(match.profile) }, enabled = !busy) { Text("Abrir chat") }
+                                } else {
+                                    TextButton(onClick = { onSendContactRequest(match.profile) }, enabled = !busy) { Text("Enviar solicitud") }
+                                }
+                            }
+                        }
+                    }
+                    if (unmatchedDeviceContacts.isNotEmpty()) {
+                        Text("Invitar a CAJUMA", color = teal, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
+                        unmatchedDeviceContacts.take(8).forEach { contact ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(contact.name, color = ink, fontSize = 13.sp)
+                                    Text(contact.phones.firstOrNull() ?: contact.emails.firstOrNull().orEmpty(), color = muted, fontSize = 10.sp, maxLines = 1)
+                                }
+                                TextButton(onClick = { onInviteDeviceContact(contact) }) { Text("Invitar") }
+                            }
+                        }
+                    }
                     val filteredFamily = familyMembers.filter {
                         searchText.isBlank() || it.displayName.contains(searchText, true) || it.username.contains(searchText.removePrefix("@"), true)
                     }
