@@ -543,6 +543,22 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
+    LaunchedEffect(session?.id, session?.accessToken) {
+        val current = session
+        if (current != null) {
+            val serviceIntent = Intent(context, CajumaRealtimeForegroundService::class.java).apply {
+                putExtra(CajumaRealtimeForegroundService.EXTRA_URL, BuildConfig.SUPABASE_URL)
+                putExtra(CajumaRealtimeForegroundService.EXTRA_KEY, BuildConfig.SUPABASE_ANON_KEY)
+                putExtra(CajumaRealtimeForegroundService.EXTRA_TOKEN, current.accessToken)
+            }
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(serviceIntent)
+                else context.startService(serviceIntent)
+            }.onFailure { Log.e("CAJUMA_FGS", "No se pudo iniciar el servicio Realtime", it) }
+        } else {
+            runCatching { context.stopService(Intent(context, CajumaRealtimeForegroundService::class.java)) }
+        }
+    }
     val activeConversationId = selected?.id
     LaunchedEffect(activeConversationId) {
         muteContactNotifications = activeConversationId?.let { cajumaPrefs.getBoolean("mute_chat_$it", false) } ?: false
