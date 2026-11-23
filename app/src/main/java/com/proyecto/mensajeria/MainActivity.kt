@@ -326,6 +326,14 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val messageReactions = remember { mutableStateMapOf<String, String>() }
     var voiceRecorder by remember { mutableStateOf<CajumaVoiceRecorder?>(null) }
     var isRecordingVoice by remember { mutableStateOf(false) }
+    var pendingAudioFile by remember { mutableStateOf<File?>(null) }
+    var pendingAudioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var pendingAudioDurationMs by remember { mutableIntStateOf(0) }
+    var pendingAudioPositionMs by remember { mutableIntStateOf(0) }
+    var isPendingAudioPlaying by remember { mutableStateOf(false) }
+    var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingImageFile by remember { mutableStateOf<File?>(null) }
+    var pendingImageCaption by remember { mutableStateOf("") }
     val chatListState = rememberLazyListState()
     var messageToDelete by remember { mutableStateOf<CajumaMessage?>(null) }
     var fullImageUrl by remember { mutableStateOf<String?>(null) }
@@ -385,38 +393,46 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val chat = selected
-        if (uri != null && chat != null) runTask {
-            api.uploadConversationImage(context, chat.id, uri)
-            sharedImages.clear()
-            sharedImages.addAll(api.loadConversationImages(chat.id))
-            galleryImages.clear()
-            galleryImages.addAll(api.loadAllConversationImages())
-            notice = ""
+        if (uri != null && selected != null) {
+            pendingImageFile?.let { runCatching { it.delete() } }
+            pendingImageFile = null
+            pendingImageUri = uri
+            pendingImageCaption = ""
         }
     }
     // Captura real con la cámara del dispositivo mediante FileProvider.
     var cameraPurpose by remember { mutableStateOf("story") }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val uri = pendingCameraUri
         if (saved && uri != null) {
             when (cameraPurpose) {
                 "chat" -> {
-                    val chat = selected
-                    if (chat != null) runTask {
-                        api.uploadConversationImage(context, chat.id, uri)
-                        sharedImages.clear(); sharedImages.addAll(api.loadConversationImages(chat.id))
+                    if (selected != null) {
+                        pendingImageUri = uri
+                        pendingImageFile = pendingCameraFile
+                        pendingImageCaption = ""
+                    } else {
+                        pendingCameraFile?.let { runCatching { it.delete() } }
+                        pendingCameraFile = null
+                    }
+                }
+                else -> {
+                    pendingCameraFile?.let { runCatching { it.delete() } }
+                    pendingCameraFile = null
+                    runTask {
+                        api.uploadStoryImage(context, uri)
+                        stories.clear(); stories.addAll(api.loadStories())
                         galleryImages.clear(); galleryImages.addAll(api.loadAllConversationImages())
                     }
                 }
-                else -> runTask {
-                    api.uploadStoryImage(context, uri)
-                    stories.clear(); stories.addAll(api.loadStories())
-                    galleryImages.clear(); galleryImages.addAll(api.loadAllConversationImages())
-                }
             }
-        } else if (!saved) notice = "No se ha guardado ninguna fotografía."
+        } else {
+            pendingCameraFile?.let { runCatching { it.delete() } }
+            pendingCameraFile = null
+            if (!saved) notice = "No se ha guardado ninguna fotografía."
+        }
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val uri = pendingCameraUri
@@ -428,6 +444,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         runCatching {
             val directory = File(context.cacheDir, "camera").apply { mkdirs() }
             val photo = File.createTempFile("cajuma_", ".jpg", directory)
+            pendingCameraFile = photo
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photo)
         }.onSuccess { uri ->
             pendingCameraUri = uri
@@ -1216,49 +1233,148 @@ busy = busy,
                     Text("Respondiendo: ${replyToMessage!!.body.take(70)}", modifier = Modifier.weight(1f), color = Color(0xFF145E6E), fontSize = 12.sp)
                     TextButton(onClick = { replyToMessage = null }) { Text("Cancelar") }
                 }
-                Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).wrapContentHeight().navigationBarsPadding().background(Color(0xFFF3EFEA)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
-                        IconButton(onClick = { launchCamera("chat") }, enabled = !busy) { Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color(0xFF145E6E)) }
+                if (pendingAudioFile != null) {
+                    Row(
+                        Modifier.fillMaxWidth().navigationBarsPadding().background(Color(0xFFE8F1F0))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         IconButton(onClick = {
-                            if (isRecordingVoice) {
-                                val uri = runCatching { voiceRecorder?.stop() }.getOrNull()
-                                voiceRecorder = null
-                                isRecordingVoice = false
-                                if (uri != null) runTask {
-                                    val sent = api.sendVoiceNote(context, selected!!.id, uri)
-                                    messages.add(sent)
-                                    conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = "Nota de voz") else chat }
-                                } else notice = "No se pudo guardar la grabación."
-                            } else {
-                                if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                    audioPermission.launch(Manifest.permission.RECORD_AUDIO)
-                                } else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        }, enabled = !busy) { Text(if (isRecordingVoice) "■" else "🎙", color = if (isRecordingVoice) Color.Red else Color(0xFF145E6E)) }
-                        OutlinedTextField(
-                            value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f).heightIn(min = 46.dp).wrapContentHeight(),
-                            placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, singleLine = true, shape = CircleShape,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-                                focusedTextColor = Color(0xFF0F172A), unfocusedTextColor = Color(0xFF0F172A),
-                            focusedPlaceholderColor = Color(0xFF64748B), unfocusedPlaceholderColor = Color(0xFF64748B),
-                                focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent
-                            )
-                        )
-                    }
-                    Spacer(Modifier.width(7.dp))
-                    IconButton(enabled = messageDraft.isNotBlank() && !busy, onClick = {
-                        val text = messageDraft.trim(); messageDraft = ""
-                        runTask {
-                            val sent = api.sendMessage(selected!!.id, text, replyToMessage?.id)
-                            messages.add(sent)
-                            replyToMessage = null
-                            conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = text) else chat }
+                            pendingAudioPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
+                            pendingAudioPlayer = null
+                            isPendingAudioPlaying = false
+                            pendingAudioFile?.let { runCatching { it.delete() } }
+                            pendingAudioFile = null
+                            pendingAudioDurationMs = 0
+                            pendingAudioPositionMs = 0
+                        }, enabled = !busy) {
+                            Icon(Icons.Default.Delete, "Borrar audio", tint = Color(0xFFB3261E))
                         }
-                    }) {
-                        Box(Modifier.size(46.dp).background(Color(0xFF145E6E), CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Send, "Enviar", tint = Color.White)
+                        IconButton(onClick = {
+                            val file = pendingAudioFile ?: return@IconButton
+                            if (isPendingAudioPlaying) {
+                                pendingAudioPlayer?.let { player -> runCatching { player.pause(); pendingAudioPositionMs = player.currentPosition } }
+                                isPendingAudioPlaying = false
+                            } else {
+                                val existing = pendingAudioPlayer
+                                if (existing != null) {
+                                    runCatching {
+                                        if (pendingAudioPositionMs >= pendingAudioDurationMs && pendingAudioDurationMs > 0) {
+                                            existing.seekTo(0); pendingAudioPositionMs = 0
+                                        }
+                                        existing.start()
+                                        isPendingAudioPlaying = true
+                                    }.onFailure { notice = "No se pudo reproducir la nota de voz." }
+                                } else runCatching {
+                                    MediaPlayer().apply {
+                                        setDataSource(context, Uri.fromFile(file))
+                                        setOnPreparedListener { player ->
+                                            pendingAudioDurationMs = player.duration.coerceAtLeast(0)
+                                            pendingAudioPlayer = player
+                                            player.start()
+                                            isPendingAudioPlaying = true
+                                        }
+                                        setOnCompletionListener { player ->
+                                            pendingAudioPositionMs = 0
+                                            isPendingAudioPlaying = false
+                                            runCatching { player.seekTo(0) }
+                                        }
+                                        prepareAsync()
+                                    }.also { pendingAudioPlayer = it }
+                                }.onFailure { notice = "No se pudo reproducir la nota de voz." }
+                            }
+                        }, enabled = !busy) {
+                            Text(if (isPendingAudioPlaying) "Ⅱ" else "▶", color = Color(0xFF145E6E), fontSize = 20.sp)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            LinearProgressIndicator(
+                                progress = {
+                                    if (pendingAudioDurationMs > 0) pendingAudioPositionMs.toFloat() / pendingAudioDurationMs else 0f
+                                },
+                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                                color = Color(0xFF145E6E), trackColor = Color(0xFFCAD8D7)
+                            )
+                            Text(
+                                "${pendingAudioPositionMs / 1000 / 60}:${(pendingAudioPositionMs / 1000 % 60).toString().padStart(2, '0')} / ${pendingAudioDurationMs / 1000 / 60}:${(pendingAudioDurationMs / 1000 % 60).toString().padStart(2, '0')}",
+                                color = Color(0xFF475569), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        IconButton(onClick = {
+                            val file = pendingAudioFile ?: return@IconButton
+                            val chatId = selected?.id ?: return@IconButton
+                            runTask {
+                                val sent = api.sendVoiceNote(context, chatId, Uri.fromFile(file))
+                                messages.add(sent)
+                                conversations.replaceAll { chat -> if (chat.id == chatId) chat.copy(lastMessage = "Nota de voz") else chat }
+                                pendingAudioPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
+                                pendingAudioPlayer = null
+                                isPendingAudioPlaying = false
+                                runCatching { file.delete() }
+                                pendingAudioFile = null
+                                pendingAudioDurationMs = 0
+                                pendingAudioPositionMs = 0
+                            }
+                        }, enabled = !busy) {
+                            Box(Modifier.size(42.dp).background(Color(0xFF16865A), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Send, "Enviar nota de voz", tint = Color.White)
+                            }
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).wrapContentHeight().navigationBarsPadding().background(Color(0xFFF3EFEA)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy && !isRecordingVoice) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
+                            IconButton(onClick = { launchCamera("chat") }, enabled = !busy && !isRecordingVoice) { Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color(0xFF145E6E)) }
+                            IconButton(onClick = {
+                                if (isRecordingVoice) {
+                                    val uri = runCatching { voiceRecorder?.stop() }.getOrNull()
+                                    voiceRecorder = null
+                                    isRecordingVoice = false
+                                    if (uri != null) {
+                                        pendingAudioFile?.let { runCatching { it.delete() } }
+                                        pendingAudioFile = uri.path?.let(::File)
+                                        pendingAudioPositionMs = 0
+                                        pendingAudioDurationMs = 0
+                                        isPendingAudioPlaying = false
+                                        pendingAudioPlayer?.let { runCatching { it.release() } }
+                                        pendingAudioPlayer = null
+                                        if (pendingAudioFile == null || pendingAudioFile?.exists() != true) {
+                                            pendingAudioFile = null
+                                            notice = "No se pudo guardar la grabación."
+                                        }
+                                    } else notice = "No se pudo guardar la grabación."
+                                } else {
+                                    if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                    } else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            }, enabled = !busy) { Text(if (isRecordingVoice) "■" else "🎙", color = if (isRecordingVoice) Color.Red else Color(0xFF145E6E)) }
+                            OutlinedTextField(
+                                value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f).heightIn(min = 46.dp).wrapContentHeight(),
+                                placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, singleLine = true, shape = CircleShape,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+                                    focusedTextColor = Color(0xFF0F172A), unfocusedTextColor = Color(0xFF0F172A),
+                                    focusedPlaceholderColor = Color(0xFF64748B), unfocusedPlaceholderColor = Color(0xFF64748B),
+                                    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent
+                                )
+                            )
+                        }
+                        Spacer(Modifier.width(7.dp))
+                        IconButton(enabled = messageDraft.isNotBlank() && !busy, onClick = {
+                            val text = messageDraft.trim(); messageDraft = ""
+                            runTask {
+                                val chatId = selected?.id ?: throw IllegalStateException("Abre una conversación para enviar.")
+                                val sent = api.sendMessage(chatId, text, replyToMessage?.id)
+                                messages.add(sent)
+                                replyToMessage = null
+                                conversations.replaceAll { chat -> if (chat.id == chatId) chat.copy(lastMessage = text) else chat }
+                            }
+                        }) {
+                            Box(Modifier.size(46.dp).background(Color(0xFF145E6E), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Send, "Enviar", tint = Color.White)
+                            }
                         }
                     }
                 }
@@ -1267,6 +1383,76 @@ busy = busy,
         }
     }
 
+
+    LaunchedEffect(isPendingAudioPlaying) {
+        while (isPendingAudioPlaying) {
+            kotlinx.coroutines.delay(200)
+            pendingAudioPlayer?.let { player ->
+                runCatching { pendingAudioPositionMs = player.currentPosition.coerceAtLeast(0) }
+            }
+        }
+    }
+
+    if (pendingImageUri != null && selected != null) {
+        Dialog(
+            onDismissRequest = {
+                pendingCameraFile?.let { runCatching { it.delete() } }
+                pendingCameraFile = null
+                pendingImageUri = null
+                pendingImageCaption = ""
+            },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(Modifier.fillMaxSize().background(Color(0xFF101820))) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Vista previa de fotografía", color = Color.White, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        pendingCameraFile?.let { runCatching { it.delete() } }
+                        pendingCameraFile = null
+                        pendingImageUri = null
+                        pendingImageCaption = ""
+                    }) { Text("✕ Cancelar", color = Color.White) }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    AsyncImage(model = pendingImageUri, contentDescription = "Vista previa de la fotografía",
+                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                }
+                Column(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(12.dp)) {
+                    OutlinedTextField(
+                        value = pendingImageCaption, onValueChange = { pendingImageCaption = it },
+                        modifier = Modifier.fillMaxWidth(), placeholder = { Text("Añadir un comentario o pie de foto...") },
+                        maxLines = 3, shape = RoundedCornerShape(14.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val uri = pendingImageUri ?: return@Button
+                            val chatId = selected?.id ?: return@Button
+                            val caption = pendingImageCaption.trim()
+                            runTask {
+                                api.uploadConversationImage(context, chatId, uri, caption)
+                                messages.clear()
+                                messages.addAll(api.loadMessages(chatId))
+                                sharedImages.clear()
+                                sharedImages.addAll(api.loadConversationImages(chatId))
+                                galleryImages.clear()
+                                galleryImages.addAll(api.loadAllConversationImages())
+                                pendingCameraFile?.let { runCatching { it.delete() } }
+                                pendingCameraFile = null
+                                pendingImageUri = null
+                                pendingImageCaption = ""
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16865A))
+                    ) { Text(if (busy) "Enviando..." else "➤ Enviar", color = Color.White) }
+                }
+            }
+        }
+    }
 
     if (showContactProfile && selected != null) {
         AlertDialog(
