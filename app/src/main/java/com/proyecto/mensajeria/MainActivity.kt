@@ -1672,7 +1672,7 @@ busy = busy,
                     OutlinedTextField(
                         value = newUsername, onValueChange = { newUsername = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Buscar por nombre o @usuario", color = Color(0xFF64748B)) }, placeholder = { Text("Mínimo 3 caracteres", color = Color(0xFF64748B)) },
+                        label = { Text("Buscar por teléfono, correo o @usuario", color = Color(0xFF64748B)) }, placeholder = { Text("+34600123456 o correo@ejemplo.com", color = Color(0xFF64748B)) },
                         singleLine = true, shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color(0xFF0F172A), unfocusedTextColor = Color(0xFF0F172A),
@@ -1721,7 +1721,7 @@ busy = busy,
                         }
                     }
                     Button(onClick = { runTask { searchResults.clear(); searchResults.addAll(api.searchContacts(newUsername)) } },
-                        enabled = !busy && newUsername.trim().length >= 3, modifier = Modifier.fillMaxWidth()) { Text("Buscar e invitar") }
+                        enabled = !busy && newUsername.trim().length >= 3, modifier = Modifier.fillMaxWidth()) { Text("Buscar") }
                     if (contactRequests.isNotEmpty()) {
                         Text("Solicitudes recibidas", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
                         contactRequests.forEach { request ->
