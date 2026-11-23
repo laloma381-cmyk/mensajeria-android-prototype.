@@ -71,6 +71,7 @@ fun CajumaSettingsScreen(
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("cajuma_preferences", Context.MODE_PRIVATE) }
     var name by remember(profile?.displayName) { mutableStateOf(profile?.displayName.orEmpty()) }
+    var phone by remember(profile?.phone) { mutableStateOf(profile?.phone.orEmpty()) }
     var status by remember { mutableStateOf(prefs.getString("profile_status", "Disponible").orEmpty()) }
     var fontSize by remember { mutableStateOf(prefs.getString("chat_font_size", "Mediano").orEmpty()) }
     var wallpaper by remember { mutableStateOf(prefs.getString("chat_wallpaper", "Crema WhatsApp").orEmpty()) }
@@ -190,6 +191,22 @@ fun CajumaSettingsScreen(
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre visible") },
                         singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(color = Color.White), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = Color(0xFF72C7D5), unfocusedLabelColor = Color(0xFFB7C7D8), cursorColor = Color(0xFF72C7D5), focusedBorderColor = Color(0xFF36A9F5), unfocusedBorderColor = Color(0xFF60758D)))
                     Text(email, color = SettingsMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    OutlinedTextField(
+                        value = phone, onValueChange = { phone = it },
+                        label = { Text("Número de teléfono") },
+                        placeholder = { Text("+34 600 123 456", color = SettingsMuted) },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            focusedLabelColor = Color(0xFF72C7D5), unfocusedLabelColor = Color(0xFFB7C7D8),
+                            cursorColor = Color(0xFF72C7D5), focusedBorderColor = Color(0xFF36A9F5),
+                            unfocusedBorderColor = Color(0xFF60758D)
+                        )
+                    )
+                    Text("Se guardará normalizado con prefijo internacional. Tu correo de acceso no cambia.",
+                        color = SettingsMuted, fontSize = 11.sp)
                     OutlinedTextField(value = status, onValueChange = { status = it }, label = { Text("Estado / Info") },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(onClick = {
@@ -197,13 +214,13 @@ fun CajumaSettingsScreen(
                             busy = true
                             runCatching {
                                 val savedAvatarUrl = profileUri?.let { api.uploadProfileImage(context, it) } ?: avatarUrl
-                                api.updateProfile(name, status, savedAvatarUrl.takeIf { it.isNotBlank() })
+                                api.updateProfile(name, status, phone, savedAvatarUrl.takeIf { it.isNotBlank() })
                                 prefs.edit().putString("profile_status", status)
                                     .putString("profile_avatar_url", savedAvatarUrl).apply()
                                 avatarUrl = savedAvatarUrl
                                 val old = profile
                                 onProfileUpdated(CajumaProfile(old?.id.orEmpty(), old?.username.orEmpty(),
-                                    name.trim(), savedAvatarUrl))
+                                    name.trim(), savedAvatarUrl, old?.email ?: email, phone.trim().takeIf { it.isNotBlank() }?.let(::normalizeCajumaPhone).orEmpty()))
                                 profileUri = null
                                 notice = "Perfil actualizado correctamente."
                             }.onFailure { notice = it.message ?: "No se pudo actualizar el perfil." }
