@@ -384,17 +384,21 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun findUsersByPhoneOrEmail(identifiers: List<String>): List<CajumaDirectoryMatch> = withContext(Dispatchers.IO) {
         if (identifiers.isEmpty()) return@withContext emptyList()
-        val rows = request("/rest/v1/rpc/find_user_by_phone_or_email", "POST",
-            JSONObject().put("p_identifiers", JSONArray(identifiers.distinct())).toString())?.optJSONArray("data") ?: JSONArray()
-        (0 until rows.length()).mapNotNull { i ->
-            val row = rows.getJSONObject(i)
-            val id = row.optString("id")
-            if (id.isBlank()) null else CajumaDirectoryMatch(
-                CajumaProfile(id, row.optString("username"),
-                    row.optString("display_name").ifBlank { row.optString("username") }, row.optString("avatar_url")),
-                row.optString("matched_identifier")
-            )
+        val found = mutableListOf<CajumaDirectoryMatch>()
+        identifiers.distinct().chunked(200).forEach { batch ->
+            val rows = request("/rest/v1/rpc/find_user_by_phone_or_email", "POST",
+                JSONObject().put("p_identifiers", JSONArray(batch)).toString())?.optJSONArray("data") ?: JSONArray()
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                val id = row.optString("id")
+                if (id.isNotBlank()) found.add(CajumaDirectoryMatch(
+                    CajumaProfile(id, row.optString("username"),
+                        row.optString("display_name").ifBlank { row.optString("username") }, row.optString("avatar_url")),
+                    row.optString("matched_identifier")
+                ))
+            }
         }
+        found.distinctBy { it.profile.id }
     }
 
     suspend fun findUser(username: String): Pair<String, String> = withContext(Dispatchers.IO) {
