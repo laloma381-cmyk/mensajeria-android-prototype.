@@ -65,7 +65,9 @@ fun CajumaSettingsScreen(
     onBack: () -> Unit,
     onProfileUpdated: (CajumaProfile?) -> Unit,
     onSignOut: () -> Unit,
-    onThemeChanged: () -> Unit
+    onThemeChanged: () -> Unit,
+    isAdmin: Boolean = false,
+    onOpenAdmin: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -242,7 +244,7 @@ fun CajumaSettingsScreen(
                                 avatarUrl = savedAvatarUrl
                                 val old = profile
                                 onProfileUpdated(CajumaProfile(old?.id.orEmpty(), old?.username.orEmpty(),
-                                    name.trim(), savedAvatarUrl, old?.email ?: email, phone.trim().takeIf { it.isNotBlank() }?.let(::normalizeCajumaPhone).orEmpty()))
+                                    name.trim(), savedAvatarUrl, old?.email ?: email, phone.trim().takeIf { it.isNotBlank() }?.let(::normalizeCajumaPhone).orEmpty(), old?.isAdmin == true))
                                 profileUri = null
                                 notice = "Perfil actualizado correctamente."
                             }.onFailure { notice = it.message ?: "No se pudo actualizar el perfil." }
@@ -311,6 +313,15 @@ fun CajumaSettingsScreen(
             SettingsSection("Cuenta", Icons.Default.Person) {
                 SettingsValue("Correo electrónico", email)
                 SettingsAction("Sesiones y dispositivos", "Gestiona esta sesión") { notice = "La sesión activa está protegida en este dispositivo." }
+            }
+            if (isAdmin) {
+                SettingsSection("Administración del propietario", Icons.Default.Lock) {
+                    Button(onClick = onOpenAdmin, modifier = Modifier.fillMaxWidth().height(50.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF36A9F5), contentColor = Color.White)) {
+                        Text("Panel de Gestión (Dueño)", fontWeight = FontWeight.Bold)
+                    }
+                    Text("Acceso privado de la cuenta propietaria de CAJUMA.", color = SettingsMuted, fontSize = 11.sp)
+                }
             }
             SettingsSection("Llamadas", Icons.Default.Notifications) {
                 SettingsToggle("Sonido de llamadas", callSound) { callSound = it; syncPreferences() }
