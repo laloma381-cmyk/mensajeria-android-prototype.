@@ -325,7 +325,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             row.optString("display_name").ifBlank { username.ifBlank { current.email.substringBefore("@") } },
             row.optString("avatar_url"),
             row.optString("email").ifBlank { current.email },
-            row.optString("phone"),
+            row.optString("phone").takeUnless { it == "null" }.orEmpty(),
             row.optBoolean("is_admin", false)
         )
     }
@@ -711,7 +711,8 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     suspend fun loadStories(): List<CajumaStory> = withContext(Dispatchers.IO) {
-        val rows = request("/rest/v1/cajuma_stories?select=id,user_id,story_type,body,background_index,media_path,created_at&order=created_at.desc&limit=100")?.optJSONArray("data") ?: JSONArray()
+        val cutoff = java.net.URLEncoder.encode(java.time.Instant.now().minusSeconds(24L * 60L * 60L).toString(), "UTF-8")
+        val rows = request("/rest/v1/cajuma_stories?select=id,user_id,story_type,body,background_index,media_path,created_at&created_at=gte.$cutoff&order=created_at.desc&limit=100")?.optJSONArray("data") ?: JSONArray()
         (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             val uid = row.getString("user_id")
@@ -851,6 +852,13 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val email = result?.optString("data").orEmpty().ifBlank { result?.optString("result").orEmpty() }.trim('\"')
         if (email.isBlank() || email == "null") throw IOException("No se pudo obtener el correo del usuario.")
         requestPasswordRecovery(email)
+    }
+
+    suspend fun deleteMyAccount() = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        request("/rest/v1/rpc/delete_my_account", "POST", "{}", token = current.accessToken)
+        user = null
+        sessionStore.clear()
     }
 
     suspend fun adminDeleteUser(userId: String) = withContext(Dispatchers.IO) {
