@@ -848,7 +848,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     suspend fun adminSendPasswordReset(userId: String) = withContext(Dispatchers.IO) {
         val result = request("/rest/v1/rpc/admin_send_password_reset", "POST",
             JSONObject().put("p_user_id", userId).toString())
-        val email = result?.optString("data").orEmpty().ifBlank { result?.optString("result").orEmpty() }.removeSurrounding("\\\"")
+        val email = result?.optString("data").orEmpty().ifBlank { result?.optString("result").orEmpty() }.trim('\"')
         if (email.isBlank() || email == "null") throw IOException("No se pudo obtener el correo del usuario.")
         requestPasswordRecovery(email)
     }
