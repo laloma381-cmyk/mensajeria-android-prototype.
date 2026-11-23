@@ -191,6 +191,17 @@ fun CajumaSettingsScreen(
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre visible") },
                         singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(color = Color.White), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedLabelColor = Color(0xFF72C7D5), unfocusedLabelColor = Color(0xFFB7C7D8), cursorColor = Color(0xFF72C7D5), focusedBorderColor = Color(0xFF36A9F5), unfocusedBorderColor = Color(0xFF60758D)))
                     OutlinedTextField(
+                        value = "@${profile?.username.orEmpty()}", onValueChange = {}, readOnly = true,
+                        label = { Text("Nombre de usuario") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            focusedLabelColor = Color(0xFF72C7D5), unfocusedLabelColor = Color(0xFFB7C7D8),
+                            focusedBorderColor = Color(0xFF36A9F5), unfocusedBorderColor = Color(0xFF60758D)
+                        )
+                    )
+                    OutlinedTextField(
                         value = email, onValueChange = {}, readOnly = true,
                         label = { Text("Correo electrónico") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
