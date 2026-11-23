@@ -1939,6 +1939,7 @@ private fun CajumaHomeScreen(
     var storyQueue by remember { mutableStateOf<List<CajumaStory>>(emptyList()) }
     var composeStory by remember { mutableStateOf(false) }
     var storyDraft by remember { mutableStateOf("") }
+    var storyMood by remember { mutableStateOf("Feliz") }
     var storyColor by remember { mutableIntStateOf(0) }
     var storyReply by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("Todos") }
@@ -2388,7 +2389,22 @@ private fun CajumaHomeScreen(
             val colors = listOf(Color(0xFF145E6E), Color(0xFF673AB7), Color(0xFFAD4B67), Color(0xFF245B45), Color(0xFF263238))
             Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(22.dp)).padding(16.dp)) {
                 Text("Crear un estado", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
+                Text("¿Qué quieres compartir?", color = muted, fontSize = 12.sp)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    items(listOf("En familia ❤️", "De paseo", "Feliz", "Tranquilo", "Agradecido")) { mood ->
+                        FilterChip(
+                            selected = storyMood == mood,
+                            onClick = { storyMood = mood },
+                            label = { Text(mood, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFFFFE1D2),
+                                selectedLabelColor = Color(0xFF9A4934)
+                            )
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(16.dp)).background(colors[storyColor]), contentAlignment = Alignment.Center) {
                     OutlinedTextField(value = storyDraft, onValueChange = { storyDraft = it }, placeholder = { Text("Escribe tu frase", color = Color.White.copy(alpha=.8f)) },
                         textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold),
@@ -2402,7 +2418,7 @@ private fun CajumaHomeScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { composeStory = false; onAddMemory() }, modifier = Modifier.weight(1f)) { Text("Galería") }
                     OutlinedButton(onClick = { composeStory = false; onTakePhoto() }, modifier = Modifier.weight(1f)) { Text("Hacer foto") }
-                    Button(onClick = { onCreateTextStory(storyDraft, storyColor); storyDraft = ""; composeStory = false },
+                    Button(onClick = { onCreateTextStory("$storyMood\\n\\n$storyDraft", storyColor); storyDraft = ""; composeStory = false },
                         enabled = storyDraft.isNotBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = teal)) { Text("Texto") }
                 }
             }
@@ -2426,7 +2442,20 @@ private fun CajumaHomeScreen(
                     LinearProgressIndicator(progress = { progress.value }, modifier = Modifier.fillMaxWidth().height(3.dp), color = Color.White, trackColor = Color.Gray)
                     Text(story.ownerName, color = Color.White, modifier = Modifier.padding(top = 10.dp))
                 }
-                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                        items(listOf("❤️", "😂", "😍", "👏", "🤗", "🎉")) { reaction ->
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = .18f),
+                                modifier = Modifier.clickable {
+                                    onReplyStory(story, reaction)
+                                    storyToView = null
+                                }
+                            ) { Text(reaction, fontSize = 23.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = storyReply, onValueChange = { storyReply = it }, modifier = Modifier.weight(1f),
                         placeholder = { Text("Responder al estado…") }, singleLine = true, shape = CircleShape,
                         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
@@ -2434,6 +2463,7 @@ private fun CajumaHomeScreen(
                         val reply = storyReply.trim()
                         if (reply.isNotBlank()) { onReplyStory(story, reply); storyReply = ""; storyToView = null }
                     }, enabled = storyReply.isNotBlank()) { Icon(Icons.Default.Send, "Enviar respuesta", tint = Color.White) }
+                    }
                 }
                 Text("×", color = Color.White, fontSize = 32.sp, modifier = Modifier.align(Alignment.TopEnd).clickable { storyToView = null }.padding(12.dp))
             }
