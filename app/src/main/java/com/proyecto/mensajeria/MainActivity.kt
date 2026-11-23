@@ -2418,7 +2418,7 @@ private fun CajumaHomeScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { composeStory = false; onAddMemory() }, modifier = Modifier.weight(1f)) { Text("Galería") }
                     OutlinedButton(onClick = { composeStory = false; onTakePhoto() }, modifier = Modifier.weight(1f)) { Text("Hacer foto") }
-                    Button(onClick = { onCreateTextStory("$storyMood\\n\\n$storyDraft", storyColor); storyDraft = ""; composeStory = false },
+                    Button(onClick = { onCreateTextStory("$storyMood\n\n$storyDraft", storyColor); storyDraft = ""; composeStory = false },
                         enabled = storyDraft.isNotBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = teal)) { Text("Texto") }
                 }
             }
