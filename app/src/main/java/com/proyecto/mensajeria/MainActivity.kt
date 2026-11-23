@@ -48,6 +48,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -224,7 +225,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        installCajumaCrashHandler(applicationContext)
+        val previousCrashHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                getSharedPreferences("cajuma_preferences", MODE_PRIVATE).edit()
+                    .putString("last_crash_log", Log.getStackTraceString(throwable))
+                    .commit()
+            }
+            if (previousCrashHandler != null) previousCrashHandler.uncaughtException(thread, throwable)
+            else {
+                android.os.Process.killProcess(android.os.Process.myPid())
+                kotlin.system.exitProcess(10)
+            }
+        }
         authCallback = intent?.data
         pendingConversationId = intent?.getStringExtra(FamiLinkNotifications.EXTRA_CONVERSATION_ID)
         enableEdgeToEdge(
@@ -284,6 +297,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var termsChecked by remember { mutableStateOf(false) }
     var legalDialog by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
+    var openingConversationId by remember { mutableStateOf<String?>(null) }
     var showContactProfile by remember { mutableStateOf(false) }
     var muteContactNotifications by remember { mutableStateOf(false) }
     var contactProfileTab by remember { mutableStateOf(0) }
@@ -921,6 +935,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; showSettings = false; conversations.clear(); familyMembers.clear() } } },
                 onThemeChanged = { (context as? Activity)?.recreate() }
             )
+        } else if (selected == null && openingConversationId != null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Cargando chat...", color = Color(0xFF718187)) }
         } else if (selected == null) {
             CajumaHomeScreen(
                 conversations = conversations,
@@ -954,14 +970,34 @@ busy = busy,
                     famiLinkMode = if (famiLinkMode == "infantil") "adulto" else "infantil"
                     cajumaPrefs.edit().putString("familink_mode", famiLinkMode).apply()
                 },
-                onOpenChat = { chat ->
-                    runTask {
-                        selected = chat
-                        messages.clear()
-                        messages.addAll(api.loadMessages(chat.id))
-                        sharedImages.clear()
-                        sharedImages.addAll(api.loadConversationImages(chat.id))
-                        notice = ""
+                onOpenChat = { conversationId ->
+                    openingConversationId = conversationId
+                    selected = conversations.find { it.id == conversationId }
+                    messages.clear()
+                    sharedImages.clear()
+                    if (selected == null) {
+                        runTask {
+                            try {
+                                val fresh = api.loadConversations()
+                                conversations.clear()
+                                conversations.addAll(fresh)
+                                selected = conversations.find { it.id == conversationId }
+                            } catch (e: Exception) {
+                                notice = friendlyCajumaError(e)
+                            } finally { openingConversationId = null }
+                        }
+                    } else {
+                        scope.launch {
+                            try {
+                                try { messages.addAll(api.loadMessages(conversationId)) }
+                                catch (e: Exception) { notice = friendlyCajumaError(e) }
+                                try { api.markConversationRead(conversationId) } catch (_: Exception) { }
+                                try {
+                                    sharedImages.clear()
+                                    sharedImages.addAll(api.loadConversationImages(conversationId))
+                                } catch (_: Exception) { }
+                            } finally { openingConversationId = null }
+                        }
                     }
                 },
                 onNewChat = { showNewChat = true },
@@ -1061,10 +1097,8 @@ busy = busy,
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
                 )
                 LaunchedEffect(selected?.id, messages.size) {
-                    try {
-                        if (messages.isNotEmpty()) chatListState.scrollToItem(messages.lastIndex)
-                    } catch (t: Throwable) {
-                        Log.e("CAJUMA_CHAT", "Error al desplazar la lista de mensajes", t)
+                    if (messages.isNotEmpty()) {
+                        try { chatListState.scrollToItem(messages.lastIndex) } catch (_: Exception) { }
                     }
                 }
                 LaunchedEffect(selected?.id) {
@@ -1075,7 +1109,7 @@ busy = busy,
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFF3EFEA))) {
                     LazyColumn(state = chatListState, modifier = Modifier.fillMaxSize().background(Color(0xFFF3EFEA)).padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-                    items(messages, key = { msg -> "${msg.id}_${msg.createdAt}" }) { msg ->
+                    itemsIndexed(messages, key = { index, msg -> "${msg.id}_$index" }) { _, msg ->
                         val mine = msg.senderId == session!!.id
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize(),
                             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
@@ -1548,7 +1582,7 @@ private fun CajumaHomeScreen(
     notice: String,
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
-    onOpenChat: (CajumaConversation) -> Unit,
+    onOpenChat: (String) -> Unit,
     onNewChat: () -> Unit,
     onAddMemory: () -> Unit,
     onTakePhoto: () -> Unit,
@@ -1732,7 +1766,7 @@ private fun CajumaHomeScreen(
                             }
                         }
                         if (galleryImages.isEmpty()) items(conversations.take(8), key = { "chat-story-" + it.id }) { chat ->
-                            Column(Modifier.width(96.dp).clickable { onOpenChat(chat) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.width(96.dp).clickable { onOpenChat(chat.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B3548)), contentAlignment = Alignment.Center) {
                                     Text(chat.title.take(1).uppercase(), color = teal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                 }
