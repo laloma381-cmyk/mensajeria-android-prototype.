@@ -1515,8 +1515,9 @@ busy = busy,
                                 parentVerificationPassword = ""
                                 showParentVerification = true
                             } else {
-                                cajumaMode = "infantil"
-                                cajumaPrefs.edit().putString("cajuma_mode", "infantil").apply()
+                                parentVerificationPurpose = "child"
+                                parentVerificationPassword = ""
+                                showParentVerification = true
                             }
                         }) {
                             Text(if (cajumaMode == "infantil") "Adulto" else "Infantil", color = Color(0xFF145E6E), fontSize = 11.sp)
