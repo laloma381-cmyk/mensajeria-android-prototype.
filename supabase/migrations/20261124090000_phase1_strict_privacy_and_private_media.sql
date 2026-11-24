@@ -214,10 +214,7 @@ with check (
     (
       (storage.foldername(name))[2] = 'stories'
       and (storage.foldername(name))[1] = (select (auth.uid())::text)
-      and exists (
-        select 1 from public.cajuma_stories s
-        where s.media_path = objects.name and s.user_id = (select auth.uid())
-      )
+      and (storage.foldername(name))[2] = 'stories'
     )
     or
     (
@@ -314,6 +311,9 @@ end;
 $$;
 
 grant execute on function public.create_contact_request_by_identifier(text) to authenticated;
+-- Legacy UUID-based endpoint remains safe for already-authorized app flows: it
+-- accepts only a caller-supplied UUID and returns a request id, never a profile.
+grant execute on function public.create_contact_request(uuid) to authenticated;
 grant execute on function public.respond_contact_request(uuid, boolean) to authenticated;
 grant execute on function public.list_incoming_contact_requests() to authenticated;
 grant execute on function public.search_profiles(text) to authenticated;
