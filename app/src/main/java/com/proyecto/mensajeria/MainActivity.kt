@@ -377,7 +377,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
     val searchResults = remember { mutableStateListOf<CajumaProfile>() }
     var homeTab by remember { mutableStateOf(0) }
-    var cajumaMode by remember { mutableStateOf(cajumaPrefs.getString("cajuma_mode", cajumaPrefs.getString("cajuma_mode", if (api.user != null) "adulto" else "")).orEmpty()) }
+    var cajumaMode by remember { mutableStateOf(cajumaPrefs.getString("cajuma_mode", cajumaPrefs.getString("familink_mode", if (api.user != null) "adulto" else "")).orEmpty()) }
     var childRestMode by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_mode", false)) }
     var childStars by remember { mutableIntStateOf(cajumaPrefs.getInt("cajuma_stars", 0).coerceAtLeast(0)) }
     var likedMemoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
