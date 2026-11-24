@@ -896,6 +896,20 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         onNotificationConsumed()
     }
 
+    LaunchedEffect(cajumaMode, selected?.id, session?.id, childRestMode) {
+        val activeId = selected?.id ?: return@LaunchedEffect
+        if (session != null && cajumaMode == "infantil") {
+            val allowed = !childRestMode && runCatching { api.isConversationAllowedForChild(activeId) }.getOrDefault(false)
+            if (!allowed) {
+                selected = null
+                messages.clear()
+                sharedImages.clear()
+                notice = if (childRestMode) "Modo descanso activo. El chat se ha bloqueado."
+                    else "Chat bloqueado: solo puedes abrir Contactos Autorizados (Solo familia)."
+            }
+        }
+    }
+
     LaunchedEffect(session?.id, selected?.id) {
         val conversationId = selected?.id
         if (session != null && conversationId != null) {
