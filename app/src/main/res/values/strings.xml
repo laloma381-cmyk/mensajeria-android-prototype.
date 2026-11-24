@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CAJUMA</string>
+    <!-- Rellenar solo con la URL oficial cuando esté publicada. -->
+    <string name="cajuma_download_url" translatable="false"></string>
 </resources>
