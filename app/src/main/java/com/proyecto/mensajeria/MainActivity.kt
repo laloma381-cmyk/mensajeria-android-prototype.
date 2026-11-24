@@ -1998,7 +1998,11 @@ busy = busy,
     if (showParentVerification) {
         AlertDialog(
             onDismissRequest = { if (!busy) { showParentVerification = false; parentVerificationPassword = "" } },
-            title = { Text(if (parentVerificationPurpose == "settings") "Verificación parental" else "Activar Modo Adulto") },
+            title = { Text(when (parentVerificationPurpose) {
+                "settings" -> "Verificación parental"
+                "child" -> "Activar Modo Infantil"
+                else -> "Activar Modo Adulto"
+            }) },
             text = {
                 Column {
                     Text("Introduce la contraseña de la cuenta adulta para continuar. Las cuentas que solo usan Google deben configurar una contraseña de CAJUMA antes de activar esta protección.")
