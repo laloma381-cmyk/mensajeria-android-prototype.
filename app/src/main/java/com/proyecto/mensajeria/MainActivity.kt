@@ -2107,7 +2107,7 @@ private fun CajumaKidsHomeScreen(
     onSos: () -> Unit,
     onGoodNight: () -> Unit,
     onOpenSettings: () -> Unit,
-    onAdultMode: () -> Unit
+    onAdultMode: (String) -> Unit
 ) {
     val blue = Color(0xFF0878D8)
     val childName = profile?.takeIf { it.hasDisplayName }?.displayName?.trim()?.takeIf { it.isNotBlank() }
@@ -2115,6 +2115,7 @@ private fun CajumaKidsHomeScreen(
     var photoSourceOpen by remember { mutableStateOf(false) }
     var sosConfirmOpen by remember { mutableStateOf(false) }
     var adultExitConfirmOpen by remember { mutableStateOf(false) }
+    var adultExitPassword by remember { mutableStateOf("") }
     val strokes = remember { mutableStateListOf<Pair<Int, List<Offset>>>() }
     var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var drawingColor by remember { mutableIntStateOf(AndroidColor.rgb(30, 116, 220)) }
@@ -2188,9 +2189,27 @@ private fun CajumaKidsHomeScreen(
         AlertDialog(
             onDismissRequest = { adultExitConfirmOpen = false },
             title = { Text("Salir del Modo Infantil") },
-            text = { Text("Pide a un adulto que confirme el cambio al Modo Adulto.") },
-            confirmButton = { TextButton(onClick = { adultExitConfirmOpen = false; onAdultMode() }) { Text("Confirmar") } },
-            dismissButton = { TextButton(onClick = { adultExitConfirmOpen = false }) { Text("Seguir en Modo Infantil") } }
+            text = {
+                Column {
+                    Text("Un adulto debe introducir la contraseña de su cuenta para salir del Modo Infantil.")
+                    OutlinedTextField(
+                        value = adultExitPassword,
+                        onValueChange = { adultExitPassword = it },
+                        label = { Text("Contraseña de adulto") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = adultExitPassword.isNotBlank(), onClick = {
+                    val password = adultExitPassword
+                    adultExitPassword = ""
+                    adultExitConfirmOpen = false
+                    onAdultMode(password)
+                }) { Text("Verificar y salir") }
+            },
+            dismissButton = { TextButton(onClick = { adultExitConfirmOpen = false; adultExitPassword = "" }) { Text("Seguir en Modo Infantil") } }
         )
     }
     if (photoSourceOpen) {
