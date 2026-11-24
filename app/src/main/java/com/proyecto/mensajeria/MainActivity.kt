@@ -395,6 +395,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var homeTab by remember { mutableStateOf(0) }
     var cajumaMode by remember { mutableStateOf(cajumaPrefs.getString("cajuma_mode", cajumaPrefs.getString("familink_mode", if (api.user != null) "adulto" else "")).orEmpty()) }
     var childRestMode by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_mode", false)) }
+    var manualRestOverrideActive by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_manual_override_active", false)) }
+    var manualRestOverrideEnabled by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_manual_override_enabled", false)) }
     var childStars by remember { mutableIntStateOf(cajumaPrefs.getInt("cajuma_stars", 0).coerceAtLeast(0)) }
     var likedMemoryIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var memoryLikeCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
@@ -905,9 +907,10 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     .getOrDefault(java.time.LocalTime.of(7, 0))
                 val now = java.time.LocalTime.now()
                 val inQuietHours = if (start <= end) now >= start && now < end else now >= start || now < end
-                if (childRestMode != inQuietHours) {
-                    childRestMode = inQuietHours
-                    cajumaPrefs.edit().putBoolean("child_rest_mode", inQuietHours).apply()
+                val effectiveRest = if (manualRestOverrideActive) manualRestOverrideEnabled else inQuietHours
+                if (childRestMode != effectiveRest) {
+                    childRestMode = effectiveRest
+                    cajumaPrefs.edit().putBoolean("child_rest_mode", effectiveRest).apply()
                 }
                 kotlinx.coroutines.delay(60_000L)
             }
@@ -1488,8 +1491,14 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     }
                 },
                 onGoodNight = {
-                    childRestMode = !childRestMode
-                    cajumaPrefs.edit().putBoolean("child_rest_mode", childRestMode).apply()
+                    manualRestOverrideActive = true
+                    manualRestOverrideEnabled = !childRestMode
+                    childRestMode = manualRestOverrideEnabled
+                    cajumaPrefs.edit()
+                        .putBoolean("child_rest_manual_override_active", true)
+                        .putBoolean("child_rest_manual_override_enabled", manualRestOverrideEnabled)
+                        .putBoolean("child_rest_mode", childRestMode)
+                        .apply()
                 },
                 onOpenSettings = { openProtectedSettings() },
                 onAdultMode = { password -> verifyAdultAndSwitchMode(password) }
