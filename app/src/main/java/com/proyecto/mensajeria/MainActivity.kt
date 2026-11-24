@@ -374,6 +374,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var showPhoneContacts by remember { mutableStateOf(false) }
     var showContactsPermissionRationale by remember { mutableStateOf(false) }
     val familyMembers = remember { mutableStateListOf<CajumaProfile>() }
+    val childAuthorizedMembers = remember { mutableStateListOf<CajumaProfile>() }
     val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
     val searchResults = remember { mutableStateListOf<CajumaProfile>() }
     var homeTab by remember { mutableStateOf(0) }
@@ -717,9 +718,15 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             runCatching {
                 familyMembers.clear()
                 familyMembers.addAll(api.loadFamilyMembers())
+                if (showSettings || cajumaMode == "infantil") {
+                    childAuthorizedMembers.clear()
+                    childAuthorizedMembers.addAll(api.loadApprovedFamilyMembers())
+                }
                 contactRequests.clear()
                 contactRequests.addAll(api.loadIncomingContactRequests())
             }.onFailure { notice = friendlyCajumaError(it) }
+        } else {
+            childAuthorizedMembers.clear()
         }
     }
 
@@ -1115,7 +1122,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             CajumaOwnerAdminScreen(api = api, onBack = { showAdminPanel = false })
         } else if (selected == null && showSettings) {
             CajumaSettingsScreen(
-                api = api, profile = currentProfile, email = session?.email.orEmpty(), familyMembers = familyMembers,
+                api = api, profile = currentProfile, email = session?.email.orEmpty(), familyMembers = childAuthorizedMembers,
                 onChildStarsChanged = { childStars = it },
                 onBack = { showSettings = false },
                 onProfileUpdated = { currentProfile = it },
@@ -1131,7 +1138,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 restMode = childRestMode,
                 onFamilyChat = {
                     val preferredId = cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty()
-                    val adult = familyMembers.firstOrNull { it.id == preferredId } ?: familyMembers.firstOrNull()
+                    val adult = childAuthorizedMembers.firstOrNull { it.id == preferredId } ?: childAuthorizedMembers.firstOrNull()
                     if (adult == null) notice = "Aún no hay familiares autorizados. Un adulto debe aprobar primero un contacto familiar."
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
@@ -1141,7 +1148,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 },
                 onAudio = {
                     val preferredId = cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty()
-                    val adult = familyMembers.firstOrNull { it.id == preferredId } ?: familyMembers.firstOrNull()
+                    val adult = childAuthorizedMembers.firstOrNull { it.id == preferredId } ?: childAuthorizedMembers.firstOrNull()
                     if (adult == null) notice = "No hay un familiar autorizado para enviar el audio."
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
@@ -1152,7 +1159,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 },
                 onPhoto = { useCamera ->
                     val preferredId = cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty()
-                    val adult = familyMembers.firstOrNull { it.id == preferredId } ?: familyMembers.firstOrNull()
+                    val adult = childAuthorizedMembers.firstOrNull { it.id == preferredId } ?: childAuthorizedMembers.firstOrNull()
                     if (adult == null) notice = "No hay un familiar autorizado para enviar la foto."
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
@@ -1163,7 +1170,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 },
                 onDrawing = { strokes ->
                     val preferredId = cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty()
-                    val adult = familyMembers.firstOrNull { it.id == preferredId } ?: familyMembers.firstOrNull()
+                    val adult = childAuthorizedMembers.firstOrNull { it.id == preferredId } ?: childAuthorizedMembers.firstOrNull()
                     if (adult == null) notice = "No hay un familiar autorizado para recibir el dibujo."
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
@@ -1192,7 +1199,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     }
                 },
                 onHeart = {
-                    val adult = familyMembers.firstOrNull { it.id == cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty() } ?: familyMembers.firstOrNull()
+                    val adult = childAuthorizedMembers.firstOrNull { it.id == cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty() } ?: childAuthorizedMembers.firstOrNull()
                     if (adult == null) notice = "No hay un familiar autorizado para recibir tu corazón."
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
@@ -1203,7 +1210,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     }
                 },
                 onSos = {
-                    val adult = familyMembers.firstOrNull { it.id == cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty() } ?: familyMembers.firstOrNull()
+                    val adult = childAuthorizedMembers.firstOrNull { it.id == cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty() } ?: childAuthorizedMembers.firstOrNull()
                     if (adult == null) notice = "No hay un familiar autorizado para recibir el aviso SOS."
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
@@ -1215,7 +1222,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 },
                 onLove = {
                     val preferredId = cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty()
-                    val adult = familyMembers.firstOrNull { it.id == preferredId } ?: familyMembers.firstOrNull()
+                    val adult = childAuthorizedMembers.firstOrNull { it.id == preferredId } ?: childAuthorizedMembers.firstOrNull()
                     if (adult == null) notice = "No hay un familiar autorizado para recibir tu mensaje."
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
