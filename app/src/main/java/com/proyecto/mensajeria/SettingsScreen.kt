@@ -72,7 +72,9 @@ fun CajumaSettingsScreen(
     onChildStarsChanged: (Int) -> Unit = {},
     onRequestAdultMode: (String) -> Unit = {},
     onRequestChildMode: (String) -> Unit = {},
-    parentVerificationMessage: String = ""
+    parentVerificationMessage: String = "",
+    parentVerificationBusy: Boolean = false,
+    parentVerificationSucceeded: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -430,8 +432,14 @@ fun CajumaSettingsScreen(
         }
     }
 
-    if (showLanguageDialog) AlertDialog(\n        onDismissRequest = { showLanguageDialog = false },\n        title = { Text("Idioma de CAJUMA") },\n        text = { Text("Actualmente la interfaz de CAJUMA está disponible en español. La selección de otros idiomas se habilitará cuando estén traducidas todas las pantallas.") },\n        confirmButton = { TextButton(onClick = { showLanguageDialog = false }) { Text("Entendido") } }\n    )\n    if (showHelpDialog) AlertDialog(\n        onDismissRequest = { showHelpDialog = false },\n        title = { Text("Ayuda y preguntas frecuentes") },\n        text = {\n            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {\n                Text("¿Cómo inicio un chat?\\nAbre Nuevo chat, busca por teléfono, correo o @usuario y envía una solicitud privada. Cuando la otra persona la acepte, podrás conversar.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo sincronizo mis contactos?\\nPulsa Sincronizar agenda del teléfono y concede el permiso de contactos. CAJUMA compara los datos mediante identificadores privados.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Qué hace el Modo Infantil?\\nLimita los chats a familiares con solicitud aceptada. Los cambios de adulto requieren verificación parental.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo recibo mensajes?\\nPermite las notificaciones de CAJUMA y mantén conexión a Internet.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo cierro sesión?\\nEn Dispositivos y sesiones, pulsa Cerrar sesión en este teléfono y confirma.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("CAJUMA no es un servicio de emergencias. En una situación urgente, contacta con los servicios de emergencia.", color = Color(0xFFFFB4A9))\n            }\n        },\n        confirmButton = { TextButton(onClick = { showHelpDialog = false }) { Text("Cerrar") } }\n    )\n\n    if (showAdultModeAuth) AlertDialog(
-        onDismissRequest = { showAdultModeAuth = false; adultModePassword = "" },
+    if (showLanguageDialog) AlertDialog(\n        onDismissRequest = { showLanguageDialog = false },\n        title = { Text("Idioma de CAJUMA") },\n        text = { Text("Actualmente la interfaz de CAJUMA está disponible en español. La selección de otros idiomas se habilitará cuando estén traducidas todas las pantallas.") },\n        confirmButton = { TextButton(onClick = { showLanguageDialog = false }) { Text("Entendido") } }\n    )\n    if (showHelpDialog) AlertDialog(\n        onDismissRequest = { showHelpDialog = false },\n        title = { Text("Ayuda y preguntas frecuentes") },\n        text = {\n            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {\n                Text("¿Cómo inicio un chat?\\nAbre Nuevo chat, busca por teléfono, correo o @usuario y envía una solicitud privada. Cuando la otra persona la acepte, podrás conversar.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo sincronizo mis contactos?\\nPulsa Sincronizar agenda del teléfono y concede el permiso de contactos. CAJUMA compara los datos mediante identificadores privados.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Qué hace el Modo Infantil?\\nLimita los chats a familiares con solicitud aceptada. Los cambios de adulto requieren verificación parental.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo recibo mensajes?\\nPermite las notificaciones de CAJUMA y mantén conexión a Internet.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo cierro sesión?\\nEn Dispositivos y sesiones, pulsa Cerrar sesión en este teléfono y confirma.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("CAJUMA no es un servicio de emergencias. En una situación urgente, contacta con los servicios de emergencia.", color = Color(0xFFFFB4A9))\n            }\n        },\n        confirmButton = { TextButton(onClick = { showHelpDialog = false }) { Text("Cerrar") } }\n    )\n\n    LaunchedEffect(parentVerificationSucceeded) {
+        if (parentVerificationSucceeded) {
+            showAdultModeAuth = false
+            adultModePassword = ""
+        }
+    }
+    if (showAdultModeAuth) AlertDialog(
+        onDismissRequest = { if (!parentVerificationBusy) { showAdultModeAuth = false; adultModePassword = "" } },
         title = { Text("Verificación de adulto") },
         text = {
             Column {
@@ -444,7 +452,8 @@ fun CajumaSettingsScreen(
                     onValueChange = { adultModePassword = it },
                     label = { Text("Contraseña de adulto") },
                     singleLine = true,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    enabled = !parentVerificationBusy
                 )
             }
         },
@@ -455,7 +464,7 @@ fun CajumaSettingsScreen(
             }) { Text(if (adultAuthPurpose == "enable") "Verificar y activar" else "Verificar y desactivar") }
         },
         dismissButton = {
-            TextButton(onClick = { showAdultModeAuth = false; adultModePassword = "" }) { Text("Cancelar") }
+            TextButton(enabled = !parentVerificationBusy, onClick = { showAdultModeAuth = false; adultModePassword = "" }) { Text("Cancelar") }
         }
     )
 
