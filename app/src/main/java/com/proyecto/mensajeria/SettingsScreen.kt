@@ -67,7 +67,12 @@ fun CajumaSettingsScreen(
     onSignOut: () -> Unit,
     onThemeChanged: () -> Unit,
     isAdmin: Boolean = false,
-    onOpenAdmin: () -> Unit = {}
+    onOpenAdmin: () -> Unit = {},
+    familyMembers: List<CajumaProfile> = emptyList(),
+    onChildStarsChanged: (Int) -> Unit = {},
+    onRequestAdultMode: (String) -> Unit = {},
+    onRequestChildMode: (String) -> Unit = {},
+    parentVerificationMessage: String = ""
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -78,7 +83,14 @@ fun CajumaSettingsScreen(
     var fontSize by remember { mutableStateOf(prefs.getString("chat_font_size", "Mediano").orEmpty()) }
     var wallpaper by remember { mutableStateOf(prefs.getString("chat_wallpaper", "Crema WhatsApp").orEmpty()) }
     var appTheme by remember { mutableStateOf(prefs.getString("app_theme", "Modo Claro").orEmpty()) }
-    var childModeEnabled by remember { mutableStateOf(prefs.getString("familink_mode", "adulto") == "infantil") }
+    var childModeEnabled by remember { mutableStateOf(prefs.getString("cajuma_mode", prefs.getString("familink_mode", "adulto")) == "infantil") }
+    var showAdultModeAuth by remember { mutableStateOf(false) }
+    var adultAuthPurpose by remember { mutableStateOf("disable") }
+    var adultModePassword by remember { mutableStateOf("") }
+    var primaryFamilyId by remember { mutableStateOf(prefs.getString("cajuma_primary_family_contact", "").orEmpty()) }
+    var goodnightStart by remember { mutableStateOf(prefs.getString("cajuma_goodnight_start", "20:30").orEmpty()) }
+    var goodnightEnd by remember { mutableStateOf(prefs.getString("cajuma_goodnight_end", "07:00").orEmpty()) }
+    var rewardStars by remember { mutableIntStateOf(prefs.getInt("cajuma_stars", 0).coerceAtLeast(0)) }
     var messageSound by remember { mutableStateOf(prefs.getBoolean("message_sound", true)) }
     var vibration by remember { mutableStateOf(prefs.getBoolean("vibration", true)) }
     var callSound by remember { mutableStateOf(prefs.getBoolean("call_sound", true)) }
@@ -267,11 +279,66 @@ fun CajumaSettingsScreen(
                 SettingsChoice("Tema de la aplicación", appTheme, listOf("Modo Claro", "Modo Oscuro", "Automático")) {
                     appTheme = it; syncPreferences(); onThemeChanged()
                 }
-                SettingsToggle("Modo Infantil", childModeEnabled) {
-                    childModeEnabled = it
-                    prefs.edit().putString("familink_mode", if (it) "infantil" else "adulto").apply()
-                    onThemeChanged()
+            }
+
+            SettingsSection("Control parental CAJUMA", Icons.Default.Lock) {
+                SettingsToggle("Perfil Infantil", childModeEnabled) { enabled ->
+                    if (enabled) {
+                        adultAuthPurpose = "enable"
+                        adultModePassword = ""
+                        showAdultModeAuth = true
+                    } else {
+                        adultAuthPurpose = "disable"
+                        showAdultModeAuth = true
+                    }
                 }
+                Text("Contactos Autorizados (Solo familia)", color = SettingsInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text("Solo aparecen contactos cuya solicitud familiar ya ha sido aceptada. No se pueden añadir cuentas desde esta lista.", color = SettingsMuted, fontSize = 11.sp)
+                if (familyMembers.isEmpty()) {
+                    Text("Todavía no hay familiares aprobados.", color = SettingsMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+                } else {
+                    familyMembers.forEach { member ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            primaryFamilyId = member.id
+                            prefs.edit().putString("cajuma_primary_family_contact", member.id).apply()
+                            notice = "Contacto familiar principal actualizado."
+                        }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(member.displayName.ifBlank { member.username }, color = SettingsInk, fontWeight = FontWeight.SemiBold)
+                                Text(if (member.id == primaryFamilyId) "Familiar principal autorizado" else "Familiar aprobado", color = SettingsMuted, fontSize = 11.sp)
+                            }
+                            RadioButton(selected = member.id == primaryFamilyId, onClick = {
+                                primaryFamilyId = member.id
+                                prefs.edit().putString("cajuma_primary_family_contact", member.id).apply()
+                                notice = "Contacto familiar principal actualizado."
+                            })
+                        }
+                    }
+                }
+                Divider(color = Color(0xFF40536B))
+                SettingsChoice("Horario Buenas Noches · inicio", goodnightStart,
+                    listOf("19:30", "20:00", "20:30", "21:00", "21:30", "22:00")) {
+                    goodnightStart = it; prefs.edit().putString("cajuma_goodnight_start", it).apply()
+                }
+                SettingsChoice("Horario Buenas Noches · fin", goodnightEnd,
+                    listOf("06:00", "06:30", "07:00", "07:30", "08:00", "08:30")) {
+                    goodnightEnd = it; prefs.edit().putString("cajuma_goodnight_end", it).apply()
+                }
+                Text("Recompensas (estrellas)", color = SettingsInk, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("⭐ $rewardStars", color = Color(0xFFFFD45C), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        rewardStars = (rewardStars - 1).coerceAtLeast(0)
+                        prefs.edit().putInt("cajuma_stars", rewardStars).apply()
+                        onChildStarsChanged(rewardStars)
+                    }) { Text("−") }
+                    TextButton(onClick = {
+                        rewardStars = (rewardStars + 1).coerceAtMost(999)
+                        prefs.edit().putInt("cajuma_stars", rewardStars).apply()
+                        onChildStarsChanged(rewardStars)
+                    }) { Text("+") }
+                }
+                Text("Las estrellas se guardan en este dispositivo y las gestiona el adulto responsable.", color = SettingsMuted, fontSize = 11.sp)
             }
 
             SettingsSection("Notificaciones y tonos", Icons.Default.Notifications) {
@@ -305,7 +372,7 @@ fun CajumaSettingsScreen(
                 SettingsAction("Limpiar caché de imágenes", "Liberar espacio") { confirmClearCache = true }
             }
 
-            SettingsSection("Ayuda e información", Icons.Default.Info) {
+            SettingsSection("Acerca de CAJUMA", Icons.Default.Info) {
                 SettingsValue("Aplicación", "CAJUMA")
                 val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "No disponible" }
                 SettingsValue("Versión", version)
@@ -356,6 +423,35 @@ fun CajumaSettingsScreen(
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
+
+    if (showAdultModeAuth) AlertDialog(
+        onDismissRequest = { showAdultModeAuth = false; adultModePassword = "" },
+        title = { Text("Verificación de adulto") },
+        text = {
+            Column {
+                Text(if (adultAuthPurpose == "enable")
+                    "Verifica la contraseña de la cuenta adulta antes de activar el Perfil Infantil. Esto garantiza que el adulto podrá salir después."
+                    else "Introduce la contraseña de la cuenta adulta para desactivar el Perfil Infantil.")
+                if (parentVerificationMessage.isNotBlank()) Text(parentVerificationMessage, color = Color(0xFFB3261E), fontSize = 12.sp)
+                OutlinedTextField(
+                    value = adultModePassword,
+                    onValueChange = { adultModePassword = it },
+                    label = { Text("Contraseña de adulto") },
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = adultModePassword.isNotBlank() && !busy, onClick = {
+                val password = adultModePassword
+                if (adultAuthPurpose == "enable") onRequestChildMode(password) else onRequestAdultMode(password)
+            }) { Text(if (adultAuthPurpose == "enable") "Verificar y activar" else "Verificar y desactivar") }
+        },
+        dismissButton = {
+            TextButton(onClick = { showAdultModeAuth = false; adultModePassword = "" }) { Text("Cancelar") }
+        }
+    )
 
     if (passwordDialog) AlertDialog(
         onDismissRequest = { passwordDialog = false },
