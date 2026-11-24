@@ -654,16 +654,21 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                             val conversationId = record.optString("conversation_id")
                             val messageId = record.optString("id")
                             if (senderId.isNotBlank() && senderId != current.id && conversationId.isNotBlank()) {
+                                val messageType = record.optString("message_type", "text")
+                                val urgentSos = messageType == "sos"
                                 if (conversationId == activeConversationId) {
                                     val fresh = api.loadMessages(conversationId)
                                     messages.clear()
                                     messages.addAll(fresh)
+                                    if (urgentSos && messageId.isNotBlank()) {
+                                        FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId, messageType)
+                                    }
                                     val refreshedConversations = api.loadConversations()
                                     conversations.clear()
                                     conversations.addAll(refreshedConversations)
                                 } else {
-                                    if (messageId.isNotBlank() && !cajumaPrefs.getBoolean("mute_chat_$conversationId", false)) {
-                                        FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId)
+                                    if (messageId.isNotBlank() && (urgentSos || !cajumaPrefs.getBoolean("mute_chat_$conversationId", false))) {
+                                        FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId, messageType)
                                     }
                                     val refreshedConversations = api.loadConversations()
                                     conversations.clear()
@@ -736,14 +741,23 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         // Carga exclusivamente los familiares aprobados que devuelve Supabase bajo RLS.
         if ((showNewChat || homeTab == 3 || showSettings || cajumaMode == "infantil") && session != null) {
             runCatching {
-                familyMembers.clear()
-                familyMembers.addAll(api.loadFamilyMembers())
+                runCatching {
+                    familyMembers.clear()
+                    familyMembers.addAll(api.loadFamilyMembers())
+                }.onFailure { notice = friendlyCajumaError(it) }
                 if (showSettings || cajumaMode == "infantil") {
-                    childAuthorizedMembers.clear()
-                    childAuthorizedMembers.addAll(api.loadApprovedFamilyMembers())
+                    runCatching {
+                        childAuthorizedMembers.clear()
+                        childAuthorizedMembers.addAll(api.loadApprovedFamilyMembers())
+                    }.onFailure {
+                        childAuthorizedMembers.clear()
+                        notice = "No se pudieron validar los Contactos Autorizados. El Modo Infantil bloqueará los chats hasta recuperar la lista."
+                    }
                 }
-                contactRequests.clear()
-                contactRequests.addAll(api.loadIncomingContactRequests())
+                runCatching {
+                    contactRequests.clear()
+                    contactRequests.addAll(api.loadIncomingContactRequests())
+                }
             }.onFailure { notice = friendlyCajumaError(it) }
         } else {
             childAuthorizedMembers.clear()
@@ -1235,7 +1249,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     if (adult == null) notice = "No hay un familiar autorizado para recibir el aviso SOS."
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
-                        api.sendMessage(chat.id, "🚨 AVISO SOS: necesito ayuda. ¿Puedes contactar conmigo, por favor?")
+                        api.sendMessage(chat.id, "🚨 Necesito ayuda. ¿Puedes contactar conmigo, por favor?", messageType = "sos")
                         selected = chat; conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
                         messages.clear(); messages.addAll(api.loadMessages(chat.id))
                         notice = "Aviso prioritario enviado a tu familiar autorizado."
