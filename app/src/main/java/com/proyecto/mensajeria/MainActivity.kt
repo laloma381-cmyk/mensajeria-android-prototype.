@@ -443,7 +443,11 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
 
     fun searchCajumaDirectory(query: String) {
-        runTask { searchResults.clear(); searchResults.addAll(api.searchContacts(query)) }
+        runTask {
+            api.sendContactRequestByIdentifier(query)
+            searchResults.clear()
+            notice = "Si existe una cuenta con ese identificador, la solicitud se ha enviado. No se muestran datos del destinatario hasta que acepte."
+        }
     }
 
     fun inviteCajumaContact(contact: CajumaDeviceContact) {
@@ -1739,8 +1743,11 @@ busy = busy,
                             }
                         }
                     }
-                    Button(onClick = { runTask { searchResults.clear(); searchResults.addAll(api.searchContacts(newUsername)) } },
-                        enabled = !busy && newUsername.trim().length >= 3, modifier = Modifier.fillMaxWidth()) { Text("Buscar") }
+                    Button(onClick = { runTask {
+                        api.sendContactRequestByIdentifier(newUsername)
+                        searchResults.clear()
+                        notice = "Si existe una cuenta con ese identificador, la solicitud se ha enviado. No se muestran datos del destinatario hasta que acepte."
+                    } }, enabled = !busy && newUsername.trim().length >= 3, modifier = Modifier.fillMaxWidth()) { Text("Enviar solicitud privada") }
                     if (contactRequests.isNotEmpty()) {
                         Text("Solicitudes recibidas", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
                         contactRequests.forEach { request ->
