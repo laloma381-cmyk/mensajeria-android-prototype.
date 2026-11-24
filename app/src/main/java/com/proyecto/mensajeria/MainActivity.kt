@@ -111,6 +111,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.res.painterResource
@@ -362,6 +363,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var reactionMessage by remember { mutableStateOf<CajumaMessage?>(null) }
     val messageReactions = remember { mutableStateMapOf<String, String>() }
     var voiceRecorder by remember { mutableStateOf<CajumaVoiceRecorder?>(null) }
+    var pendingChildAudioChatId by remember { mutableStateOf<String?>(null) }
     var isRecordingVoice by remember { mutableStateOf(false) }
     var pendingAudioFile by remember { mutableStateOf<File?>(null) }
     var pendingAudioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -554,14 +556,10 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && selected != null) {
             if (cajumaMode == "infantil") {
-                val chatId = selected?.id
-                if (chatId != null) runTask {
-                    api.uploadConversationImage(context, chatId, uri, "Foto")
-                    messages.clear(); messages.addAll(api.loadMessages(chatId))
-                    sharedImages.clear(); sharedImages.addAll(api.loadConversationImages(chatId))
-                    galleryImages.clear(); galleryImages.addAll(api.loadAllConversationImages())
-                    notice = "Foto enviada a tu familiar."
-                }
+                // Keep the original URI in a retryable preview until the upload is confirmed.
+                pendingImageUri = uri
+                pendingCameraFile = null
+                pendingImageCaption = "Foto"
             } else {
                 pendingImageFile?.let { runCatching { it.delete() } }
                 pendingImageFile = null
@@ -579,16 +577,9 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             when (cameraPurpose) {
                 "chat" -> {
                     if (selected != null && cajumaMode == "infantil") {
-                        val chatId = selected?.id
-                        if (chatId != null) runTask {
-                            api.uploadConversationImage(context, chatId, uri, "Foto")
-                            messages.clear(); messages.addAll(api.loadMessages(chatId))
-                            sharedImages.clear(); sharedImages.addAll(api.loadConversationImages(chatId))
-                            galleryImages.clear(); galleryImages.addAll(api.loadAllConversationImages())
-                            pendingCameraFile?.let { runCatching { it.delete() } }
-                            pendingCameraFile = null
-                            notice = "Foto enviada a tu familiar."
-                        }
+                        // Use the same retryable preview for camera and gallery photos.
+                        pendingImageUri = uri
+                        pendingImageCaption = "Foto"
                     } else if (selected != null) {
                         pendingImageUri = uri
                         pendingImageFile = pendingCameraFile
@@ -638,7 +629,12 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
 
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) runCatching {
+        val expectedChildChatId = pendingChildAudioChatId
+        pendingChildAudioChatId = null
+        if (expectedChildChatId != null &&
+            (selected?.id != expectedChildChatId || cajumaMode != "infantil" || childRestMode)) {
+            notice = "La grabación se ha cancelado porque ya no estás en el chat familiar."
+        } else if (granted) runCatching {
             val recorder = CajumaVoiceRecorder(context)
             recorder.start()
             voiceRecorder = recorder
@@ -1296,8 +1292,13 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
                         conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
-                        selected = chat; messages.clear(); messages.addAll(api.loadMessages(chat.id))
-                        audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        selected = chat
+                        messages.clear()
+                        messages.addAll(api.loadMessages(chat.id))
+                        if (selected?.id == chat.id && cajumaMode == "infantil" && !childRestMode) {
+                            pendingChildAudioChatId = chat.id
+                            audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        } else notice = "La grabación se ha cancelado porque el chat ya no está abierto."
                     }
                 },
                 onPhoto = { useCamera ->
@@ -1890,17 +1891,26 @@ busy = busy,
                             val chatId = selected?.id ?: return@Button
                             val caption = pendingImageCaption.trim()
                             runTask {
+                                // An upload failure leaves the URI and preview intact for retry.
                                 api.uploadConversationImage(context, chatId, uri, caption)
-                                messages.clear()
-                                messages.addAll(api.loadMessages(chatId))
-                                sharedImages.clear()
-                                sharedImages.addAll(api.loadConversationImages(chatId))
-                                galleryImages.clear()
-                                galleryImages.addAll(api.loadAllConversationImages())
                                 pendingCameraFile?.let { runCatching { it.delete() } }
                                 pendingCameraFile = null
                                 pendingImageUri = null
                                 pendingImageCaption = ""
+                                notice = "Foto enviada a tu familiar."
+                                // Refresh failures must not turn a confirmed send into a false failure.
+                                runCatching {
+                                    messages.clear()
+                                    messages.addAll(api.loadMessages(chatId))
+                                }
+                                runCatching {
+                                    sharedImages.clear()
+                                    sharedImages.addAll(api.loadConversationImages(chatId))
+                                }
+                                runCatching {
+                                    galleryImages.clear()
+                                    galleryImages.addAll(api.loadAllConversationImages())
+                                }
                             }
                         },
                         enabled = !busy,
