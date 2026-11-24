@@ -387,7 +387,7 @@ fun CajumaSettingsScreen(
                 SettingsAction("Sesiones y dispositivos", "Gestiona esta sesión") { notice = "La sesión activa está protegida en este dispositivo." }
                 SettingsAction("Eliminar mi cuenta y mis datos", "Borrado permanente de CAJUMA") { confirmDeleteAccount = true }
             }
-            if (isAdmin || email.equals("laloma381@gmail.com", ignoreCase = true)) {
+            if (isAdmin) {
                 SettingsSection("Administración del propietario", Icons.Default.Lock) {
                     Button(onClick = onOpenAdmin, modifier = Modifier.fillMaxWidth().height(50.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF36A9F5), contentColor = Color.White)) {
