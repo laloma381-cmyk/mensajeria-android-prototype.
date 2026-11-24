@@ -483,10 +483,21 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
                 session = verifiedSession
                 currentProfile = api.loadMyProfile()
-                showSettings = true
+                when (parentVerificationPurpose) {
+                    "settings" -> {
+                        showSettings = true
+                        notice = "Verificación parental correcta. Ajustes desbloqueados."
+                    }
+                    "child" -> {
+                        cajumaMode = "infantil"
+                        cajumaPrefs.edit().putString("cajuma_mode", "infantil").apply()
+                        showSettings = false
+                        notice = "Verificación parental correcta. Modo Infantil activado."
+                    }
+                    else -> throw IllegalStateException("Destino de verificación no válido.")
+                }
                 showParentVerification = false
                 parentVerificationPassword = ""
-                notice = "Verificación parental correcta. Ajustes desbloqueados."
             } catch (e: Exception) {
                 notice = "No se han desbloqueado los ajustes: " + friendlyCajumaError(e)
             } finally { busy = false }
@@ -1217,7 +1228,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             )
         } else if (cajumaMode == "infantil" && session != null && childRestMode) {
             CajumaKidsHomeScreen(
-                profile = currentProfile, stars = childStars, restMode = true,
+                profile = currentProfile, stars = childStars, restMode = true, notice = notice,
                 onFamilyChat = { notice = "Modo descanso activo." },
                 onAudio = { notice = "Modo descanso activo." },
                 onPhoto = { notice = "Modo descanso activo." },
@@ -1234,6 +1245,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 profile = currentProfile,
                 stars = childStars,
                 restMode = childRestMode,
+                notice = notice,
                 onFamilyChat = {
                     val preferredId = cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty()
                     val adult = childAuthorizedMembers.firstOrNull { it.id == preferredId } ?: childAuthorizedMembers.firstOrNull()
@@ -1388,8 +1400,9 @@ busy = busy,
                         parentVerificationPassword = ""
                         showParentVerification = true
                     } else {
-                        cajumaMode = "infantil"
-                        cajumaPrefs.edit().putString("cajuma_mode", cajumaMode).apply()
+                        parentVerificationPurpose = "child"
+                        parentVerificationPassword = ""
+                        showParentVerification = true
                     }
                 },
                 onOpenChat = { conversationId ->
@@ -1970,8 +1983,8 @@ busy = busy,
             },
             confirmButton = {
                 TextButton(enabled = parentVerificationPassword.isNotBlank() && !busy, onClick = {
-                    if (parentVerificationPurpose == "settings") verifyParentForSettings(parentVerificationPassword)
-                    else verifyAdultAndSwitchMode(parentVerificationPassword)
+                    if (parentVerificationPurpose == "adult") verifyAdultAndSwitchMode(parentVerificationPassword)
+                    else verifyParentForSettings(parentVerificationPassword)
                 }) { Text(if (busy) "Verificando..." else "Verificar") }
             },
             dismissButton = {
@@ -2225,6 +2238,7 @@ private fun CajumaKidsHomeScreen(
     profile: CajumaProfile?,
     stars: Int,
     restMode: Boolean,
+    notice: String = "",
     onFamilyChat: () -> Unit,
     onAudio: () -> Unit,
     onPhoto: (Boolean) -> Unit,
@@ -2292,6 +2306,7 @@ private fun CajumaKidsHomeScreen(
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val minTile = if (maxWidth >= 600.dp) 220.dp else 145.dp
             Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                if (notice.isNotBlank()) Text(notice, color = Color(0xFFB3261E), fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
                 Text("¿Qué quieres hacer?", color = Color(0xFF173A61), fontSize = 19.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(bottom = 10.dp))
                 LazyVerticalGrid(columns = GridCells.Adaptive(minSize = minTile), modifier = Modifier.fillMaxSize(),
@@ -2323,6 +2338,7 @@ private fun CajumaKidsHomeScreen(
             text = {
                 Column {
                     Text("Un adulto debe introducir la contraseña de su cuenta para salir del Modo Infantil.")
+                    if (notice.isNotBlank()) Text(notice, color = Color(0xFFB3261E), fontSize = 12.sp)
                     OutlinedTextField(
                         value = adultExitPassword,
                         onValueChange = { adultExitPassword = it },
@@ -2334,10 +2350,7 @@ private fun CajumaKidsHomeScreen(
             },
             confirmButton = {
                 TextButton(enabled = adultExitPassword.isNotBlank(), onClick = {
-                    val password = adultExitPassword
-                    adultExitPassword = ""
-                    adultExitConfirmOpen = false
-                    onAdultMode(password)
+                    onAdultMode(adultExitPassword)
                 }) { Text("Verificar y salir") }
             },
             dismissButton = { TextButton(onClick = { adultExitConfirmOpen = false; adultExitPassword = "" }) { Text("Seguir en Modo Infantil") } }
