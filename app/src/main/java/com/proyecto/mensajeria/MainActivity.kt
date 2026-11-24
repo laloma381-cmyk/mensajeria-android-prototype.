@@ -592,17 +592,18 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         if (saved && uri != null) {
             when (cameraPurpose) {
                 "chat" -> {
-                    if (selected != null && cajumaMode == "infantil") {
+                    if (selected?.id == pendingImageConversationId && session?.id == pendingImageAccountId && selected != null && cajumaMode == "infantil") {
                         // Use the same retryable preview for camera and gallery photos.
                         pendingImageUri = uri
                         pendingImageCaption = "Foto"
-                    } else if (selected != null) {
+                    } else if (selected?.id == pendingImageConversationId && session?.id == pendingImageAccountId && selected != null) {
                         pendingImageUri = uri
                         pendingImageFile = pendingCameraFile
                         pendingImageCaption = ""
                     } else {
                         pendingCameraFile?.let { runCatching { it.delete() } }
                         pendingCameraFile = null
+                        notice = "La foto se ha descartado porque cambió la conversación o la cuenta de origen."
                     }
                 }
                 else -> {
@@ -628,6 +629,10 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
     fun launchCamera(purpose: String) {
         cameraPurpose = purpose
+        if (purpose == "chat") {
+            pendingImageConversationId = selected?.id
+            pendingImageAccountId = session?.id
+        }
         runCatching {
             val directory = File(context.cacheDir, "camera").apply { mkdirs() }
             val photo = File.createTempFile("cajuma_", ".jpg", directory)
@@ -654,6 +659,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             val recorder = CajumaVoiceRecorder(context)
             recorder.start()
             voiceRecorder = recorder
+            recordingConversationId = expectedChildChatId ?: selected?.id
             isRecordingVoice = true
         }.onFailure { notice = "No se pudo iniciar la grabación: ${it.message ?: "error"}" }
         else notice = "Debes permitir el micrófono para grabar notas de voz."
@@ -1878,7 +1884,11 @@ busy = busy,
                 } else {
                     Row(Modifier.fillMaxWidth().imePadding().heightIn(min = 46.dp).wrapContentHeight().navigationBarsPadding().background(Color(0xFFF3EFEA)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy && !isRecordingVoice) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
+                            IconButton(onClick = {
+                                pendingImageConversationId = selected?.id
+                                pendingImageAccountId = session?.id
+                                imagePicker.launch("image/*")
+                            }, enabled = !busy && !isRecordingVoice) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
                             IconButton(onClick = { launchCamera("chat") }, enabled = !busy && !isRecordingVoice) { Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color(0xFF145E6E)) }
                             IconButton(onClick = {
                                 if (isRecordingVoice) {
