@@ -18,7 +18,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
-data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "", val avatarUrl: String = "", val subtitle: String = "")
+data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "", val avatarUrl: String = "", val subtitle: String = "", val unreadCount: Int = 0)
 data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val imageUrl: String = "", val senderName: String = "", val mediaPath: String = "", val replyToId: String = "", val messageType: String = "text", val isRead: Boolean = false)
 data class CajumaStory(val id: String, val userId: String, val ownerName: String, val type: String, val body: String, val backgroundIndex: Int, val imageUrl: String, val createdAt: String)
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
@@ -554,6 +554,15 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val id = row.getString("id")
             val latestRows = request("/rest/v1/messages?select=body,created_at&conversation_id=eq.$id&deleted_at=is.null&order=created_at.desc&limit=1")?.optJSONArray("data") ?: JSONArray()
             val latest = latestRows.optJSONObject(0)
+            val ownMember = request("/rest/v1/conversation_members?select=last_read_at&conversation_id=eq.$id&user_id=eq.${current.id}&limit=1")
+                ?.optJSONArray("data")?.optJSONObject(0)
+            val lastReadAt = ownMember?.optString("last_read_at").orEmpty().takeUnless { it == "null" }.orEmpty()
+            val unreadQuery = buildString {
+                append("/rest/v1/messages?select=id&conversation_id=eq.$id&sender_id=neq.${current.id}&deleted_at=is.null")
+                if (lastReadAt.isNotBlank()) append("&created_at=gt.${java.net.URLEncoder.encode(lastReadAt, "UTF-8")}")
+                append("&limit=1000")
+            }
+            val unreadCount = request(unreadQuery)?.optJSONArray("data")?.length() ?: 0
             val isGroup = row.optBoolean("is_group")
             var title = row.optString("title").ifBlank { "Grupo familiar" }
             var subtitle = if (isGroup) "Grupo familiar" else ""
@@ -574,7 +583,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             }
             CajumaConversation(
                 id, title, isGroup, latest?.optString("body").orEmpty(),
-                latest?.optString("created_at").orEmpty(), avatarUrl, subtitle
+                latest?.optString("created_at").orEmpty(), avatarUrl, subtitle, unreadCount
             )
         }
     }
