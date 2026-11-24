@@ -1219,6 +1219,10 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 api = api, profile = currentProfile, email = session?.email.orEmpty(), familyMembers = childAuthorizedMembers,
                 onChildStarsChanged = { childStars = it },
                 onRequestAdultMode = { password -> verifyAdultAndSwitchMode(password) },
+                onRequestChildMode = { password ->
+                    parentVerificationPurpose = "child"
+                    verifyParentForSettings(password)
+                },
                 onBack = { showSettings = false },
                 onProfileUpdated = { currentProfile = it },
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; showSettings = false; conversations.clear(); familyMembers.clear() } } },
