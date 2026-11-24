@@ -443,8 +443,6 @@ fun CajumaSettingsScreen(
         confirmButton = {
             TextButton(enabled = adultModePassword.isNotBlank() && !busy, onClick = {
                 val password = adultModePassword
-                adultModePassword = ""
-                showAdultModeAuth = false
                 if (adultAuthPurpose == "enable") onRequestChildMode(password) else onRequestAdultMode(password)
             }) { Text(if (adultAuthPurpose == "enable") "Verificar y activar" else "Verificar y desactivar") }
         },
