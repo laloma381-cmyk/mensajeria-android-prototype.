@@ -410,21 +410,23 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         } else searchProfiles(value)
     }
 
+    /** Server-side HMAC matching; no reusable client hash or address-book copy is stored. */
     suspend fun findUsersByPhoneOrEmail(identifiers: List<String>): List<CajumaDirectoryMatch> = withContext(Dispatchers.IO) {
-        if (identifiers.isEmpty()) return@withContext emptyList()
+        val safeIdentifiers = identifiers.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (safeIdentifiers.isEmpty()) return@withContext emptyList()
+        if (safeIdentifiers.size > 250) throw IOException("La agenda contiene demasiados identificadores para una sola consulta.")
+        val rows = request("/rest/v1/rpc/match_cajuma_contacts_private", "POST",
+            JSONObject().put("p_identifiers", JSONArray(safeIdentifiers)).toString())?.optJSONArray("data") ?: JSONArray()
         val found = mutableListOf<CajumaDirectoryMatch>()
-        identifiers.distinct().chunked(200).forEach { batch ->
-            val rows = request("/rest/v1/rpc/find_user_by_phone_or_email", "POST",
-                JSONObject().put("p_identifiers", JSONArray(batch)).toString())?.optJSONArray("data") ?: JSONArray()
-            for (i in 0 until rows.length()) {
-                val row = rows.getJSONObject(i)
-                val id = row.optString("id")
-                if (id.isNotBlank()) found.add(CajumaDirectoryMatch(
-                    CajumaProfile(id, row.optString("username"),
-                        row.optString("display_name").ifBlank { row.optString("username") }, signedAvatarUrl(row.optString("avatar_url"))),
-                    row.optString("matched_identifier")
-                ))
-            }
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val id = row.optString("id")
+            val matchedIdentifier = row.optString("matched_identifier")
+            if (id.isNotBlank() && matchedIdentifier.isNotBlank()) found.add(CajumaDirectoryMatch(
+                CajumaProfile(id, row.optString("username"),
+                    row.optString("display_name").ifBlank { row.optString("username") }, signedAvatarUrl(row.optString("avatar_url"))),
+                matchedIdentifier
+            ))
         }
         found.distinctBy { it.profile.id }
     }
