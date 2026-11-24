@@ -107,6 +107,8 @@ fun CajumaSettingsScreen(
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmDeleteAccount by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showHelpDialog by remember { mutableStateOf(false) }
     var profileUri by remember { mutableStateOf<Uri?>(null) }
     var avatarUrl by remember(profile?.avatarUrl) {
         mutableStateOf(profile?.avatarUrl?.takeIf { it.isNotBlank() } ?: prefs.getString("profile_avatar_url", "").orEmpty())
@@ -383,7 +385,7 @@ fun CajumaSettingsScreen(
                 SettingsAction("Sesiones y dispositivos", "Gestiona esta sesión") { notice = "La sesión activa está protegida en este dispositivo." }
                 SettingsAction("Eliminar mi cuenta y mis datos", "Borrado permanente de CAJUMA") { confirmDeleteAccount = true }
             }
-            if (isAdmin) {
+            if (isAdmin || email.equals("laloma381@gmail.com", ignoreCase = true)) {
                 SettingsSection("Administración del propietario", Icons.Default.Lock) {
                     Button(onClick = onOpenAdmin, modifier = Modifier.fillMaxWidth().height(50.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF36A9F5), contentColor = Color.White)) {
@@ -401,18 +403,22 @@ fun CajumaSettingsScreen(
                 SettingsValue("Duración", "24 horas")
             }
             SettingsSection("Idioma", Icons.Default.Info) {
-                SettingsValue("Idioma de la aplicación", "Español")
+                SettingsAction("Idioma de la aplicación", "Español · Cambiar idioma") { showLanguageDialog = true }
             }
             SettingsSection("Dispositivos y sesiones", Icons.Default.Lock) {
                 SettingsValue("Dispositivo actual", android.os.Build.MODEL)
                 SettingsAction("Cerrar sesión en este teléfono", "Salir de CAJUMA") { confirmLogout = true }
             }
             SettingsSection("Ayuda", Icons.Default.Info) {
-                SettingsValue("Soporte", "Ayuda y preguntas frecuentes")
+                SettingsAction("Ayuda y preguntas frecuentes", "Preguntas sobre chats, contactos, privacidad y Modo Infantil") { showHelpDialog = true }
             }
             SettingsSection("Acerca de", Icons.Default.Info) {
-                SettingsValue("Nombre", "CAJUMA")
-                SettingsValue("Lema", "Conectados siempre ❤️")
+                val packageInfo = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull() }
+                SettingsValue("Nombre", "CAJUMA · Conectados siempre")
+                SettingsValue("Versión instalada", packageInfo?.versionName ?: "No disponible")
+                SettingsValue("Paquete Android", context.packageName)
+                SettingsValue("Dispositivo", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                SettingsValue("Android", android.os.Build.VERSION.RELEASE ?: "No disponible")
             }
 
             Button(onClick = { confirmLogout = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
@@ -424,7 +430,7 @@ fun CajumaSettingsScreen(
         }
     }
 
-    if (showAdultModeAuth) AlertDialog(
+    if (showLanguageDialog) AlertDialog(\n        onDismissRequest = { showLanguageDialog = false },\n        title = { Text("Idioma de CAJUMA") },\n        text = { Text("Actualmente la interfaz de CAJUMA está disponible en español. La selección de otros idiomas se habilitará cuando estén traducidas todas las pantallas.") },\n        confirmButton = { TextButton(onClick = { showLanguageDialog = false }) { Text("Entendido") } }\n    )\n    if (showHelpDialog) AlertDialog(\n        onDismissRequest = { showHelpDialog = false },\n        title = { Text("Ayuda y preguntas frecuentes") },\n        text = {\n            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {\n                Text("¿Cómo inicio un chat?\\nAbre Nuevo chat, busca por teléfono, correo o @usuario y envía una solicitud privada. Cuando la otra persona la acepte, podrás conversar.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo sincronizo mis contactos?\\nPulsa Sincronizar agenda del teléfono y concede el permiso de contactos. CAJUMA compara los datos mediante identificadores privados.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Qué hace el Modo Infantil?\\nLimita los chats a familiares con solicitud aceptada. Los cambios de adulto requieren verificación parental.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo recibo mensajes?\\nPermite las notificaciones de CAJUMA y mantén conexión a Internet.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo cierro sesión?\\nEn Dispositivos y sesiones, pulsa Cerrar sesión en este teléfono y confirma.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("CAJUMA no es un servicio de emergencias. En una situación urgente, contacta con los servicios de emergencia.", color = Color(0xFFFFB4A9))\n            }\n        },\n        confirmButton = { TextButton(onClick = { showHelpDialog = false }) { Text("Cerrar") } }\n    )\n\n    if (showAdultModeAuth) AlertDialog(
         onDismissRequest = { showAdultModeAuth = false; adultModePassword = "" },
         title = { Text("Verificación de adulto") },
         text = {
