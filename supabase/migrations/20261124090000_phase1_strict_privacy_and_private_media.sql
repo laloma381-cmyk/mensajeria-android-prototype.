@@ -181,7 +181,7 @@ $$;
 -- Direct row updates cannot change roles or conversation ownership. The client
 -- only needs to update its own read marker; conversation creation stays on RPC.
 drop policy if exists "users update own membership read marker" on public.conversation_members;
-revoke update on table public.conversation_members from authenticated;
+revoke update on table public.conversation_members from public, anon, authenticated;
 grant update (last_read_at) on table public.conversation_members to authenticated;
 create policy "users update own membership read marker"
 on public.conversation_members for update to authenticated
@@ -189,11 +189,11 @@ using (user_id = (select auth.uid()))
 with check (user_id = (select auth.uid()));
 
 drop policy if exists "members update conversations" on public.conversations;
-revoke update on table public.conversations from authenticated;
+revoke update on table public.conversations from public, anon, authenticated;
 
 -- Contact-request state transitions are exclusively handled by the recipient-only RPC.
 drop policy if exists "recipient responds to contact requests" on public.contact_requests;
-revoke insert, update, delete on table public.contact_requests from authenticated;
+revoke insert, update, delete on table public.contact_requests from public, anon, authenticated;
 
 -- Private avatars: migrate existing public URLs to stable object paths before
 -- disabling public reads. Existing objects remain in the same bucket and path.
