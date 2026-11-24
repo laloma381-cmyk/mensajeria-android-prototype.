@@ -272,11 +272,6 @@ fun CajumaSettingsScreen(
                 SettingsChoice("Tema de la aplicación", appTheme, listOf("Modo Claro", "Modo Oscuro", "Automático")) {
                     appTheme = it; syncPreferences(); onThemeChanged()
                 }
-                SettingsToggle("Modo Infantil", childModeEnabled) {
-                    childModeEnabled = it
-                    prefs.edit().putString("cajuma_mode", if (it) "infantil" else "adulto").apply()
-                    onThemeChanged()
-                }
             }
 
             SettingsSection("Control parental CAJUMA", Icons.Default.Lock) {
