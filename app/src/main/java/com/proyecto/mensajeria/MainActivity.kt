@@ -723,8 +723,10 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 sharedImages.clear()
                 pendingChildAudioChatId = null
                 if (voiceRecorder != null) {
-                    runCatching { voiceRecorder?.stop() }
+                    val discarded = runCatching { voiceRecorder?.stop() }.getOrNull()
+                    discarded?.path?.let { runCatching { File(it).delete() } }
                     voiceRecorder = null
+                    recordingConversationId = null
                     isRecordingVoice = false
                 }
             }
@@ -1468,9 +1470,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                          selected = chat
                          runCatching { messages.clear(); messages.addAll(api.loadMessages(chat.id)) }
                          runCatching { val latest = api.loadConversations(); conversations.clear(); conversations.addAll(latest) }
-                        selected = chat; conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
-                        messages.clear(); messages.addAll(api.loadMessages(chat.id))
-                        notice = "Aviso prioritario enviado a tu familiar autorizado."
                     }
                 },
                 onLove = {
