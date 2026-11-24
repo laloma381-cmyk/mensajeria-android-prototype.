@@ -971,6 +971,20 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         } else childChatAuthorized = true
     }
 
+    LaunchedEffect(selected?.id, childRestMode, cajumaMode, recordingConversationId) {
+        val recordingChat = recordingConversationId
+        if (voiceRecorder != null && (recordingChat == null || selected?.id != recordingChat ||
+                (cajumaMode == "infantil" && childRestMode))) {
+            val discarded = runCatching { voiceRecorder?.stop() }.getOrNull()
+            discarded?.path?.let { runCatching { File(it).delete() } }
+            voiceRecorder = null
+            recordingConversationId = null
+            pendingChildAudioChatId = null
+            isRecordingVoice = false
+            notice = "La grabación se ha detenido al salir del chat o activar el descanso."
+        }
+    }
+
     LaunchedEffect(session?.id, selected?.id) {
         val conversationId = selected?.id
         if (session != null && conversationId != null) {
