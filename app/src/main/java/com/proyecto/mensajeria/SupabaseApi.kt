@@ -657,7 +657,8 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val row = result?.optJSONArray("data")?.optJSONObject(0)
             ?: throw IOException("El mensaje se envió, pero el servidor no devolvió su confirmación.")
         CajumaMessage(row.optString("id"), current.id, row.optString("body"),
-            row.optString("created_at"), senderName = "Tú", replyToId = row.optString("reply_to_id"))
+            row.optString("created_at"), senderName = "Tú", replyToId = row.optString("reply_to_id"),
+            messageType = messageType)
     }
 
 
