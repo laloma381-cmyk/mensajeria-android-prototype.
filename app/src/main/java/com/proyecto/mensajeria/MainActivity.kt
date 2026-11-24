@@ -2038,7 +2038,7 @@ private fun CajumaKidsHomeScreen(
     onAdultMode: () -> Unit
 ) {
     val blue = Color(0xFF0878D8)
-    val childName = profile?.displayName?.trim()?.takeIf { it.isNotBlank() }
+    val childName = profile?.takeIf { it.hasDisplayName }?.displayName?.trim()?.takeIf { it.isNotBlank() }
     var drawingOpen by remember { mutableStateOf(false) }
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
