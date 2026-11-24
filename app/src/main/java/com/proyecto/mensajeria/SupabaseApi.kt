@@ -81,7 +81,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         }
     } catch (_: Exception) { true }
 
-    private fun request(path: String, method: String = "GET", body: String? = null, token: String? = user?.accessToken, prefer: String? = null, allowRefresh: Boolean = true): JSONObject? {
+    private fun request(path: String, method: String = "GET", body: String? = null, token: String? = user?.accessToken, prefer: String? = null, allowRefresh: Boolean = true, followRedirects: Boolean = true): JSONObject? {
         if (projectUrl.isBlank() || anonKey.isBlank()) throw IOException("Falta configurar la clave pública de Supabase en GitHub.")
         var requestToken = token
         if (allowRefresh && requestToken != null && path != "/auth/v1/token?grant_type=refresh_token" &&
@@ -99,7 +99,8 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             "DELETE" -> builder.delete()
             else -> builder.get()
         }
-        http.newCall(builder.build()).execute().use { response ->
+        val requestClient = if (followRedirects) http else http.newBuilder().followRedirects(false).followSslRedirects(false).build()
+        requestClient.newCall(builder.build()).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 if (allowRefresh && response.code == 401 && token != null && path != "/auth/v1/token?grant_type=refresh_token") {
@@ -305,7 +306,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun signIn(email: String, password: String) = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("email", email.trim()).put("password", password)
-        val result = request("/auth/v1/token?grant_type=password", "POST", payload.toString(), token = null)
+        val result = request("/auth/v1/token?grant_type=password", "POST", payload.toString(), token = null, followRedirects = false)
         val uid = result?.optJSONObject("user")?.optString("id").orEmpty()
         val access = result?.optString("access_token").orEmpty()
         if (uid.isBlank() || access.isBlank()) throw IOException("Supabase no ha devuelto una sesión válida.")
@@ -350,12 +351,16 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         }
         approvedIds.remove(current.id)
         if (approvedIds.isEmpty()) return@withContext emptyList()
-        val ids = approvedIds.joinToString(",")
-        val rows = request(
-            "/rest/v1/profiles?select=id,username,display_name,avatar_url&id=in.($ids)&order=display_name.asc&limit=200"
-        )?.optJSONArray("data") ?: JSONArray()
-        (0 until rows.length()).mapNotNull { index ->
-            val row = rows.getJSONObject(index)
+        val profiles = mutableListOf<JSONObject>()
+        // Fetch in small ID batches so the preferred relative is never lost to a 200-row cap.
+        approvedIds.toList().chunked(100).forEach { batch ->
+            val ids = batch.joinToString(",")
+            val rows = request(
+                "/rest/v1/profiles?select=id,username,display_name,avatar_url&id=in.($ids)&order=display_name.asc&limit=200"
+            )?.optJSONArray("data") ?: JSONArray()
+            for (index in 0 until rows.length()) profiles.add(rows.getJSONObject(index))
+        }
+        profiles.mapNotNull { row ->
             val id = row.optString("id")
             val username = row.optString("username")
             if (id.isBlank() || username.isBlank()) null else CajumaProfile(
