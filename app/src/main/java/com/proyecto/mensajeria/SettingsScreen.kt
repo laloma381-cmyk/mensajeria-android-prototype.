@@ -69,6 +69,7 @@ fun CajumaSettingsScreen(
     isAdmin: Boolean = false,
     onOpenAdmin: () -> Unit = {},
     familyMembers: List<CajumaProfile> = emptyList(),
+    childStars: Int = 0,
     onChildStarsChanged: (Int) -> Unit = {},
     onRequestAdultMode: (String) -> Unit = {},
     onRequestChildMode: (String) -> Unit = {},
@@ -92,7 +93,6 @@ fun CajumaSettingsScreen(
     var primaryFamilyId by remember { mutableStateOf(prefs.getString("cajuma_primary_family_contact", "").orEmpty()) }
     var goodnightStart by remember { mutableStateOf(prefs.getString("cajuma_goodnight_start", "20:30").orEmpty()) }
     var goodnightEnd by remember { mutableStateOf(prefs.getString("cajuma_goodnight_end", "07:00").orEmpty()) }
-    var rewardStars by remember { mutableIntStateOf(prefs.getInt("cajuma_stars", 0).coerceAtLeast(0)) }
     var messageSound by remember { mutableStateOf(prefs.getBoolean("message_sound", true)) }
     var vibration by remember { mutableStateOf(prefs.getBoolean("vibration", true)) }
     var callSound by remember { mutableStateOf(prefs.getBoolean("call_sound", true)) }
@@ -330,17 +330,9 @@ fun CajumaSettingsScreen(
                 }
                 Text("Recompensas (estrellas)", color = SettingsInk, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("⭐ $rewardStars", color = Color(0xFFFFD45C), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = {
-                        rewardStars = (rewardStars - 1).coerceAtLeast(0)
-                        prefs.edit().putInt("cajuma_stars", rewardStars).apply()
-                        onChildStarsChanged(rewardStars)
-                    }) { Text("−") }
-                    TextButton(onClick = {
-                        rewardStars = (rewardStars + 1).coerceAtMost(999)
-                        prefs.edit().putInt("cajuma_stars", rewardStars).apply()
-                        onChildStarsChanged(rewardStars)
-                    }) { Text("+") }
+                    Text("⭐ $childStars", color = Color(0xFFFFD45C), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onChildStarsChanged(-1) }, enabled = childStars > 0) { Text("−") }
+                    TextButton(onClick = { onChildStarsChanged(1) }, enabled = childStars < 999) { Text("+") }
                 }
                 Text("Las estrellas se guardan en este dispositivo y las gestiona el adulto responsable.", color = SettingsMuted, fontSize = 11.sp)
             }
