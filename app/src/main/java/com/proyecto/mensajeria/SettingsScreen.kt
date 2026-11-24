@@ -68,7 +68,8 @@ fun CajumaSettingsScreen(
     onThemeChanged: () -> Unit,
     isAdmin: Boolean = false,
     onOpenAdmin: () -> Unit = {},
-    familyMembers: List<CajumaProfile> = emptyList()
+    familyMembers: List<CajumaProfile> = emptyList(),
+    onChildStarsChanged: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -315,8 +316,16 @@ fun CajumaSettingsScreen(
                 Text("Recompensas (estrellas)", color = SettingsInk, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("⭐ $rewardStars", color = Color(0xFFFFD45C), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { rewardStars = (rewardStars - 1).coerceAtLeast(0); prefs.edit().putInt("cajuma_stars", rewardStars).apply() }) { Text("−") }
-                    TextButton(onClick = { rewardStars = (rewardStars + 1).coerceAtMost(999); prefs.edit().putInt("cajuma_stars", rewardStars).apply() }) { Text("+") }
+                    TextButton(onClick = {
+                        rewardStars = (rewardStars - 1).coerceAtLeast(0)
+                        prefs.edit().putInt("cajuma_stars", rewardStars).apply()
+                        onChildStarsChanged(rewardStars)
+                    }) { Text("−") }
+                    TextButton(onClick = {
+                        rewardStars = (rewardStars + 1).coerceAtMost(999)
+                        prefs.edit().putInt("cajuma_stars", rewardStars).apply()
+                        onChildStarsChanged(rewardStars)
+                    }) { Text("+") }
                 }
                 Text("Las estrellas se guardan en este dispositivo y las gestiona el adulto responsable.", color = SettingsMuted, fontSize = 11.sp)
             }
