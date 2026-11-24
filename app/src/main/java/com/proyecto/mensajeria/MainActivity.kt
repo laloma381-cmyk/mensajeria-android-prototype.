@@ -824,13 +824,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             familyMembers.clear()
             childAuthorizedMembers.clear()
             contactRequests.clear()
-            runCatching {
-                val loadedFamily = api.loadFamilyMembers()
-                if (session?.id == accountId) {
-                    familyMembers.clear()
-                    familyMembers.addAll(loadedFamily)
-                }
-            }.onFailure { if (session?.id == accountId) notice = friendlyCajumaError(it) }
             if (showSettings || cajumaMode == "infantil") {
                 runCatching {
                     val approved = api.loadApprovedFamilyMembers()
@@ -845,6 +838,13 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     }
                 }
             }
+            runCatching {
+                val loadedFamily = api.loadFamilyMembers()
+                if (session?.id == accountId) {
+                    familyMembers.clear()
+                    familyMembers.addAll(loadedFamily)
+                }
+            }.onFailure { if (session?.id == accountId) notice = friendlyCajumaError(it) }
             runCatching {
                 val incoming = api.loadIncomingContactRequests()
                 if (session?.id == accountId) {
