@@ -69,6 +69,44 @@ begin
 end;
 $$;
 
+-- Retain the UUID endpoint only for trusted app flows; remove its mutable
+-- search_path and fully qualify all database objects.
+create or replace function public.create_contact_request(p_recipient_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_requester uuid := (select auth.uid());
+  v_id uuid;
+begin
+  if v_requester is null then
+    raise exception 'authentication_required' using errcode = '28000';
+  end if;
+  if p_recipient_id is null or p_recipient_id = v_requester then
+    raise exception 'invalid_recipient' using errcode = '22023';
+  end if;
+  if not exists (select 1 from auth.users where id = p_recipient_id) then
+    raise exception 'recipient_not_found' using errcode = 'P0002';
+  end if;
+  if public.is_accepted_contact(p_recipient_id) then
+    return null;
+  end if;
+  insert into public.contact_requests(requester_id, recipient_id, status)
+  values (v_requester, p_recipient_id, 'pending')
+  on conflict (requester_id, recipient_id)
+  do update set status = 'pending', responded_at = null
+    where public.contact_requests.status <> 'pending'
+  returning id into v_id;
+  if v_id is null then
+    select id into v_id from public.contact_requests
+    where requester_id = v_requester and recipient_id = p_recipient_id;
+  end if;
+  return v_id;
+end;
+$;
+
 -- Profile lookup is now relationship-scoped. Exact unlinked identifiers are never
 -- exposed as profile rows; the request RPC above performs the private resolution.
 create or replace function public.search_profiles(search_text text)
