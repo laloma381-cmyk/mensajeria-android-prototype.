@@ -360,9 +360,33 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val username = row.optString("username")
             if (id.isBlank() || username.isBlank()) null else CajumaProfile(
                 id, username, row.optString("display_name").ifBlank { username },
-                signedAvatarUrl(row.optString("avatar_url"))
+                runCatching { signedAvatarUrl(row.optString("avatar_url")) }.getOrDefault("")
             )
         }
+    }
+
+    suspend fun isConversationAllowedForChild(conversationId: String): Boolean = withContext(Dispatchers.IO) {
+        val current = user ?: return@withContext false
+        if (conversationId.isBlank()) return@withContext false
+        val acceptedRows = request(
+            "/rest/v1/contact_requests?select=requester_id,recipient_id&status=eq.accepted&or=(requester_id.eq.${current.id},recipient_id.eq.${current.id})"
+        )?.optJSONArray("data") ?: return@withContext false
+        val approvedIds = linkedSetOf<String>()
+        for (i in 0 until acceptedRows.length()) {
+            val row = acceptedRows.getJSONObject(i)
+            val requester = row.optString("requester_id")
+            val recipient = row.optString("recipient_id")
+            if (requester == current.id && recipient.isNotBlank()) approvedIds.add(recipient)
+            if (recipient == current.id && requester.isNotBlank()) approvedIds.add(requester)
+        }
+        approvedIds.remove(current.id)
+        if (approvedIds.isEmpty()) return@withContext false
+        val members = request(
+            "/rest/v1/conversation_members?select=user_id&conversation_id=eq.$conversationId"
+        )?.optJSONArray("data") ?: return@withContext false
+        val memberIds = (0 until members.length()).mapNotNull { members.optJSONObject(it)?.optString("user_id") }
+            .filter { it.isNotBlank() }.toSet()
+        current.id in memberIds && memberIds.size >= 2 && (memberIds - current.id).all { it in approvedIds }
     }
 
     suspend fun loadFamilyMembers(): List<CajumaProfile> = withContext(Dispatchers.IO) {
