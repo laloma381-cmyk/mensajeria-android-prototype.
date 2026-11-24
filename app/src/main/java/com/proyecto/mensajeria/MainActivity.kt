@@ -428,6 +428,19 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         }
     }
 
+    fun verifyAdultAndSwitchMode(password: String) {
+        runTask {
+            val accountEmail = session?.email.orEmpty().ifBlank { api.user?.email.orEmpty() }
+            if (accountEmail.isBlank()) throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
+            api.signIn(accountEmail, password)
+            session = api.user
+            cajumaMode = "adulto"
+            cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
+            showSettings = false
+            notice = "Contraseña de adulto verificada. Modo Adulto activado."
+        }
+    }
+
     suspend fun refreshPhoneContacts() {
         isSyncingContacts = true
         try {
@@ -1124,6 +1137,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             CajumaSettingsScreen(
                 api = api, profile = currentProfile, email = session?.email.orEmpty(), familyMembers = childAuthorizedMembers,
                 onChildStarsChanged = { childStars = it },
+                onRequestAdultMode = { password -> verifyAdultAndSwitchMode(password) },
                 onBack = { showSettings = false },
                 onProfileUpdated = { currentProfile = it },
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; showSettings = false; conversations.clear(); familyMembers.clear() } } },
@@ -1235,10 +1249,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     cajumaPrefs.edit().putBoolean("child_rest_mode", childRestMode).apply()
                 },
                 onOpenSettings = { showSettings = true },
-                onAdultMode = {
-                    cajumaMode = "adulto"
-                    cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
-                }
+                onAdultMode = { password -> verifyAdultAndSwitchMode(password) }
             )
         } else if (selected == null && openingConversationId != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Cargando chat...", color = Color(0xFF718187)) }
