@@ -71,7 +71,8 @@ fun CajumaSettingsScreen(
     familyMembers: List<CajumaProfile> = emptyList(),
     onChildStarsChanged: (Int) -> Unit = {},
     onRequestAdultMode: (String) -> Unit = {},
-    onRequestChildMode: (String) -> Unit = {}
+    onRequestChildMode: (String) -> Unit = {},
+    parentVerificationMessage: String = ""
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -431,6 +432,7 @@ fun CajumaSettingsScreen(
                 Text(if (adultAuthPurpose == "enable")
                     "Verifica la contraseña de la cuenta adulta antes de activar el Perfil Infantil. Esto garantiza que el adulto podrá salir después."
                     else "Introduce la contraseña de la cuenta adulta para desactivar el Perfil Infantil.")
+                if (parentVerificationMessage.isNotBlank()) Text(parentVerificationMessage, color = Color(0xFFB3261E), fontSize = 12.sp)
                 OutlinedTextField(
                     value = adultModePassword,
                     onValueChange = { adultModePassword = it },
