@@ -105,8 +105,9 @@ class SupabaseRealtimeListener(
 object FamiLinkNotifications {
     const val EXTRA_CONVERSATION_ID = "com.proyecto.mensajeria.EXTRA_CONVERSATION_ID"
     private const val CHANNEL_ID = "cajuma_messages"
+    private const val SOS_CHANNEL_ID = "cajuma_sos"
 
-    fun show(context: Context, message: String, conversationId: String, messageId: String) {
+    fun show(context: Context, message: String, conversationId: String, messageId: String, messageType: String = "text") {
         try {
             val safeContext = context.applicationContext
             if (Build.VERSION.SDK_INT >= 33 &&
@@ -125,6 +126,15 @@ object FamiLinkNotifications {
                     setShowBadge(true)
                 }
                 manager.createNotificationChannel(channel)
+                val sosChannel = android.app.NotificationChannel(
+                    SOS_CHANNEL_ID, "Alertas SOS de CAJUMA", android.app.NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Avisos urgentes de ayuda familiar"
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 250, 120, 250, 120, 600)
+                    setShowBadge(true)
+                }
+                manager.createNotificationChannel(sosChannel)
             }
 
             val openChat = Intent(safeContext, MainActivity::class.java).apply {
@@ -136,8 +146,8 @@ object FamiLinkNotifications {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val preview = message.ifBlank { "Has recibido un mensaje nuevo." }
-            val urgentSos = preview.contains("AVISO SOS", ignoreCase = true)
-            val notification = NotificationCompat.Builder(safeContext, CHANNEL_ID)
+            val urgentSos = messageType == "sos"
+            val notification = NotificationCompat.Builder(safeContext, if (urgentSos) SOS_CHANNEL_ID else CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.sym_action_chat)
                 .setContentTitle(if (urgentSos) "🚨 CAJUMA · AYUDA URGENTE" else "Nuevo mensaje en CAJUMA")
                 .setContentText(preview)
