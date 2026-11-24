@@ -1251,6 +1251,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     parentVerificationPurpose = "child"
                     verifyParentForSettings(password)
                 },
+                parentVerificationMessage = notice,
                 onBack = { showSettings = false },
                 onProfileUpdated = { currentProfile = it },
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; showSettings = false; conversations.clear(); familyMembers.clear() } } },
