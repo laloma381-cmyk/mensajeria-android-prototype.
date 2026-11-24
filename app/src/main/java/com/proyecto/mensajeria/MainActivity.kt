@@ -1662,6 +1662,10 @@ busy = busy,
                     selected?.id?.let { id ->
                         runCatching { api.markConversationRead(id) }
                         runCatching { messages.clear(); messages.addAll(api.loadMessages(id)) }
+                        runCatching {
+                            val latest = api.loadConversations()
+                            if (selected?.id == id) { conversations.clear(); conversations.addAll(latest) }
+                        }
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFF3EFEA))) {
@@ -2624,8 +2628,7 @@ private fun CajumaHomeScreen(
             (searchText.isBlank() || chat.title.contains(searchText, true)) &&
                 when (filter) {
                     "Familia" -> chat.isGroup
-                    // Supabase todavía no expone un contador de no leídos para esta pantalla.
-                    "No leídos" -> false
+                    "No leídos" -> chat.unreadCount > 0
                     else -> true
                 }
         }
@@ -2835,6 +2838,13 @@ private fun CajumaHomeScreen(
                                 }
                                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
                                     Text(chat.lastMessageAt.substringAfter("T", "").take(5), color = muted, fontSize = 10.sp)
+                                     if (chat.unreadCount > 0) {
+                                         Surface(shape = CircleShape, color = Color(0xFF16865A), modifier = Modifier.padding(top = 4.dp)) {
+                                             Text(if (chat.unreadCount > 99) "99+" else chat.unreadCount.toString(),
+                                                 color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                         }
+                                     }
                                     if (chat.id in pinnedChatIds) {
                                         Text("Fijado", color = teal, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                     }
