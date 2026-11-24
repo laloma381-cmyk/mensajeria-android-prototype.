@@ -796,25 +796,39 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     LaunchedEffect(showNewChat, session?.id, homeTab, showSettings, cajumaMode) {
         // Carga exclusivamente los familiares aprobados que devuelve Supabase bajo RLS.
         if ((showNewChat || homeTab == 3 || showSettings || cajumaMode == "infantil") && session != null) {
+            val accountId = session?.id ?: return@LaunchedEffect
+            // Never expose a previous account's family allowlist while a new account is loading.
+            familyMembers.clear()
+            childAuthorizedMembers.clear()
+            contactRequests.clear()
             runCatching {
-                runCatching {
+                val loadedFamily = api.loadFamilyMembers()
+                if (session?.id == accountId) {
                     familyMembers.clear()
-                    familyMembers.addAll(api.loadFamilyMembers())
-                }.onFailure { notice = friendlyCajumaError(it) }
-                if (showSettings || cajumaMode == "infantil") {
-                    runCatching {
+                    familyMembers.addAll(loadedFamily)
+                }
+            }.onFailure { if (session?.id == accountId) notice = friendlyCajumaError(it) }
+            if (showSettings || cajumaMode == "infantil") {
+                runCatching {
+                    val approved = api.loadApprovedFamilyMembers()
+                    if (session?.id == accountId) {
                         childAuthorizedMembers.clear()
-                        childAuthorizedMembers.addAll(api.loadApprovedFamilyMembers())
-                    }.onFailure {
+                        childAuthorizedMembers.addAll(approved)
+                    }
+                }.onFailure {
+                    if (session?.id == accountId) {
                         childAuthorizedMembers.clear()
                         notice = "No se pudieron validar los Contactos Autorizados. El Modo Infantil bloqueará los chats hasta recuperar la lista."
                     }
                 }
-                runCatching {
+            }
+            runCatching {
+                val incoming = api.loadIncomingContactRequests()
+                if (session?.id == accountId) {
                     contactRequests.clear()
-                    contactRequests.addAll(api.loadIncomingContactRequests())
+                    contactRequests.addAll(incoming)
                 }
-            }.onFailure { notice = friendlyCajumaError(it) }
+            }.onFailure { if (session?.id == accountId) notice = friendlyCajumaError(it) }
         } else {
             childAuthorizedMembers.clear()
         }
