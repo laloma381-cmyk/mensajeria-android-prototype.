@@ -1786,7 +1786,7 @@ busy = busy,
                                 runTask {
                                     val sent = api.sendMessage(selected!!.id, quickText)
                                     messages.add(sent)
-                                    conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = quickText) else chat }
+                                    conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = quickText, lastMessageAt = sent.createdAt, unreadCount = 0) else chat }
                                 }
                             }, enabled = !busy, shape = RoundedCornerShape(20.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF7A9D0), contentColor = Color(0xFF493047))
@@ -1800,7 +1800,7 @@ busy = busy,
                                 runTask {
                                     val sent = api.sendMessage(selected!!.id, sticker)
                                     messages.add(sent)
-                                    conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = sticker) else chat }
+                                    conversations.replaceAll { chat -> if (chat.id == selected!!.id) chat.copy(lastMessage = sticker, lastMessageAt = sent.createdAt, unreadCount = 0) else chat }
                                 }
                             }.padding(2.dp))
                         }
@@ -1883,7 +1883,7 @@ busy = busy,
                             runTask {
                                 val sent = api.sendVoiceNote(context, chatId, Uri.fromFile(file))
                                 messages.add(sent)
-                                conversations.replaceAll { chat -> if (chat.id == chatId) chat.copy(lastMessage = "Nota de voz") else chat }
+                                conversations.replaceAll { chat -> if (chat.id == chatId) chat.copy(lastMessage = "Nota de voz", lastMessageAt = sent.createdAt, unreadCount = 0) else chat }
                                 pendingAudioPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
                                 pendingAudioPlayer = null
                                 isPendingAudioPlaying = false
@@ -1950,7 +1950,7 @@ busy = busy,
                                 val sent = api.sendMessage(chatId, text, replyToMessage?.id)
                                 messages.add(sent)
                                 replyToMessage = null
-                                conversations.replaceAll { chat -> if (chat.id == chatId) chat.copy(lastMessage = text) else chat }
+                                conversations.replaceAll { chat -> if (chat.id == chatId) chat.copy(lastMessage = text, lastMessageAt = sent.createdAt, unreadCount = 0) else chat }
                             }
                         }) {
                             Box(Modifier.size(46.dp).background(Color(0xFF145E6E), CircleShape), contentAlignment = Alignment.Center) {
