@@ -408,23 +408,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         )
     }
 
-    if (showContactsPermissionRationale) {
-        AlertDialog(
-            onDismissRequest = { showContactsPermissionRationale = false },
-            title = { Text("Permitir acceso a tus contactos") },
-            text = { Text("CAJUMA leerá los nombres, teléfonos y correos de tu agenda solo cuando solicites sincronizarla. Los identificadores se comparan mediante una función privada del servidor; la agenda completa no se guarda en CAJUMA.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showContactsPermissionRationale = false
-                    contactsPermission.launch(Manifest.permission.READ_CONTACTS)
-                }) { Text("Continuar") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showContactsPermissionRationale = false }) { Text("Ahora no") }
-            },
-            containerColor = Color.White
-        )
-    }
 
     fun runTask(task: suspend () -> Unit) {
         scope.launch {
@@ -559,6 +542,25 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         if (granted) runTask { refreshPhoneContacts() }
         else notice = "No se ha concedido acceso a la agenda. CAJUMA seguirá funcionando; puedes permitirlo más tarde desde Ajustes."
     }
+
+    if (showContactsPermissionRationale) {
+        AlertDialog(
+            onDismissRequest = { showContactsPermissionRationale = false },
+            title = { Text("Permitir acceso a tus contactos") },
+            text = { Text("CAJUMA leerá los nombres, teléfonos y correos de tu agenda solo cuando solicites sincronizarla. Los identificadores se comparan mediante una función privada del servidor; la agenda completa no se guarda en CAJUMA.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showContactsPermissionRationale = false
+                    contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                }) { Text("Continuar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showContactsPermissionRationale = false }) { Text("Ahora no") }
+            },
+            containerColor = Color.White
+        )
+    }
+
     LaunchedEffect(showNewChat) {
         if (!showNewChat) showPhoneContacts = false
     }
