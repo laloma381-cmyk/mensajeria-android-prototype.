@@ -1261,7 +1261,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 onFamilyChat = { notice = "Modo descanso activo." },
                 onAudio = { notice = "Modo descanso activo." },
                 onPhoto = { notice = "Modo descanso activo." },
-                onDrawing = { notice = "Modo descanso activo." },
+                onDrawing = { _, _, _ -> notice = "Modo descanso activo." },
                 onHeart = { notice = "Modo descanso activo." },
                 onSos = { notice = "Si necesitas ayuda urgente, pide ayuda a un adulto o llama a emergencias." },
                 onLove = { notice = "Modo descanso activo." },
@@ -1312,13 +1312,17 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                         if (useCamera) launchCamera("chat") else imagePicker.launch("image/*")
                     }
                 },
-                onDrawing = { strokes ->
+                onDrawing = { strokes, canvasWidth, canvasHeight ->
                     val preferredId = cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty()
                     val adult = childAuthorizedMembers.firstOrNull { it.id == preferredId } ?: childAuthorizedMembers.firstOrNull()
                     if (adult == null) notice = "No hay un familiar autorizado para recibir el dibujo."
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
-                        val bitmap = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888)
+                        val sourceWidth = canvasWidth.coerceAtLeast(1)
+                        val sourceHeight = canvasHeight.coerceAtLeast(1)
+                        val exportWidth = 900
+                        val exportHeight = (exportWidth.toFloat() * sourceHeight / sourceWidth).toInt().coerceAtLeast(1)
+                        val bitmap = Bitmap.createBitmap(exportWidth, exportHeight, Bitmap.Config.ARGB_8888)
                         val canvas = AndroidCanvas(bitmap)
                         canvas.drawColor(AndroidColor.WHITE)
                         val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
@@ -1328,15 +1332,23 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                         strokes.forEach { (strokeColor, points) ->
                             if (points.isNotEmpty()) {
                                 paint.color = strokeColor
-                                val path = AndroidPath().apply { moveTo(points.first().x * 900f / 320f, points.first().y * 900f / 320f) }
-                                points.drop(1).forEach { path.lineTo(it.x * 900f / 320f, it.y * 900f / 320f) }
+                                val path = AndroidPath().apply {
+                                    moveTo(points.first().x * exportWidth / sourceWidth, points.first().y * exportHeight / sourceHeight)
+                                }
+                                points.drop(1).forEach {
+                                    path.lineTo(it.x * exportWidth / sourceWidth, it.y * exportHeight / sourceHeight)
+                                }
                                 canvas.drawPath(path, paint)
                             }
                         }
                         val file = File(context.cacheDir, "cajuma_drawing_${System.currentTimeMillis()}.jpg")
-                        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                        bitmap.recycle()
-                        api.uploadConversationImage(context, chat.id, Uri.fromFile(file), "Dibujo")
+                        try {
+                            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                            api.uploadConversationImage(context, chat.id, Uri.fromFile(file), "Dibujo")
+                        } finally {
+                            bitmap.recycle()
+                            runCatching { file.delete() }
+                        }
                         selected = chat; conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
                         messages.clear(); messages.addAll(api.loadMessages(chat.id))
                         notice = "Dibujo enviado a tu familiar."
@@ -2290,7 +2302,7 @@ private fun CajumaKidsHomeScreen(
     onFamilyChat: () -> Unit,
     onAudio: () -> Unit,
     onPhoto: (Boolean) -> Unit,
-    onDrawing: (List<Pair<Int, List<Offset>>>) -> Unit,
+    onDrawing: (List<Pair<Int, List<Offset>>>, Int, Int) -> Unit,
     onHeart: () -> Unit,
     onLove: () -> Unit,
     onSos: () -> Unit,
@@ -2307,6 +2319,8 @@ private fun CajumaKidsHomeScreen(
     var adultExitPassword by remember { mutableStateOf("") }
     val strokes = remember { mutableStateListOf<Pair<Int, List<Offset>>>() }
     var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var drawingCanvasWidth by remember { mutableIntStateOf(0) }
+    var drawingCanvasHeight by remember { mutableIntStateOf(0) }
     var drawingColor by remember { mutableIntStateOf(AndroidColor.rgb(30, 116, 220)) }
     var activeStrokeColor by remember { mutableIntStateOf(AndroidColor.rgb(30, 116, 220)) }
     if (restMode) {
@@ -2419,6 +2433,7 @@ private fun CajumaKidsHomeScreen(
                 Column {
                     Text("Dibuja con el dedo y envíalo a tu familia.", fontSize = 12.sp)
                     Canvas(Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
+                        .onSizeChanged { size -> drawingCanvasWidth = size.width; drawingCanvasHeight = size.height }
                         .pointerInput(drawingOpen) {
                             detectDragGestures(
                                 onDragStart = { start -> activeStrokeColor = drawingColor; activeStroke = listOf(start) },
@@ -2448,7 +2463,11 @@ private fun CajumaKidsHomeScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(enabled = strokes.isNotEmpty(), onClick = { drawingOpen = false; onDrawing(strokes.toList()); strokes.clear() }) { Text("Enviar dibujo") } },
+            confirmButton = { TextButton(enabled = strokes.isNotEmpty() && drawingCanvasWidth > 0 && drawingCanvasHeight > 0, onClick = {
+                onDrawing(strokes.toList(), drawingCanvasWidth, drawingCanvasHeight)
+                drawingOpen = false
+                strokes.clear()
+            }) { Text("Enviar dibujo") } },
             dismissButton = { TextButton(onClick = { drawingOpen = false; strokes.clear() }) { Text("Cancelar") } }
         )
     }
