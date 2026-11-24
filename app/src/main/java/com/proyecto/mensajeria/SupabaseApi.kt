@@ -644,11 +644,14 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             JSONObject().put("last_read_at", java.time.Instant.now().toString()).toString(), prefer = "return=minimal")
     }
 
-    suspend fun sendMessage(conversationId: String, body: String, replyToId: String? = null): CajumaMessage = withContext(Dispatchers.IO) {
+    suspend fun sendMessage(
+        conversationId: String, body: String, replyToId: String? = null, messageType: String = "text"
+    ): CajumaMessage = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión de nuevo.")
         val normalizedBody = body.trim()
+        if (messageType !in setOf("text", "sos")) throw IOException("Tipo de mensaje no válido.")
         val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id)
-            .put("body", normalizedBody).put("content", normalizedBody)
+            .put("body", normalizedBody).put("content", normalizedBody).put("message_type", messageType)
         if (!replyToId.isNullOrBlank()) payload.put("reply_to_id", replyToId)
         val result = request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=representation")
         val row = result?.optJSONArray("data")?.optJSONObject(0)
