@@ -322,9 +322,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var session by remember { mutableStateOf(api.restoreCachedSession()) }
     var currentProfile by remember { mutableStateOf<CajumaProfile?>(null) }
     // Keep the owner entry visible while the profile loads; Supabase RPCs still enforce is_admin.
-    val ownerAdminAvailable = currentProfile?.isAdmin == true ||
-        session?.email?.equals(CAJUMA_OWNER_EMAIL, ignoreCase = true) == true ||
-        currentProfile?.email?.equals(CAJUMA_OWNER_EMAIL, ignoreCase = true) == true
+    val ownerAdminAvailable = currentProfile?.let { it.isAdmin } 
+        ?: (session?.email?.equals(CAJUMA_OWNER_EMAIL, ignoreCase = true) == true)
     var acceptedTerms by remember {
         mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getBoolean("terms_accepted_v1", false))
     }
