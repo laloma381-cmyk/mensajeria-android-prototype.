@@ -3,6 +3,9 @@
 
 begin;
 
+-- The account-deletion RPC already schema-qualifies every object; pin its path too.
+alter function public.delete_my_account() set search_path = '';
+
 -- Contact requests are created only through an exact-identifier RPC. Never return
 -- the target profile, UUID, or whether an account exists before acceptance.
 create or replace function public.create_contact_request_by_identifier(p_identifier text)
