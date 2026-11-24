@@ -27,6 +27,7 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -330,6 +331,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var termsChecked by remember { mutableStateOf(false) }
     var legalDialog by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
+    var childChatAuthorized by remember { mutableStateOf(false) }
     var openingConversationId by remember { mutableStateOf<String?>(null) }
     var showContactProfile by remember { mutableStateOf(false) }
     var muteContactNotifications by remember { mutableStateOf(false) }
@@ -451,8 +453,12 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 val verifiedSession = api.user ?: throw IllegalStateException("No se pudo verificar la cuenta adulta.")
                 if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
                 session = verifiedSession
-                currentProfile = api.loadMyProfile()
                 cajumaMode = "adulto"
+                childChatAuthorized = true
+                scope.launch {
+                    runCatching { api.loadMyProfile() }
+                        .onSuccess { if (session?.id == verifiedSession.id) currentProfile = it }
+                }
                 cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
                 showSettings = false
                 showParentVerification = false
@@ -484,7 +490,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 val verifiedSession = api.user ?: throw IllegalStateException("No se pudo verificar la cuenta adulta.")
                 if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
                 session = verifiedSession
-                currentProfile = api.loadMyProfile()
                 when (parentVerificationPurpose) {
                     "settings" -> {
                         showSettings = true
@@ -500,6 +505,10 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 }
                 showParentVerification = false
                 parentVerificationPassword = ""
+                scope.launch {
+                    runCatching { api.loadMyProfile() }
+                        .onSuccess { if (session?.id == verifiedSession.id) currentProfile = it }
+                }
             } catch (e: Exception) {
                 notice = "No se han desbloqueado los ajustes: " + friendlyCajumaError(e)
             } finally { busy = false }
@@ -691,6 +700,24 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         }
     }
     val activeConversationId = selected?.id
+    BackHandler(enabled = selected != null || showSettings || showAdminPanel || showNewChat) {
+        when {
+            showNewChat -> { showNewChat = false; newUsername = "" }
+            showAdminPanel -> showAdminPanel = false
+            showSettings -> showSettings = false
+            selected != null -> {
+                selected = null
+                messages.clear()
+                sharedImages.clear()
+                pendingChildAudioChatId = null
+                if (voiceRecorder != null) {
+                    runCatching { voiceRecorder?.stop() }
+                    voiceRecorder = null
+                    isRecordingVoice = false
+                }
+            }
+        }
+    }
     LaunchedEffect(activeConversationId) {
         muteContactNotifications = activeConversationId?.let { cajumaPrefs.getBoolean("mute_chat_$it", false) } ?: false
     }
@@ -701,34 +728,34 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             realtime.start { record ->
                 scope.launch {
                     withContext(Dispatchers.Main.immediate) {
-                        try {
-                            val senderId = record.optString("sender_id")
-                            val conversationId = record.optString("conversation_id")
-                            val messageId = record.optString("id")
-                            if (senderId.isNotBlank() && senderId != current.id && conversationId.isNotBlank()) {
-                                val messageType = record.optString("message_type", "text")
-                                val urgentSos = messageType == "sos"
+                        val senderId = record.optString("sender_id")
+                        val conversationId = record.optString("conversation_id")
+                        val messageId = record.optString("id")
+                        val messageType = record.optString("message_type", "text")
+                        val urgentSos = messageType == "sos"
+                        if (senderId.isNotBlank() && senderId != current.id && conversationId.isNotBlank()) {
+                            if (urgentSos && messageId.isNotBlank()) {
+                                FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId, messageType)
+                            } else if (conversationId != activeConversationId && messageId.isNotBlank() &&
+                                !cajumaPrefs.getBoolean("mute_chat_$conversationId", false)) {
+                                FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId, messageType)
+                            }
+                            runCatching {
                                 if (conversationId == activeConversationId) {
                                     val fresh = api.loadMessages(conversationId)
-                                    messages.clear()
-                                    messages.addAll(fresh)
-                                    if (urgentSos && messageId.isNotBlank()) {
-                                        FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId, messageType)
+                                    if (selected?.id == conversationId && session?.id == current.id) {
+                                        messages.clear()
+                                        messages.addAll(fresh)
                                     }
-                                    val refreshedConversations = api.loadConversations()
-                                    conversations.clear()
-                                    conversations.addAll(refreshedConversations)
-                                } else {
-                                    if (messageId.isNotBlank() && (urgentSos || !cajumaPrefs.getBoolean("mute_chat_$conversationId", false))) {
-                                        FamiLinkNotifications.show(context, record.optString("body"), conversationId, messageId, messageType)
-                                    }
-                                    val refreshedConversations = api.loadConversations()
+                                }
+                            }.onFailure { Log.e("CAJUMA_REALTIME", "No se pudo actualizar el chat", it) }
+                            runCatching {
+                                val refreshedConversations = api.loadConversations()
+                                if (session?.id == current.id) {
                                     conversations.clear()
                                     conversations.addAll(refreshedConversations)
                                 }
-                            }
-                        } catch (t: Throwable) {
-                            Log.e("CAJUMA_REALTIME", "Error procesando mensaje entrante", t)
+                            }.onFailure { Log.e("CAJUMA_REALTIME", "No se pudo actualizar la lista de chats", it) }
                         }
                     }
                 }
@@ -831,10 +858,22 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
 
     LaunchedEffect(session?.id) {
-        if (session != null) {
-            runCatching { currentProfile = api.loadMyProfile() }
-                .onFailure { notice = friendlyCajumaError(it) }
-        } else currentProfile = null
+        val accountId = session?.id
+        if (accountId != null) {
+            runCatching {
+                val fresh = api.loadConversations()
+                if (session?.id == accountId) {
+                    conversations.clear()
+                    conversations.addAll(fresh)
+                }
+            }.onFailure { if (session?.id == accountId) notice = friendlyCajumaError(it) }
+            runCatching { api.loadMyProfile() }
+                .onSuccess { if (session?.id == accountId) currentProfile = it }
+                .onFailure { if (session?.id == accountId) notice = friendlyCajumaError(it) }
+        } else {
+            currentProfile = null
+            conversations.clear()
+        }
     }
 
     LaunchedEffect(cajumaMode, session?.id) {
@@ -893,17 +932,30 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
 
     LaunchedEffect(cajumaMode, selected?.id, session?.id, childRestMode) {
-        val activeId = selected?.id ?: return@LaunchedEffect
-        if (session != null && cajumaMode == "infantil") {
-            val allowed = !childRestMode && runCatching { api.isConversationAllowedForChild(activeId) }.getOrDefault(false)
-            if (!allowed) {
-                selected = null
-                messages.clear()
-                sharedImages.clear()
-                notice = if (childRestMode) "Modo descanso activo. El chat se ha bloqueado."
-                    else "Chat bloqueado: solo puedes abrir Contactos Autorizados (Solo familia)."
-            }
+        val activeId = selected?.id
+        val accountId = session?.id
+        if (activeId == null || accountId == null) {
+            childChatAuthorized = cajumaMode != "infantil"
+            return@LaunchedEffect
         }
+        if (cajumaMode == "infantil") {
+            childChatAuthorized = false
+            val allowed = try {
+                !childRestMode && api.isConversationAllowedForChild(activeId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { false }
+            if (session?.id == accountId && selected?.id == activeId) {
+                childChatAuthorized = allowed
+                if (!allowed) {
+                    selected = null
+                    messages.clear()
+                    sharedImages.clear()
+                    notice = if (childRestMode) "Modo descanso activo. El chat se ha bloqueado."
+                        else "Chat bloqueado: solo puedes abrir Contactos Autorizados (Solo familia)."
+                }
+            }
+        } else childChatAuthorized = true
     }
 
     LaunchedEffect(session?.id, selected?.id) {
@@ -1377,6 +1429,12 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     else runTask {
                         val chat = api.createDirectConversation(adult.username)
                         api.sendMessage(chat.id, "🚨 Necesito ayuda. ¿Puedes contactar conmigo, por favor?", messageType = "sos")
+                         notice = "Aviso prioritario enviado a tu familiar autorizado."
+                         conversations.removeAll { it.id == chat.id }
+                         conversations.add(0, chat.copy(lastMessage = "🚨 Solicitud de ayuda", lastMessageAt = java.time.Instant.now().toString()))
+                         selected = chat
+                         runCatching { messages.clear(); messages.addAll(api.loadMessages(chat.id)) }
+                         runCatching { val latest = api.loadConversations(); conversations.clear(); conversations.addAll(latest) }
                         selected = chat; conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
                         messages.clear(); messages.addAll(api.loadMessages(chat.id))
                         notice = "Aviso prioritario enviado a tu familiar autorizado."
@@ -1527,6 +1585,11 @@ busy = busy,
                     }
                 }
             )
+        } else if (cajumaMode == "infantil" && !childChatAuthorized) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+                Text("Verificando contacto familiar…", modifier = Modifier.padding(top = 64.dp), color = Muted)
+            }
         } else {
             Column(Modifier.fillMaxSize().background(chatWallpaperColor)) {
                 TopAppBar(
@@ -1548,10 +1611,10 @@ busy = busy,
                                 }
                             }
                             Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(selected!!.title, modifier = Modifier.weight(1f), color = Color(0xFF172B32), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                            Column(Modifier.weight(1f).padding(end = 4.dp)) {
+                                Text(selected!!.title, color = Color(0xFF172B32), fontWeight = FontWeight.Bold,
+                                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 Text("En línea", color = Color(0xFF239B68), fontSize = 11.sp, maxLines = 1)
-
                             }
                         }
                     },
@@ -1799,7 +1862,7 @@ busy = busy,
                         }
                     }
                 } else {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).wrapContentHeight().navigationBarsPadding().background(Color(0xFFF3EFEA)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().imePadding().heightIn(min = 46.dp).wrapContentHeight().navigationBarsPadding().background(Color(0xFFF3EFEA)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).clip(CircleShape).background(Color.White).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy && !isRecordingVoice) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
                             IconButton(onClick = { launchCamera("chat") }, enabled = !busy && !isRecordingVoice) { Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color(0xFF145E6E)) }
@@ -2336,8 +2399,6 @@ private fun CajumaKidsHomeScreen(
             Text("Buenas noches", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Text("Descansa. Tu familia está cerca.", color = Color.White.copy(alpha = .85f), fontSize = 16.sp)
             Spacer(Modifier.height(24.dp))
-            Button(onClick = onGoodNight, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = blue)) { Text("Volver") }
-            Spacer(Modifier.height(12.dp))
             TextButton(onClick = onOpenSettings) {
                 Text("Ajustes para adultos", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
