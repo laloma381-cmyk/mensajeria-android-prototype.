@@ -113,7 +113,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
                     throw IOException("Supabase ha limitado temporalmente el envío de correos. No es un error de contraseña. Espera antes de volver a solicitar confirmación o recuperación; para entrar, usa «Iniciar sesión» y no «¿Has olvidado tu contraseña?».")
                 }
                 val technical = buildString {
-                    append("HTTP " + response.code)
+                    append("HTTP " + response.code + " en " + method + " " + path)
                     if (errorCode.isNotBlank()) append(" [").append(errorCode).append("]")
                     if (message.isNotBlank()) append(": ").append(message)
                     else if (text.isNotBlank()) append(": ").append(text.take(500))
@@ -323,7 +323,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             row.optString("id", current.id),
             username,
             row.optString("display_name").ifBlank { username.ifBlank { current.email.substringBefore("@") } },
-            row.optString("avatar_url"),
+            signedAvatarUrl(row.optString("avatar_url")),
             row.optString("email").ifBlank { current.email },
             row.optString("phone").takeUnless { it == "null" }.orEmpty(),
             row.optBoolean("is_admin", false)
@@ -371,7 +371,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val id = row.optString("id")
             val username = row.optString("username")
             if (id.isBlank() || username.isBlank()) null else CajumaProfile(
-                id, username, row.optString("display_name").ifBlank { username }, row.optString("avatar_url")
+                id, username, row.optString("display_name").ifBlank { username }, signedAvatarUrl(row.optString("avatar_url"))
             )
         }
     }
@@ -383,8 +383,15 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
             CajumaProfile(row.optString("id"), row.optString("username"),
-                row.optString("display_name").ifBlank { row.optString("username") }, row.optString("avatar_url"))
+                row.optString("display_name").ifBlank { row.optString("username") }, signedAvatarUrl(row.optString("avatar_url")))
         }
+    }
+
+    suspend fun sendContactRequestByIdentifier(identifier: String) = withContext(Dispatchers.IO) {
+        val value = identifier.trim()
+        if (value.isBlank()) throw IOException("Introduce un teléfono, correo o @usuario exacto.")
+        request("/rest/v1/rpc/create_contact_request_by_identifier", "POST",
+            JSONObject().put("p_identifier", value).toString())
     }
 
     suspend fun searchContacts(query: String): List<CajumaProfile> = withContext(Dispatchers.IO) {
@@ -398,7 +405,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             (0 until rows.length()).map { i ->
                 val row = rows.getJSONObject(i)
                 CajumaProfile(row.optString("id"), row.optString("username"),
-                    row.optString("display_name").ifBlank { row.optString("username") }, row.optString("avatar_url"))
+                    row.optString("display_name").ifBlank { row.optString("username") }, signedAvatarUrl(row.optString("avatar_url")))
             }
         } else searchProfiles(value)
     }
@@ -414,7 +421,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
                 val id = row.optString("id")
                 if (id.isNotBlank()) found.add(CajumaDirectoryMatch(
                     CajumaProfile(id, row.optString("username"),
-                        row.optString("display_name").ifBlank { row.optString("username") }, row.optString("avatar_url")),
+                        row.optString("display_name").ifBlank { row.optString("username") }, signedAvatarUrl(row.optString("avatar_url"))),
                     row.optString("matched_identifier")
                 ))
             }
@@ -444,7 +451,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val rows = request("/rest/v1/rpc/list_incoming_contact_requests", "POST", "{}")?.optJSONArray("data") ?: JSONArray()
         (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
-            CajumaContactRequest(row.optString("request_id"), row.optString("requester_id"), row.optString("username"), row.optString("display_name"), row.optString("avatar_url"), row.optString("created_at"))
+            CajumaContactRequest(row.optString("request_id"), row.optString("requester_id"), row.optString("username"), row.optString("display_name"), signedAvatarUrl(row.optString("avatar_url")), row.optString("created_at"))
         }
     }
 
@@ -470,7 +477,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val handle = profile?.optString("username").orEmpty().ifBlank { name }
         CajumaConversation(
             row.getString("id"), visibleName, row.optBoolean("is_group"),
-            avatarUrl = profile?.optString("avatar_url").orEmpty(), subtitle = "@$handle"
+            avatarUrl = signedAvatarUrl(profile?.optString("avatar_url").orEmpty()), subtitle = "@$handle"
         )
     }
 
@@ -502,7 +509,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
                     username.ifBlank { row.optString("title").ifBlank { "Contacto" } }
                 }
                 subtitle = username.takeIf { it.isNotBlank() }?.let { "@$it" }.orEmpty()
-                avatarUrl = profile?.optString("avatar_url").orEmpty()
+                avatarUrl = signedAvatarUrl(profile?.optString("avatar_url").orEmpty())
             }
             CajumaConversation(
                 id, title, isGroup, latest?.optString("body").orEmpty(),
@@ -669,6 +676,17 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             .put("media_path", path).toString(), prefer = "return=minimal")
     }
 
+    private fun signedAvatarUrl(rawPath: String): String {
+        if (rawPath.isBlank()) return ""
+        val path = if (rawPath.contains("/cajuma-avatars/")) rawPath.substringAfter("/cajuma-avatars/").substringBefore("?") else rawPath
+        if (path.startsWith("http://") || path.startsWith("https://")) return ""
+        val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val signed = request("/storage/v1/object/sign/cajuma-avatars/$encoded", "POST",
+            JSONObject().put("expiresIn", 3600).toString())?.optString("signedURL").orEmpty()
+        if (signed.isBlank()) return ""
+        return projectUrl.trimEnd('/') + "/storage/v1" + if (signed.startsWith("/")) signed else "/$signed"
+    }
+
     private fun signedMediaUrl(path: String): String {
         val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
         val signed = request("/storage/v1/object/sign/cajuma-media/$encoded", "POST",
@@ -820,7 +838,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         http.newCall(req).execute().use { response ->
             if (!response.isSuccessful) throw IOException("No se pudo subir la foto de perfil (servidor ${response.code}).")
         }
-        projectUrl.trimEnd('/') + "/storage/v1/object/public/cajuma-avatars/" + encoded + "?t=" + System.currentTimeMillis()
+        path
     }
 
     suspend fun savePreferences(values: JSONObject) = withContext(Dispatchers.IO) {
@@ -835,7 +853,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val row = rows.getJSONObject(i)
             CajumaAdminUser(
                 row.optString("user_id"), row.optString("email"), row.optString("username"),
-                row.optString("display_name"), row.optString("avatar_url"), row.optString("phone"),
+                row.optString("display_name"), signedAvatarUrl(row.optString("avatar_url")), row.optString("phone"),
                 row.optString("created_at"), row.optString("last_sign_in_at"), row.optBoolean("is_suspended")
             )
         }
