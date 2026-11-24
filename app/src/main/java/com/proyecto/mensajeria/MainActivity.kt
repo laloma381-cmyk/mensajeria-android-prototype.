@@ -1333,7 +1333,11 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         } else if (selected == null && showSettings) {
             CajumaSettingsScreen(
                 api = api, profile = currentProfile, email = session?.email.orEmpty(), familyMembers = childAuthorizedMembers,
-                onChildStarsChanged = { childStars = it },
+                childStars = childStars,
+                onChildStarsChanged = { delta ->
+                    childStars = (childStars + delta).coerceIn(0, 999)
+                    cajumaPrefs.edit().putInt("cajuma_stars", childStars).apply()
+                },
                 onRequestAdultMode = { password -> notice = ""; verifyAdultAndSwitchMode(password) },
                 onRequestChildMode = { password ->
                     parentVerificationPurpose = "child"
