@@ -335,6 +335,9 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var contactProfileTab by remember { mutableStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var showAdminPanel by remember { mutableStateOf(false) }
+    var showParentVerification by remember { mutableStateOf(false) }
+    var parentVerificationPassword by remember { mutableStateOf("") }
+    var parentVerificationPurpose by remember { mutableStateOf("adult") }
     var pendingMemoryUri by remember { mutableStateOf<Uri?>(null) }
     var showMemoryDestination by remember { mutableStateOf(false) }
     val conversations = remember { mutableStateListOf<CajumaConversation>() }
@@ -435,16 +438,58 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
 
     fun verifyAdultAndSwitchMode(password: String) {
-        runTask {
-            val accountEmail = session?.email.orEmpty().ifBlank { api.user?.email.orEmpty() }
-            if (accountEmail.isBlank()) throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
-            api.signIn(accountEmail, password)
-            session = api.user
-            currentProfile = api.loadMyProfile()
-            cajumaMode = "adulto"
-            cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
-            showSettings = false
-            notice = "Contraseña de adulto verificada. Modo Adulto activado."
+        scope.launch {
+            busy = true
+            try {
+                val accountEmail = session?.email.orEmpty().ifBlank { api.user?.email.orEmpty() }
+                val expectedUserId = session?.id ?: api.user?.id
+                    ?: throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
+                if (accountEmail.isBlank()) throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
+                api.signIn(accountEmail, password)
+                val verifiedSession = api.user ?: throw IllegalStateException("No se pudo verificar la cuenta adulta.")
+                if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
+                session = verifiedSession
+                currentProfile = api.loadMyProfile()
+                cajumaMode = "adulto"
+                cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
+                showSettings = false
+                showParentVerification = false
+                parentVerificationPassword = ""
+                notice = "Contraseña de adulto verificada. Modo Adulto activado."
+            } catch (e: Exception) {
+                notice = friendlyCajumaError(e)
+            } finally { busy = false }
+        }
+    }
+
+    fun openProtectedSettings() {
+        if (cajumaMode == "infantil") {
+            parentVerificationPurpose = "settings"
+            parentVerificationPassword = ""
+            showParentVerification = true
+        } else showSettings = true
+    }
+
+    fun verifyParentForSettings(passwordValue: String) {
+        scope.launch {
+            busy = true
+            try {
+                val accountEmail = session?.email.orEmpty().ifBlank { api.user?.email.orEmpty() }
+                val expectedUserId = session?.id ?: api.user?.id
+                    ?: throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
+                if (accountEmail.isBlank()) throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
+                api.signIn(accountEmail, passwordValue)
+                val verifiedSession = api.user ?: throw IllegalStateException("No se pudo verificar la cuenta adulta.")
+                if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
+                session = verifiedSession
+                currentProfile = api.loadMyProfile()
+                showSettings = true
+                showParentVerification = false
+                parentVerificationPassword = ""
+                notice = "Verificación parental correcta. Ajustes desbloqueados."
+            } catch (e: Exception) {
+                notice = "No se han desbloqueado los ajustes: " + friendlyCajumaError(e)
+            } finally { busy = false }
         }
     }
 
@@ -804,10 +849,16 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         }
     }
 
-    LaunchedEffect(notificationConversationId, session?.id) {
+    LaunchedEffect(notificationConversationId, session?.id, cajumaMode, childRestMode) {
         val requestedId = notificationConversationId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         if (session == null) return@LaunchedEffect
         runCatching {
+            if (cajumaMode == "infantil") {
+                if (childRestMode) throw SecurityException("Modo descanso activo. Pide a un adulto que desbloquee CAJUMA.")
+                if (!api.isConversationAllowedForChild(requestedId)) {
+                    throw SecurityException("Este chat no pertenece a tus Contactos Autorizados. Solo puedes hablar con tu familia aprobada.")
+                }
+            }
             val fresh = api.loadConversations()
             conversations.clear()
             conversations.addAll(fresh)
@@ -815,9 +866,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             if (target != null) {
                 selected = target
                 homeTab = 0
-            } else {
-                notice = "La conversación de esta notificación ya no está disponible."
-            }
+            } else notice = "La conversación de esta notificación ya no está disponible."
         }.onFailure { notice = friendlyCajumaError(it) }
         onNotificationConsumed()
     }
@@ -1166,6 +1215,20 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 isAdmin = ownerAdminAvailable,
                 onOpenAdmin = { if (ownerAdminAvailable) showAdminPanel = true }
             )
+        } else if (cajumaMode == "infantil" && session != null && childRestMode) {
+            CajumaKidsHomeScreen(
+                profile = currentProfile, stars = childStars, restMode = true,
+                onFamilyChat = { notice = "Modo descanso activo." },
+                onAudio = { notice = "Modo descanso activo." },
+                onPhoto = { notice = "Modo descanso activo." },
+                onDrawing = { notice = "Modo descanso activo." },
+                onHeart = { notice = "Modo descanso activo." },
+                onSos = { notice = "Si necesitas ayuda urgente, pide ayuda a un adulto o llama a emergencias." },
+                onLove = { notice = "Modo descanso activo." },
+                onGoodNight = { },
+                onOpenSettings = { openProtectedSettings() },
+                onAdultMode = { passwordValue -> verifyAdultAndSwitchMode(passwordValue) }
+            )
         } else if (selected == null && cajumaMode == "infantil" && session != null) {
             CajumaKidsHomeScreen(
                 profile = currentProfile,
@@ -1269,7 +1332,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     childRestMode = !childRestMode
                     cajumaPrefs.edit().putBoolean("child_rest_mode", childRestMode).apply()
                 },
-                onOpenSettings = { showSettings = true },
+                onOpenSettings = { openProtectedSettings() },
                 onAdultMode = { password -> verifyAdultAndSwitchMode(password) }
             )
         } else if (selected == null && openingConversationId != null) {
@@ -1318,10 +1381,16 @@ busy = busy,
                 onInviteDeviceContact = { inviteCajumaContact(it) },
                 selectedTab = homeTab,
                 onTabSelected = { homeTab = it },
-                onOpenSettings = { showSettings = true },
+                onOpenSettings = { openProtectedSettings() },
                 onSwitchMode = {
-                    cajumaMode = if (cajumaMode == "infantil") "adulto" else "infantil"
-                    cajumaPrefs.edit().putString("cajuma_mode", cajumaMode).apply()
+                    if (cajumaMode == "infantil") {
+                        parentVerificationPurpose = "adult"
+                        parentVerificationPassword = ""
+                        showParentVerification = true
+                    } else {
+                        cajumaMode = "infantil"
+                        cajumaPrefs.edit().putString("cajuma_mode", cajumaMode).apply()
+                    }
                 },
                 onOpenChat = { conversationId ->
                     openingConversationId = conversationId
@@ -1424,8 +1493,14 @@ busy = busy,
                     navigationIcon = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) } },
                     actions = {
                         TextButton(onClick = {
-                            cajumaMode = if (cajumaMode == "infantil") "adulto" else "infantil"
-                            cajumaPrefs.edit().putString("cajuma_mode", cajumaMode).apply()
+                            if (cajumaMode == "infantil") {
+                                parentVerificationPurpose = "adult"
+                                parentVerificationPassword = ""
+                                showParentVerification = true
+                            } else {
+                                cajumaMode = "infantil"
+                                cajumaPrefs.edit().putString("cajuma_mode", "infantil").apply()
+                            }
                         }) {
                             Text(if (cajumaMode == "infantil") "Adulto" else "Infantil", color = Color(0xFF145E6E), fontSize = 11.sp)
                         }
@@ -1872,6 +1947,37 @@ busy = busy,
                 runTask { api.deleteMessage(id); messages.removeAll { it.id == id } }
             }) { Text("Eliminar", color = Color(0xFFB3261E)) } },
             dismissButton = { TextButton(onClick = { messageToDelete = null }) { Text("Cancelar") } })
+    }
+
+    if (showParentVerification) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) { showParentVerification = false; parentVerificationPassword = "" } },
+            title = { Text(if (parentVerificationPurpose == "settings") "Verificación parental" else "Activar Modo Adulto") },
+            text = {
+                Column {
+                    Text("Introduce la contraseña de la cuenta adulta para continuar. Las cuentas que solo usan Google deben configurar una contraseña de CAJUMA antes de activar esta protección.")
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = parentVerificationPassword,
+                        onValueChange = { parentVerificationPassword = it },
+                        label = { Text("Contraseña de adulto") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        enabled = !busy
+                    )
+                    if (notice.isNotBlank()) Text(notice, color = Color(0xFFB3261E), fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = parentVerificationPassword.isNotBlank() && !busy, onClick = {
+                    if (parentVerificationPurpose == "settings") verifyParentForSettings(parentVerificationPassword)
+                    else verifyAdultAndSwitchMode(parentVerificationPassword)
+                }) { Text(if (busy) "Verificando..." else "Verificar") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { showParentVerification = false; parentVerificationPassword = "" }) { Text("Cancelar") }
+            }
+        )
     }
 
     if (showMemoryDestination && pendingMemoryUri != null) {
