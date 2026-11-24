@@ -331,6 +331,40 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         )
     }
 
+    /**
+     * Contactos autorizados para Modo Infantil: solo relaciones explícitamente aceptadas.
+     * No incorpora participantes de chats históricos ni cuentas descubiertas por otros medios.
+     */
+    suspend fun loadApprovedFamilyMembers(): List<CajumaProfile> = withContext(Dispatchers.IO) {
+        val current = user ?: return@withContext emptyList()
+        val acceptedRows = request(
+            "/rest/v1/contact_requests?select=requester_id,recipient_id&status=eq.accepted&or=(requester_id.eq.${current.id},recipient_id.eq.${current.id})"
+        )?.optJSONArray("data") ?: JSONArray()
+        val approvedIds = linkedSetOf<String>()
+        for (i in 0 until acceptedRows.length()) {
+            val row = acceptedRows.getJSONObject(i)
+            val requester = row.optString("requester_id")
+            val recipient = row.optString("recipient_id")
+            if (requester == current.id && recipient.isNotBlank()) approvedIds.add(recipient)
+            if (recipient == current.id && requester.isNotBlank()) approvedIds.add(requester)
+        }
+        approvedIds.remove(current.id)
+        if (approvedIds.isEmpty()) return@withContext emptyList()
+        val ids = approvedIds.joinToString(",")
+        val rows = request(
+            "/rest/v1/profiles?select=id,username,display_name,avatar_url&id=in.($ids)&order=display_name.asc&limit=200"
+        )?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).mapNotNull { index ->
+            val row = rows.getJSONObject(index)
+            val id = row.optString("id")
+            val username = row.optString("username")
+            if (id.isBlank() || username.isBlank()) null else CajumaProfile(
+                id, username, row.optString("display_name").ifBlank { username },
+                signedAvatarUrl(row.optString("avatar_url"))
+            )
+        }
+    }
+
     suspend fun loadFamilyMembers(): List<CajumaProfile> = withContext(Dispatchers.IO) {
         val current = user ?: return@withContext emptyList()
         // Construye el círculo con relaciones aceptadas y miembros de conversaciones compartidas.
