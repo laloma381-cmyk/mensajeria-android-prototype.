@@ -366,6 +366,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val messageReactions = remember { mutableStateMapOf<String, String>() }
     var voiceRecorder by remember { mutableStateOf<CajumaVoiceRecorder?>(null) }
     var pendingChildAudioChatId by remember { mutableStateOf<String?>(null) }
+    var recordingConversationId by remember { mutableStateOf<String?>(null) }
     var isRecordingVoice by remember { mutableStateOf(false) }
     var pendingAudioFile by remember { mutableStateOf<File?>(null) }
     var pendingAudioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -373,6 +374,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var pendingAudioPositionMs by remember { mutableIntStateOf(0) }
     var isPendingAudioPlaying by remember { mutableStateOf(false) }
     var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingImageConversationId by remember { mutableStateOf<String?>(null) }
+    var pendingImageAccountId by remember { mutableStateOf<String?>(null) }
     var pendingImageFile by remember { mutableStateOf<File?>(null) }
     var pendingImageCaption by remember { mutableStateOf("") }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
@@ -563,7 +566,9 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && selected != null) {
+        val originChatId = pendingImageConversationId
+        val originAccountId = pendingImageAccountId
+        if (uri != null && originChatId != null && selected?.id == originChatId && session?.id == originAccountId) {
             if (cajumaMode == "infantil") {
                 // Keep the original URI in a retryable preview until the upload is confirmed.
                 pendingImageUri = uri
@@ -575,6 +580,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 pendingImageUri = uri
                 pendingImageCaption = ""
             }
+        } else if (uri != null) {
+            notice = "La foto se ha descartado porque cambió la conversación o la cuenta de origen."
         }
     }
     // Captura real con la cámara del dispositivo mediante FileProvider.
