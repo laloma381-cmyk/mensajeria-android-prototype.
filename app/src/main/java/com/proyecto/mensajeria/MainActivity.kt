@@ -440,6 +440,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             if (accountEmail.isBlank()) throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
             api.signIn(accountEmail, password)
             session = api.user
+            currentProfile = api.loadMyProfile()
             cajumaMode = "adulto"
             cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
             showSettings = false
@@ -2134,6 +2135,10 @@ private fun CajumaKidsHomeScreen(
             Text("Descansa. Tu familia está cerca.", color = Color.White.copy(alpha = .85f), fontSize = 16.sp)
             Spacer(Modifier.height(24.dp))
             Button(onClick = onGoodNight, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = blue)) { Text("Volver") }
+            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = onOpenSettings) {
+                Text("Ajustes para adultos", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
         }
         return
     }
