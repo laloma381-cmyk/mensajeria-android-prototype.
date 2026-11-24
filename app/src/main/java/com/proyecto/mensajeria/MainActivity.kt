@@ -1300,12 +1300,15 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             CajumaSettingsScreen(
                 api = api, profile = currentProfile, email = session?.email.orEmpty(), familyMembers = childAuthorizedMembers,
                 onChildStarsChanged = { childStars = it },
-                onRequestAdultMode = { password -> verifyAdultAndSwitchMode(password) },
+                onRequestAdultMode = { password -> notice = ""; verifyAdultAndSwitchMode(password) },
                 onRequestChildMode = { password ->
                     parentVerificationPurpose = "child"
+                    notice = ""
                     verifyParentForSettings(password)
                 },
                 parentVerificationMessage = notice,
+                parentVerificationBusy = busy,
+                parentVerificationSucceeded = notice.startsWith("Verificación parental correcta") || notice.startsWith("Contraseña de adulto verificada"),
                 onBack = { showSettings = false },
                 onProfileUpdated = { currentProfile = it },
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; showSettings = false; conversations.clear(); familyMembers.clear() } } },
