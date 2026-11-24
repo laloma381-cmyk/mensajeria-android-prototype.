@@ -1116,6 +1116,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         } else if (selected == null && showSettings) {
             CajumaSettingsScreen(
                 api = api, profile = currentProfile, email = session?.email.orEmpty(), familyMembers = familyMembers,
+                onChildStarsChanged = { childStars = it },
                 onBack = { showSettings = false },
                 onProfileUpdated = { currentProfile = it },
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; showSettings = false; conversations.clear(); familyMembers.clear() } } },
