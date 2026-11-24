@@ -365,6 +365,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var unmatchedPhoneContacts by remember { mutableStateOf<List<CajumaDeviceContact>>(emptyList()) }
     var isSyncingContacts by remember { mutableStateOf(false) }
     var showPhoneContacts by remember { mutableStateOf(false) }
+    var showContactsPermissionRationale by remember { mutableStateOf(false) }
     val familyMembers = remember { mutableStateListOf<CajumaProfile>() }
     val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
     val searchResults = remember { mutableStateListOf<CajumaProfile>() }
@@ -406,6 +407,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             containerColor = Color.White
         )
     }
+
 
     fun runTask(task: suspend () -> Unit) {
         scope.launch {
@@ -451,7 +453,9 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
 
     fun inviteCajumaContact(contact: CajumaDeviceContact) {
-        val shareText = "Hola ${contact.name}, te invito a unirte a CAJUMA, la aplicación de comunicación familiar. Podrás encontrarme por mi teléfono, correo o @usuario."
+        val configuredDownloadUrl = context.getString(R.string.cajuma_download_url).trim()
+        val downloadLine = if (configuredDownloadUrl.isNotBlank()) "\nDescarga CAJUMA: $configuredDownloadUrl" else ""
+        val shareText = "Hola ${contact.name}, te invito a unirte a CAJUMA, la aplicación de comunicación familiar. Podrás encontrarme por mi teléfono, correo o @usuario.$downloadLine"
         val invite = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "Invitación a CAJUMA")
@@ -536,8 +540,27 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     }
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) runTask { refreshPhoneContacts() }
-        else notice = "Sin permiso de contactos no se puede sincronizar la agenda del teléfono."
+        else notice = "No se ha concedido acceso a la agenda. CAJUMA seguirá funcionando; puedes permitirlo más tarde desde Ajustes."
     }
+
+    if (showContactsPermissionRationale) {
+        AlertDialog(
+            onDismissRequest = { showContactsPermissionRationale = false },
+            title = { Text("Permitir acceso a tus contactos") },
+            text = { Text("CAJUMA leerá los nombres, teléfonos y correos de tu agenda solo cuando solicites sincronizarla. Los identificadores se comparan mediante una función privada del servidor; la agenda completa no se guarda en CAJUMA.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showContactsPermissionRationale = false
+                    contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                }) { Text("Continuar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showContactsPermissionRationale = false }) { Text("Ahora no") }
+            },
+            containerColor = Color.White
+        )
+    }
+
     LaunchedEffect(showNewChat) {
         if (!showNewChat) showPhoneContacts = false
     }
@@ -1091,7 +1114,7 @@ busy = busy,
                 onSyncDeviceContacts = {
                     if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
                         runTask { refreshPhoneContacts() }
-                    } else contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                    } else showContactsPermissionRationale = true
                 },
                 onInviteDeviceContact = { inviteCajumaContact(it) },
                 selectedTab = homeTab,
@@ -1709,7 +1732,7 @@ busy = busy,
                         showPhoneContacts = true
                         if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
                             runTask { refreshPhoneContacts() }
-                        } else contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                        } else showContactsPermissionRationale = true
                     }, modifier = Modifier.fillMaxWidth(), enabled = !isSyncingContacts) {
                         Text(if (isSyncingContacts) "Sincronizando agenda..." else "Sincronizar agenda del teléfono")
                     }
@@ -1728,7 +1751,7 @@ busy = busy,
                                         conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
                                         selected = chat; showNewChat = false
                                     } }) { Text("Abrir chat") }
-                                } else TextButton(onClick = { runTask { api.sendContactRequestToUser(match.profile.id); notice = "Solicitud enviada." } }) { Text("Enviar solicitud de contacto") }
+                                } else TextButton(onClick = { runTask { api.sendContactRequestByIdentifier(match.matchedIdentifier); notice = "Si la cuenta sigue disponible, la solicitud se ha enviado." } }) { Text("Enviar solicitud de contacto") }
                             }
                         }
                         Text("Invitar a CAJUMA", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
