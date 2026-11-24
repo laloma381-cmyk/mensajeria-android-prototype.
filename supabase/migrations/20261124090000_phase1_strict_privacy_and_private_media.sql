@@ -301,7 +301,163 @@ using (
   and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
   and (
     (storage.foldername(name))[1] = (select (auth.uid())::text)
-    or public.is_accepted_contact(((storage.foldername(name))[1])::uuid)
+    or public.is_admin()
+    or public.is_accepted_contact(
+      case when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+
+create policy "cajuma_avatars_insert_owner"
+on storage.objects for insert to authenticated
+with check (
+  bucket_id = 'cajuma-avatars'
+  and (storage.foldername(name))[1] = (select (auth.uid())::text)
+  and owner_id = (select (auth.uid())::text)
+);
+
+create policy "cajuma_avatars_update_owner"
+on storage.objects for update to authenticated
+using (
+  bucket_id = 'cajuma-avatars'
+  and (storage.foldername(name))[1] = (select (auth.uid())::text)
+)
+with check (
+  bucket_id = 'cajuma-avatars'
+  and (storage.foldername(name))[1] = (select (auth.uid())::text)
+  and owner_id = (select (auth.uid())::text)
+);
+
+create policy "cajuma_avatars_delete_owner"
+on storage.objects for delete to authenticated
+using (
+  bucket_id = 'cajuma-avatars'
+  and (storage.foldername(name))[1] = (select (auth.uid())::text)
+);
+
+-- Harden every SECURITY DEFINER function in public: remove inherited PUBLIC/anon
+-- execution, then explicitly restore only the authenticated RPCs/helpers used by
+-- CAJUMA's RLS and application. Trigger-only functions remain non-callable.
+do $$
+declare r record;
+begin
+  for r in
+    select p.proname, pg_get_function_identity_arguments(p.oid) as args
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prosecdef
+  loop
+    execute format('revoke all on function public.%I(%s) from public, anon, authenticated', r.proname, r.args);
+  end loop;
+end;
+$$;
+
+grant execute on function public.create_contact_request_by_identifier(text) to authenticated;
+-- Legacy UUID-based endpoint remains safe for already-authorized app flows: it
+-- accepts only a caller-supplied UUID and returns a request id, never a profile.
+grant execute on function public.create_contact_request(uuid) to authenticated;
+grant execute on function public.respond_contact_request(uuid, boolean) to authenticated;
+grant execute on function public.list_incoming_contact_requests() to authenticated;
+grant execute on function public.search_profiles(text) to authenticated;
+grant execute on function public.find_user_by_phone_or_email(text) to authenticated;
+grant execute on function public.find_user_by_phone_or_email(text[]) to authenticated;
+grant execute on function public.is_accepted_contact(uuid) to authenticated;
+grant execute on function public.is_conversation_creator(uuid) to authenticated;
+grant execute on function public.is_conversation_member(uuid) to authenticated;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.cajuma_create_direct_conversation(text) to authenticated;
+grant execute on function public.delete_my_account() to authenticated;
+grant execute on function public.admin_delete_user(uuid) to authenticated;
+grant execute on function public.admin_get_reports() to authenticated;
+grant execute on function public.admin_list_users() to authenticated;
+grant execute on function public.admin_send_password_reset(uuid) to authenticated;
+grant execute on function public.admin_toggle_user_status(uuid, boolean) to authenticated;
+
+revoke all on function public.create_contact_request_by_identifier(text) from public, anon;
+revoke all on function public.search_profiles(text) from public, anon;
+revoke all on function public.find_user_by_phone_or_email(text) from public, anon;
+revoke all on function public.find_user_by_phone_or_email(text[]) from public, anon;
+
+commit;
+
+        then ((storage.foldername(name))[1])::uuid else null end
+    )
+    or exists (
+      select 1 from public.contact_requests cr
+      where cr.requester_id = case
+        when (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}
+
+create policy "cajuma_avatars_insert_owner"
+on storage.objects for insert to authenticated
+with check (
+  bucket_id = 'cajuma-avatars'
+  and (storage.foldername(name))[1] = (select (auth.uid())::text)
+  and owner_id = (select (auth.uid())::text)
+);
+
+create policy "cajuma_avatars_update_owner"
+on storage.objects for update to authenticated
+using (
+  bucket_id = 'cajuma-avatars'
+  and (storage.foldername(name))[1] = (select (auth.uid())::text)
+)
+with check (
+  bucket_id = 'cajuma-avatars'
+  and (storage.foldername(name))[1] = (select (auth.uid())::text)
+  and owner_id = (select (auth.uid())::text)
+);
+
+create policy "cajuma_avatars_delete_owner"
+on storage.objects for delete to authenticated
+using (
+  bucket_id = 'cajuma-avatars'
+  and (storage.foldername(name))[1] = (select (auth.uid())::text)
+);
+
+-- Harden every SECURITY DEFINER function in public: remove inherited PUBLIC/anon
+-- execution, then explicitly restore only the authenticated RPCs/helpers used by
+-- CAJUMA's RLS and application. Trigger-only functions remain non-callable.
+do $$
+declare r record;
+begin
+  for r in
+    select p.proname, pg_get_function_identity_arguments(p.oid) as args
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prosecdef
+  loop
+    execute format('revoke all on function public.%I(%s) from public, anon, authenticated', r.proname, r.args);
+  end loop;
+end;
+$$;
+
+grant execute on function public.create_contact_request_by_identifier(text) to authenticated;
+-- Legacy UUID-based endpoint remains safe for already-authorized app flows: it
+-- accepts only a caller-supplied UUID and returns a request id, never a profile.
+grant execute on function public.create_contact_request(uuid) to authenticated;
+grant execute on function public.respond_contact_request(uuid, boolean) to authenticated;
+grant execute on function public.list_incoming_contact_requests() to authenticated;
+grant execute on function public.search_profiles(text) to authenticated;
+grant execute on function public.find_user_by_phone_or_email(text) to authenticated;
+grant execute on function public.find_user_by_phone_or_email(text[]) to authenticated;
+grant execute on function public.is_accepted_contact(uuid) to authenticated;
+grant execute on function public.is_conversation_creator(uuid) to authenticated;
+grant execute on function public.is_conversation_member(uuid) to authenticated;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.cajuma_create_direct_conversation(text) to authenticated;
+grant execute on function public.delete_my_account() to authenticated;
+grant execute on function public.admin_delete_user(uuid) to authenticated;
+grant execute on function public.admin_get_reports() to authenticated;
+grant execute on function public.admin_list_users() to authenticated;
+grant execute on function public.admin_send_password_reset(uuid) to authenticated;
+grant execute on function public.admin_toggle_user_status(uuid, boolean) to authenticated;
+
+revoke all on function public.create_contact_request_by_identifier(text) from public, anon;
+revoke all on function public.search_profiles(text) from public, anon;
+revoke all on function public.find_user_by_phone_or_email(text) from public, anon;
+revoke all on function public.find_user_by_phone_or_email(text[]) from public, anon;
+
+commit;
+
+          then ((storage.foldername(name))[1])::uuid else null end
+        and cr.recipient_id = (select auth.uid())
+        and cr.status = 'pending'
+    )
   )
 );
 
