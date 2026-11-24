@@ -1232,8 +1232,14 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             CAJUMAModeSelector(
                 displayName = currentProfile?.displayName ?: session?.email?.substringBefore("@").orEmpty(),
                 onSelect = { mode ->
-                    cajumaPrefs.edit().putString("cajuma_mode", mode).apply()
-                    cajumaMode = mode
+                    if (mode == "infantil") {
+                        parentVerificationPurpose = "child"
+                        parentVerificationPassword = ""
+                        showParentVerification = true
+                    } else {
+                        cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
+                        cajumaMode = "adulto"
+                    }
                 }
             )
         } else if (selected == null && showAdminPanel && ownerAdminAvailable) {
