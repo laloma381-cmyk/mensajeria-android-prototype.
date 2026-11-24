@@ -295,9 +295,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 private const val CAJUMA_OWNER_EMAIL = "laloma381@gmail.com"
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, onNotificationConsumed: () -> Unit) {
     val context = LocalContext.current
