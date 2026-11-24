@@ -69,7 +69,8 @@ fun CajumaSettingsScreen(
     isAdmin: Boolean = false,
     onOpenAdmin: () -> Unit = {},
     familyMembers: List<CajumaProfile> = emptyList(),
-    onChildStarsChanged: (Int) -> Unit = {}
+    onChildStarsChanged: (Int) -> Unit = {},
+    onRequestAdultMode: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -81,6 +82,8 @@ fun CajumaSettingsScreen(
     var wallpaper by remember { mutableStateOf(prefs.getString("chat_wallpaper", "Crema WhatsApp").orEmpty()) }
     var appTheme by remember { mutableStateOf(prefs.getString("app_theme", "Modo Claro").orEmpty()) }
     var childModeEnabled by remember { mutableStateOf(prefs.getString("cajuma_mode", prefs.getString("familink_mode", "adulto")) == "infantil") }
+    var showAdultModeAuth by remember { mutableStateOf(false) }
+    var adultModePassword by remember { mutableStateOf("") }
     var primaryFamilyId by remember { mutableStateOf(prefs.getString("cajuma_primary_family_contact", "").orEmpty()) }
     var goodnightStart by remember { mutableStateOf(prefs.getString("cajuma_goodnight_start", "20:30").orEmpty()) }
     var goodnightEnd by remember { mutableStateOf(prefs.getString("cajuma_goodnight_end", "07:00").orEmpty()) }
@@ -276,10 +279,14 @@ fun CajumaSettingsScreen(
             }
 
             SettingsSection("Control parental CAJUMA", Icons.Default.Lock) {
-                SettingsToggle("Perfil Infantil", childModeEnabled) {
-                    childModeEnabled = it
-                    prefs.edit().putString("cajuma_mode", if (it) "infantil" else "adulto").apply()
-                    onThemeChanged()
+                SettingsToggle("Perfil Infantil", childModeEnabled) { enabled ->
+                    if (enabled) {
+                        childModeEnabled = true
+                        prefs.edit().putString("cajuma_mode", "infantil").apply()
+                        onThemeChanged()
+                    } else {
+                        showAdultModeAuth = true
+                    }
                 }
                 Text("Contactos Autorizados (Solo familia)", color = SettingsInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Text("Solo aparecen contactos cuya solicitud familiar ya ha sido aceptada. No se pueden añadir cuentas desde esta lista.", color = SettingsMuted, fontSize = 11.sp)
@@ -412,6 +419,34 @@ fun CajumaSettingsScreen(
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
+
+    if (showAdultModeAuth) AlertDialog(
+        onDismissRequest = { showAdultModeAuth = false; adultModePassword = "" },
+        title = { Text("Verificación de adulto") },
+        text = {
+            Column {
+                Text("Introduce la contraseña de la cuenta adulta para desactivar el Perfil Infantil.")
+                OutlinedTextField(
+                    value = adultModePassword,
+                    onValueChange = { adultModePassword = it },
+                    label = { Text("Contraseña de adulto") },
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = adultModePassword.isNotBlank() && !busy, onClick = {
+                val password = adultModePassword
+                adultModePassword = ""
+                showAdultModeAuth = false
+                onRequestAdultMode(password)
+            }) { Text("Verificar y desactivar") }
+        },
+        dismissButton = {
+            TextButton(onClick = { showAdultModeAuth = false; adultModePassword = "" }) { Text("Cancelar") }
+        }
+    )
 
     if (passwordDialog) AlertDialog(
         onDismissRequest = { passwordDialog = false },
