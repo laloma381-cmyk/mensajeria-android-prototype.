@@ -70,7 +70,8 @@ fun CajumaSettingsScreen(
     onOpenAdmin: () -> Unit = {},
     familyMembers: List<CajumaProfile> = emptyList(),
     onChildStarsChanged: (Int) -> Unit = {},
-    onRequestAdultMode: (String) -> Unit = {}
+    onRequestAdultMode: (String) -> Unit = {},
+    onRequestChildMode: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -83,6 +84,7 @@ fun CajumaSettingsScreen(
     var appTheme by remember { mutableStateOf(prefs.getString("app_theme", "Modo Claro").orEmpty()) }
     var childModeEnabled by remember { mutableStateOf(prefs.getString("cajuma_mode", prefs.getString("familink_mode", "adulto")) == "infantil") }
     var showAdultModeAuth by remember { mutableStateOf(false) }
+    var adultAuthPurpose by remember { mutableStateOf("disable") }
     var adultModePassword by remember { mutableStateOf("") }
     var primaryFamilyId by remember { mutableStateOf(prefs.getString("cajuma_primary_family_contact", "").orEmpty()) }
     var goodnightStart by remember { mutableStateOf(prefs.getString("cajuma_goodnight_start", "20:30").orEmpty()) }
@@ -281,10 +283,11 @@ fun CajumaSettingsScreen(
             SettingsSection("Control parental CAJUMA", Icons.Default.Lock) {
                 SettingsToggle("Perfil Infantil", childModeEnabled) { enabled ->
                     if (enabled) {
-                        childModeEnabled = true
-                        prefs.edit().putString("cajuma_mode", "infantil").apply()
-                        onThemeChanged()
+                        adultAuthPurpose = "enable"
+                        adultModePassword = ""
+                        showAdultModeAuth = true
                     } else {
+                        adultAuthPurpose = "disable"
                         showAdultModeAuth = true
                     }
                 }
@@ -425,7 +428,9 @@ fun CajumaSettingsScreen(
         title = { Text("Verificación de adulto") },
         text = {
             Column {
-                Text("Introduce la contraseña de la cuenta adulta para desactivar el Perfil Infantil.")
+                Text(if (adultAuthPurpose == "enable")
+                    "Verifica la contraseña de la cuenta adulta antes de activar el Perfil Infantil. Esto garantiza que el adulto podrá salir después."
+                    else "Introduce la contraseña de la cuenta adulta para desactivar el Perfil Infantil.")
                 OutlinedTextField(
                     value = adultModePassword,
                     onValueChange = { adultModePassword = it },
@@ -440,8 +445,8 @@ fun CajumaSettingsScreen(
                 val password = adultModePassword
                 adultModePassword = ""
                 showAdultModeAuth = false
-                onRequestAdultMode(password)
-            }) { Text("Verificar y desactivar") }
+                if (adultAuthPurpose == "enable") onRequestChildMode(password) else onRequestAdultMode(password)
+            }) { Text(if (adultAuthPurpose == "enable") "Verificar y activar" else "Verificar y desactivar") }
         },
         dismissButton = {
             TextButton(onClick = { showAdultModeAuth = false; adultModePassword = "" }) { Text("Cancelar") }
