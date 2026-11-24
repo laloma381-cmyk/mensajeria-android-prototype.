@@ -1108,7 +1108,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                         audioPermission.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 },
-                onPhoto = {
+                onPhoto = { useCamera ->
                     val preferredId = cajumaPrefs.getString("cajuma_primary_family_contact", "").orEmpty()
                     val adult = familyMembers.firstOrNull { it.id == preferredId } ?: familyMembers.firstOrNull()
                     if (adult == null) notice = "No hay un familiar autorizado para enviar la foto."
@@ -1116,7 +1116,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                         val chat = api.createDirectConversation(adult.username)
                         conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
                         selected = chat; messages.clear(); messages.addAll(api.loadMessages(chat.id))
-                        imagePicker.launch("image/*")
+                        if (useCamera) launchCamera("chat") else imagePicker.launch("image/*")
                     }
                 },
                 onDrawing = { strokes ->
@@ -2029,7 +2029,7 @@ private fun CajumaKidsHomeScreen(
     restMode: Boolean,
     onFamilyChat: () -> Unit,
     onAudio: () -> Unit,
-    onPhoto: () -> Unit,
+    onPhoto: (Boolean) -> Unit,
     onDrawing: (List<List<Offset>>) -> Unit,
     onHeart: () -> Unit,
     onSos: () -> Unit,
@@ -2040,6 +2040,7 @@ private fun CajumaKidsHomeScreen(
     val blue = Color(0xFF0878D8)
     val childName = profile?.takeIf { it.hasDisplayName }?.displayName?.trim()?.takeIf { it.isNotBlank() }
     var drawingOpen by remember { mutableStateOf(false) }
+    var photoSourceOpen by remember { mutableStateOf(false) }
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     if (restMode) {
@@ -2088,13 +2089,21 @@ private fun CajumaKidsHomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { KidsActionTile("Hablar con Familia", "💬", Color(0xFF1685E8), onFamilyChat) }
                     item { KidsActionTile("Enviar Audio", "🎙️", Color(0xFF23B66D), onAudio) }
-                    item { KidsActionTile("Mandar Foto", "📷", Color(0xFF8954D8), onPhoto) }
+                    item { KidsActionTile("Mandar Foto", "📷", Color(0xFF8954D8), { photoSourceOpen = true }) }
                     item { KidsActionTile("Enviar Dibujo", "🎨", Color(0xFFF39A24), { drawingOpen = true }) }
                     item { KidsActionTile("Enviar Corazón", "❤️", Color(0xFFE94E9B), onHeart) }
                     item { KidsActionTile("SOS Ayuda", "🆘", Color(0xFFD93636), onSos) }
                 }
             }
         }
+    }
+    if (photoSourceOpen) {
+        AlertDialog(onDismissRequest = { photoSourceOpen = false },
+            title = { Text("Mandar Foto") },
+            text = { Text("¿Quieres hacer una foto o elegir una imagen de la galería?") },
+            confirmButton = { TextButton(onClick = { photoSourceOpen = false; onPhoto(true) }) { Text("Abrir cámara") } },
+            dismissButton = { TextButton(onClick = { photoSourceOpen = false; onPhoto(false) }) { Text("Elegir galería") } }
+        )
     }
     if (drawingOpen) {
         AlertDialog(onDismissRequest = { drawingOpen = false; strokes.clear(); activeStroke = emptyList() },
