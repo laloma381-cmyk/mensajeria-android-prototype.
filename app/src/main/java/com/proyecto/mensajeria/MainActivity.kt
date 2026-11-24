@@ -1383,7 +1383,11 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                         val chat = api.createDirectConversation(adult.username)
                         conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
                         selected = chat; messages.clear(); messages.addAll(api.loadMessages(chat.id))
-                        if (useCamera) launchCamera("chat") else imagePicker.launch("image/*")
+                        if (useCamera) launchCamera("chat") else {
+                             pendingImageConversationId = selected?.id
+                             pendingImageAccountId = session?.id
+                             imagePicker.launch("image/*")
+                         }
                     }
                 },
                 onDrawing = { strokes, canvasWidth, canvasHeight ->
@@ -1963,6 +1967,8 @@ busy = busy,
                 pendingCameraFile?.let { runCatching { it.delete() } }
                 pendingCameraFile = null
                 pendingImageUri = null
+                pendingImageConversationId = null
+                pendingImageAccountId = null
                 pendingImageCaption = ""
             },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
@@ -1976,6 +1982,8 @@ busy = busy,
                         pendingCameraFile?.let { runCatching { it.delete() } }
                         pendingCameraFile = null
                         pendingImageUri = null
+                        pendingImageConversationId = null
+                        pendingImageAccountId = null
                         pendingImageCaption = ""
                     }) { Text("✕ Cancelar", color = Color.White) }
                 }
@@ -1993,14 +2001,27 @@ busy = busy,
                     Button(
                         onClick = {
                             val uri = pendingImageUri ?: return@Button
-                            val chatId = selected?.id ?: return@Button
+                            val chatId = pendingImageConversationId ?: return@Button
+                            val accountId = pendingImageAccountId ?: return@Button
+                            if (session?.id != accountId || selected?.id != chatId) {
+                                notice = "La foto no se ha enviado: vuelve a abrir el chat original."
+                                return@Button
+                            }
                             val caption = pendingImageCaption.trim()
                             runTask {
+                                if (cajumaMode == "infantil" && !api.isConversationAllowedForChild(chatId)) {
+                                    throw SecurityException("Este chat ya no pertenece a tus Contactos Autorizados.")
+                                }
+                                if (session?.id != accountId || selected?.id != chatId) {
+                                    throw SecurityException("La cuenta o conversación cambió. Vuelve a seleccionar la foto.")
+                                }
                                 // An upload failure leaves the URI and preview intact for retry.
                                 api.uploadConversationImage(context, chatId, uri, caption)
                                 pendingCameraFile?.let { runCatching { it.delete() } }
                                 pendingCameraFile = null
                                 pendingImageUri = null
+                                pendingImageConversationId = null
+                                pendingImageAccountId = null
                                 pendingImageCaption = ""
                                 notice = "Foto enviada a tu familiar."
                                 // Refresh failures must not turn a confirmed send into a false failure.
