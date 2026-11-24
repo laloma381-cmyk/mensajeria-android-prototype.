@@ -136,17 +136,19 @@ object FamiLinkNotifications {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val preview = message.ifBlank { "Has recibido un mensaje nuevo." }
+            val urgentSos = preview.contains("AVISO SOS", ignoreCase = true)
             val notification = NotificationCompat.Builder(safeContext, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.sym_action_chat)
-                .setContentTitle("Nuevo mensaje en CAJUMA")
+                .setContentTitle(if (urgentSos) "🚨 CAJUMA · AYUDA URGENTE" else "Nuevo mensaje en CAJUMA")
                 .setContentText(preview)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(preview))
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
-                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setCategory(if (urgentSos) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVibrate(if (urgentSos) longArrayOf(0, 250, 120, 250, 120, 600) else longArrayOf(0, 250))
+                .setPriority(if (urgentSos) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
                 .build()
 
             NotificationManagerCompat.from(safeContext).notify(messageId.hashCode(), notification)
