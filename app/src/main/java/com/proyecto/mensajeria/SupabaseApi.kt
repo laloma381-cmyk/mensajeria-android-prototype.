@@ -24,7 +24,7 @@ data class CajumaStory(val id: String, val userId: String, val ownerName: String
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
 data class CajumaProfile(
     val id: String, val username: String, val displayName: String, val avatarUrl: String,
-    val email: String = "", val phone: String = "", val isAdmin: Boolean = false
+    val email: String = "", val phone: String = "", val isAdmin: Boolean = false, val hasDisplayName: Boolean = true
 )
 data class CajumaDirectoryMatch(val profile: CajumaProfile, val matchedIdentifier: String)
 data class CajumaAdminUser(
@@ -326,7 +326,8 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             signedAvatarUrl(row.optString("avatar_url")),
             row.optString("email").ifBlank { current.email },
             row.optString("phone").takeUnless { it == "null" }.orEmpty(),
-            row.optBoolean("is_admin", false)
+            row.optBoolean("is_admin", false),
+            row.optString("display_name").isNotBlank()
         )
     }
 
