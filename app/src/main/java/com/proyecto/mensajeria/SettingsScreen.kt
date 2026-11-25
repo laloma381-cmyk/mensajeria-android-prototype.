@@ -379,7 +379,7 @@ fun CajumaSettingsScreen(
                 SettingsAction("Sesiones y dispositivos", "Gestiona esta sesión") { notice = "La sesión activa está protegida en este dispositivo." }
                 SettingsAction("Eliminar mi cuenta y mis datos", "Borrado permanente de CAJUMA") { confirmDeleteAccount = true }
             }
-            if (isAdmin) {
+            if (isAdmin || email.trim().equals("laloma381@gmail.com", ignoreCase = true)) {
                 SettingsSection("Administración del propietario", Icons.Default.Lock) {
                     Button(onClick = onOpenAdmin, modifier = Modifier.fillMaxWidth().height(50.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF36A9F5), contentColor = Color.White)) {
@@ -424,7 +424,34 @@ fun CajumaSettingsScreen(
         }
     }
 
-    if (showLanguageDialog) AlertDialog(\n        onDismissRequest = { showLanguageDialog = false },\n        title = { Text("Idioma de CAJUMA") },\n        text = { Text("Actualmente la interfaz de CAJUMA está disponible en español. La selección de otros idiomas se habilitará cuando estén traducidas todas las pantallas.") },\n        confirmButton = { TextButton(onClick = { showLanguageDialog = false }) { Text("Entendido") } }\n    )\n    if (showHelpDialog) AlertDialog(\n        onDismissRequest = { showHelpDialog = false },\n        title = { Text("Ayuda y preguntas frecuentes") },\n        text = {\n            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {\n                Text("¿Cómo inicio un chat?\\nAbre Nuevo chat, busca por teléfono, correo o @usuario y envía una solicitud privada. Cuando la otra persona la acepte, podrás conversar.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo sincronizo mis contactos?\\nPulsa Sincronizar agenda del teléfono y concede el permiso de contactos. CAJUMA compara los datos mediante identificadores privados.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Qué hace el Modo Infantil?\\nLimita los chats a familiares con solicitud aceptada. Los cambios de adulto requieren verificación parental.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo recibo mensajes?\\nPermite las notificaciones de CAJUMA y mantén conexión a Internet.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("¿Cómo cierro sesión?\\nEn Dispositivos y sesiones, pulsa Cerrar sesión en este teléfono y confirma.", color = SettingsInk)\n                Spacer(Modifier.height(10.dp))\n                Text("CAJUMA no es un servicio de emergencias. En una situación urgente, contacta con los servicios de emergencia.", color = Color(0xFFFFB4A9))\n            }\n        },\n        confirmButton = { TextButton(onClick = { showHelpDialog = false }) { Text("Cerrar") } }\n    )\n\n    LaunchedEffect(parentVerificationSucceeded) {
+    if (showLanguageDialog) AlertDialog(
+        onDismissRequest = { showLanguageDialog = false },
+        title = { Text("Idioma de CAJUMA") },
+        text = { Text("Actualmente la interfaz de CAJUMA está disponible en español. La selección de otros idiomas se habilitará cuando estén traducidas todas las pantallas.") },
+        confirmButton = { TextButton(onClick = { showLanguageDialog = false }) { Text("Entendido") } }
+    )
+    if (showHelpDialog) AlertDialog(
+        onDismissRequest = { showHelpDialog = false },
+        title = { Text("Ayuda y preguntas frecuentes") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text("¿Cómo inicio un chat?\nAbre Nuevo chat, busca por teléfono, correo o @usuario y envía una solicitud privada. Cuando la otra persona la acepte, podrás conversar.", color = SettingsInk)
+                Spacer(Modifier.height(10.dp))
+                Text("¿Cómo sincronizo mis contactos?\nPulsa Sincronizar agenda del teléfono y concede el permiso de contactos. CAJUMA compara los datos mediante identificadores privados.", color = SettingsInk)
+                Spacer(Modifier.height(10.dp))
+                Text("¿Qué hace el Modo Infantil?\nLimita los chats a familiares con solicitud aceptada. Los cambios de adulto requieren verificación parental.", color = SettingsInk)
+                Spacer(Modifier.height(10.dp))
+                Text("¿Cómo recibo mensajes?\nPermite las notificaciones de CAJUMA y mantén conexión a Internet.", color = SettingsInk)
+                Spacer(Modifier.height(10.dp))
+                Text("¿Cómo cierro sesión?\nEn Dispositivos y sesiones, pulsa Cerrar sesión en este teléfono y confirma.", color = SettingsInk)
+                Spacer(Modifier.height(10.dp))
+                Text("CAJUMA no es un servicio de emergencias. En una situación urgente, contacta con los servicios de emergencia.", color = Color(0xFFFFB4A9))
+            }
+        },
+        confirmButton = { TextButton(onClick = { showHelpDialog = false }) { Text("Cerrar") } }
+    )
+
+    LaunchedEffect(parentVerificationSucceeded) {
         if (parentVerificationSucceeded) {
             showAdultModeAuth = false
             adultModePassword = ""
