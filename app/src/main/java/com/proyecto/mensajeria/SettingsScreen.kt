@@ -276,6 +276,8 @@ fun CajumaSettingsScreen(
                 }
             }
 
+            CajumaVipPassCard(api = api)
+
             SettingsSection("Chats y apariencia", Icons.Default.Palette) {
                 SettingsChoice("Tamaño de letra de los mensajes", fontSize, listOf("Pequeño", "Mediano", "Grande")) {
                     fontSize = it; syncPreferences()
