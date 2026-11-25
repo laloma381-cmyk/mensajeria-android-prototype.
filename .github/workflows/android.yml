@@ -4,7 +4,7 @@ name: Android build
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "feature/cajuma-supabase-messaging" ]
+    branches: [ "main", "feature/cajuma-supabase-messaging", "feat/cajuma-v1-quality-suite" ]
   pull_request:
     branches: [ "main" ]
 
