@@ -255,6 +255,7 @@ private fun launchCajumaCall(
         .setVideoMuted(audioOnly)
         .setFeatureFlag("welcomepage.enabled", false)
         .setFeatureFlag("prejoinpage.enabled", false)
+        .setFeatureFlag("pip.enabled", true)
         .setConfigOverride("requireDisplayName", false)
         .build()
     (context as? MainActivity)?.registerOutgoingCallEndHandler(onCallEnded)
@@ -402,6 +403,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var registrationPhone by remember { mutableStateOf("") }
     var newUsername by remember { mutableStateOf("") }
     var messageDraft by remember { mutableStateOf("") }
+    var showGiftMenu by remember { mutableStateOf(false) }
     var replyToMessage by remember { mutableStateOf<CajumaMessage?>(null) }
     var reactionMessage by remember { mutableStateOf<CajumaMessage?>(null) }
     val messageReactions = remember { mutableStateMapOf<String, String>() }
@@ -1783,6 +1785,8 @@ busy = busy,
                                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 Text(chatPresenceLabel, color = if (chatPresenceLabel == "En línea" || chatPresenceLabel == "Escribiendo…") Color(0xFF239B68) else Color(0xFF718187), fontSize = 11.sp, maxLines = 1)
                             }
+                            Text("⌄", color = Color(0xFF145E6E), fontSize = 23.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { showContactProfile = true }.padding(horizontal = 8.dp))
                         }
                     },
                     navigationIcon = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) } },
@@ -2144,6 +2148,37 @@ busy = busy,
                                     } else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
                                 }
                             }, enabled = !busy) { Text(if (isRecordingVoice) "■" else "🎙", color = if (isRecordingVoice) Color.Red else Color(0xFF145E6E)) }
+                            Box {
+                                IconButton(onClick = { showGiftMenu = true }, enabled = !busy && cajumaMode != "infantil") {
+                                    Text("🎁", fontSize = 23.sp)
+                                }
+                                DropdownMenu(expanded = showGiftMenu, onDismissRequest = { showGiftMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("+1 Estrella ⭐") },
+                                        onClick = {
+                                            showGiftMenu = false
+                                            val chatId = selected!!.id
+                                            runTask {
+                                                val sent = api.sendMessage(chatId, "⭐ +1 Estrella")
+                                                messages.add(sent)
+                                                conversations.replaceAll { chat -> if (chat.id == chatId) chat.copy(lastMessage = sent.body, lastMessageAt = sent.createdAt, unreadCount = 0) else chat }
+                                            }
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Regalo animado 🎁✨") },
+                                        onClick = {
+                                            showGiftMenu = false
+                                            val chatId = selected!!.id
+                                            runTask {
+                                                val sent = api.sendMessage(chatId, "🎁 Regalo ✨ ¡Un detalle especial para ti!")
+                                                messages.add(sent)
+                                                conversations.replaceAll { chat -> if (chat.id == chatId) chat.copy(lastMessage = sent.body, lastMessageAt = sent.createdAt, unreadCount = 0) else chat }
+                                            }
+                                        }
+                                    )
+                                }
+                            }
                             OutlinedTextField(
                                 value = messageDraft, onValueChange = { messageDraft = it }, modifier = Modifier.weight(1f).heightIn(min = 46.dp).wrapContentHeight(),
                                 placeholder = { Text("Escribe un mensaje…", color = Color(0xFF879397)) }, singleLine = true, shape = CircleShape,
@@ -2295,6 +2330,33 @@ busy = busy,
                 Column(Modifier.fillMaxWidth()) {
                     Text(selected!!.subtitle.ifBlank { if (selected!!.isGroup) "Grupo familiar de CAJUMA" else "Contacto de CAJUMA" },
                         color = Color(0xFF475569), fontSize = 13.sp)
+                    val chatStarCount = messages.count { it.body.contains("⭐ +1 Estrella") || it.body.contains("🎁 Regalo") }
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF5D8)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("⭐ $chatStarCount estrellas compartidas", color = Color(0xFF795500),
+                                    fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Contador de regalos de esta conversación", color = Color(0xFF8A7138), fontSize = 11.sp)
+                            }
+                            TextButton(
+                                enabled = cajumaMode != "infantil" && !busy,
+                                onClick = {
+                                    val chatId = selected!!.id
+                                    showContactProfile = false
+                                    runTask {
+                                        val sent = api.sendMessage(chatId, "⭐ +1 Estrella")
+                                        messages.add(sent)
+                                        conversations.replaceAll { chat -> if (chat.id == chatId) chat.copy(lastMessage = sent.body, lastMessageAt = sent.createdAt, unreadCount = 0) else chat }
+                                    }
+                                }
+                            ) { Text("Enviar ⭐") }
+                        }
+                    }
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Silenciar notificaciones", modifier = Modifier.weight(1f), color = Color(0xFF0F172A), fontSize = 13.sp)
                         Switch(checked = muteContactNotifications, onCheckedChange = {
