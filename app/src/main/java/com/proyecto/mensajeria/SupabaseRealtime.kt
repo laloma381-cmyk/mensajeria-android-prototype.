@@ -48,9 +48,10 @@ class SupabaseRealtimeListener(
                 val config = JSONObject()
                     .put("broadcast", JSONObject().put("ack", false).put("self", false))
                     .put("presence", JSONObject().put("key", ""))
-                    .put("postgres_changes", org.json.JSONArray().put(
-                        JSONObject().put("event", "INSERT").put("schema", "public").put("table", "messages")
-                    ))
+                    .put("postgres_changes", org.json.JSONArray()
+                        .put(JSONObject().put("event", "INSERT").put("schema", "public").put("table", "messages"))
+                        .put(JSONObject().put("event", "*").put("schema", "public").put("table", "cajuma_presence"))
+                    )
                 val payload = JSONObject().put("config", config).put("access_token", accessToken)
                 webSocket.send(JSONObject().put("topic", "realtime:public:messages")
                     .put("event", "phx_join").put("payload", payload).put("ref", (ref++).toString()).toString())
@@ -70,7 +71,7 @@ class SupabaseRealtimeListener(
                         val payload = event.optJSONObject("payload") ?: return
                         val data = payload.optJSONObject("data") ?: return
                         val record = data.optJSONObject("record") ?: return
-                        if (record.optString("id").isNotBlank()) messageCallback?.invoke(record)
+                        if (record.optString("id").isNotBlank() || record.optString("user_id").isNotBlank()) messageCallback?.invoke(record)
                     }
                 }
             }
