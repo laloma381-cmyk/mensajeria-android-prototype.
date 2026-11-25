@@ -753,6 +753,22 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         }
     }
     LaunchedEffect(session?.id) {
+        val current = session
+        val prefs = context.getSharedPreferences("cajuma_preferences", 0)
+        if (current != null && prefs.getBoolean("legal_consent_pending_sync", false)) {
+            runCatching {
+                api.recordLegalConsent(
+                    acceptedAt = prefs.getString("legal_consent_accepted_at", null)
+                        ?: java.time.Instant.now().toString(),
+                    termsVersion = "1.0",
+                    privacyVersion = "1.0",
+                    ageConfirmed = prefs.getBoolean("minimum_age_confirmed_v1", false)
+                )
+                prefs.edit().putBoolean("legal_consent_pending_sync", false).apply()
+            }.onFailure { Log.w("CAJUMA_LEGAL", "El consentimiento queda guardado localmente y se sincronizará cuando haya conexión.", it) }
+        }
+    }
+    LaunchedEffect(session?.id) {
         if (session != null) {
             runCatching { api.setPresence("online") }
             try {
@@ -1148,6 +1164,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                             .putBoolean("terms_accepted_v2", true)
                             .putBoolean("privacy_accepted_v1", true)
                             .putBoolean("minimum_age_confirmed_v1", true)
+                            .putBoolean("legal_consent_pending_sync", true)
+                            .putString("legal_consent_accepted_at", java.time.Instant.now().toString())
                             .apply()
                         acceptedTerms = true
                     },
@@ -2293,8 +2311,8 @@ busy = busy,
             title = { Text(if (isTerms) "Términos de uso de CAJUMA" else "Política de privacidad de CAJUMA") },
             text = {
                 Text(
-                    if (isTerms) "CAJUMA permite la comunicación familiar mediante mensajes, fotografías y llamadas. Utiliza la aplicación de forma legal y respetuosa. No publiques contenido ilícito, amenazante o que vulnere derechos de terceros. Eres responsable de lo que compartes y de proteger tus credenciales. No utilices CAJUMA para emergencias. Las funciones de comunicación requieren conexión a Internet y pueden depender de servicios externos."
-                    else "CAJUMA procesa los datos necesarios para crear tu cuenta y prestar sus funciones: correo y perfil, mensajes, fotografías, datos técnicos y preferencias. La infraestructura de autenticación, base de datos y almacenamiento utiliza Supabase en la región europea configurada para el proyecto. Los mensajes y archivos compartidos son accesibles para los miembros de cada conversación; las fotos de perfil son públicas para permitir que aparezcan en los dispositivos de la familia. No compartas datos sensibles que no quieras mostrar a otros miembros. Cerrar sesión no elimina los datos almacenados. Para solicitar acceso, rectificación o supresión de datos, utiliza los canales de soporte del responsable de la aplicación."
+                    if (isTerms) "TÉRMINOS DE USO · CAJUMA (versión 1.0)\\n\\n1. Servicio. CAJUMA ofrece comunicación privada mediante mensajes, imágenes, archivos y llamadas por Internet. Necesitas conexión y un dispositivo compatible. La disponibilidad puede verse afectada por proveedores técnicos externos.\\n\\n2. Edad. El acceso está limitado a personas de 14 años o más. Al aceptar declaras que cumples esa edad. No se permite crear cuentas ni utilizar el servicio por debajo de esa edad.\\n\\n3. Uso permitido. Debes respetar la ley y los derechos de otras personas. Queda prohibido enviar amenazas, acoso, contenido ilícito, malware o material del que no tengas derechos. Eres responsable de la actividad realizada desde tu cuenta y de mantener tus credenciales seguras.\\n\\n4. Privacidad y contenido. Comparte únicamente información que tengas derecho a compartir. El contenido de una conversación puede ser visto por sus participantes. No utilices CAJUMA para emergencias ni como sustituto de servicios de urgencia.\\n\\n5. Seguridad y disponibilidad. Podemos limitar temporalmente funciones ante incidentes de seguridad, mantenimiento o uso abusivo. No garantizamos disponibilidad ininterrumpida ni que los mensajes sustituyan una copia de seguridad propia.\\n\\n6. Baja y consultas. Puedes dejar de utilizar el servicio y solicitar el ejercicio de tus derechos de protección de datos mediante laloma381@gmail.com."
+                    else "POLÍTICA DE PRIVACIDAD · CAJUMA (versión 1.0)\\n\\nResponsable: titular y operador de CAJUMA. Contacto para privacidad y ejercicio de derechos: laloma381@gmail.com.\\n\\nDatos tratados. Datos de cuenta (correo, identificador y nombre de perfil), mensajes y archivos que decidas enviar, contactos cuando autorizas expresamente su sincronización, datos técnicos necesarios para seguridad y funcionamiento, y preferencias. La aplicación no debe utilizarse para compartir datos sensibles innecesarios.\\n\\nFinalidades y bases. Crear y mantener la cuenta y prestar mensajería/llamadas (ejecución del servicio); proteger el servicio y prevenir abusos (interés legítimo); y registrar la aceptación de estas condiciones y la declaración de edad (cumplimiento normativo y prueba de consentimiento cuando corresponda). La edad mínima de CAJUMA se fija en 14 años; el artículo 7 LOPDGDD regula el consentimiento de menores para el tratamiento basado en consentimiento y no sustituye la evaluación de otras bases jurídicas.\\n\\nDestinatarios y alojamiento. La infraestructura de autenticación, base de datos y almacenamiento utiliza Supabase en la región europea configurada para el proyecto. Los proveedores técnicos pueden tratar datos por cuenta del responsable. Los mensajes y archivos son accesibles a los participantes de cada conversación; la visibilidad de otros datos depende de la función y sus ajustes. No vendemos datos personales.\\n\\nConservación. Los datos se conservan mientras la cuenta y el servicio estén activos y durante los plazos necesarios para atender obligaciones o reclamaciones. Cerrar sesión no elimina la cuenta ni los mensajes.\\n\\nTus derechos. Puedes solicitar acceso, rectificación, supresión, oposición, limitación y portabilidad cuando proceda, escribiendo a laloma381@gmail.com. También puedes reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).\\n\\nEsta política debe revisarse antes de la publicación comercial para completar, si procede, la identidad jurídica del responsable, los plazos concretos y los detalles contractuales de proveedores."
                 )
             },
             confirmButton = { TextButton(onClick = { legalDialog = "" }) { Text("Cerrar") } },
