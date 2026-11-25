@@ -1560,7 +1560,7 @@ busy = busy,
                 onCopyDeviceContactInvitation = { contact ->
                     val configuredUrl = context.getString(R.string.cajuma_download_url).trim()
                     val suffix = if (configuredUrl.isNotBlank()) "\nDescarga CAJUMA: $configuredUrl" else ""
-                    val text = "Hola \${contact.name}, te invito a unirte a CAJUMA, la aplicación de comunicación familiar. Podrás encontrarme por mi teléfono, correo o @usuario.$suffix"
+                    val text = "Hola ${contact.name}, te invito a unirte a CAJUMA, la aplicación de comunicación familiar. Podrás encontrarme por mi teléfono, correo o @usuario.$suffix"
                     val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
                     clipboard?.setPrimaryClip(ClipData.newPlainText("Invitación a CAJUMA", text))
                     notice = "Invitación copiada. Ya puedes pegarla en un mensaje."
