@@ -2878,7 +2878,7 @@ private fun CajumaHomeScreen(
     var cajumaKidsVipOpen by remember { mutableStateOf(false) }
     val childMode = cajumaMode == "infantil"
     val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF36A9F5)
-    val bg = if (childMode) Color(0xFFEAF9FF) else if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
+    val bg: Color = if (childMode) Color(0xFFEAF9FF) else if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
     val ink = if (childMode) Color(0xFF16434A) else if (isDarkTheme) Color(0xFFF2F6FC) else Color(0xFF0F172A)
     val muted = if (childMode) Color(0xFF718187) else if (isDarkTheme) Color(0xFF9AADC1) else Color(0xFF475569)
     val panel = if (childMode || !isDarkTheme) Color.White else Color(0xFF17283D)
