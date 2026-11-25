@@ -1,0 +1,70 @@
+name: CAJUMA Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/build-apk.yml"
+      - "supabase/migrations/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cajuma-main-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Restore permanent signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CAJUMA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Falta el secreto CAJUMA_KEYSTORE_BASE64 con el keystore permanente en Base64."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/cajuma-signing"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cajuma-signing/cajuma.jks"
+          test -s "$RUNNER_TEMP/cajuma-signing/cajuma.jks"
+
+      - name: Compile signed release APK
+        env:
+          CAJUMA_STORE_FILE: ${{ runner.temp }}/cajuma-signing/cajuma.jks
+          CAJUMA_STORE_PASSWORD: ${{ secrets.CAJUMA_STORE_PASSWORD }}
+          CAJUMA_KEY_ALIAS: ${{ secrets.CAJUMA_KEY_ALIAS }}
+          CAJUMA_KEY_PASSWORD: ${{ secrets.CAJUMA_KEY_PASSWORD }}
+          CAJUMA_VERSION_CODE: ${{ github.run_number + 7 }}
+        run: gradle --no-daemon clean assembleRelease
+
+      - name: Publish APK in GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: cajuma-v0.7.${{ github.run_number + 7 }}
+          name: CAJUMA 0.7.${{ github.run_number + 7 }}
+          body: |
+            APK de CAJUMA compilada desde main y firmada con el keystore permanente.
+            Actualización compatible únicamente con instalaciones firmadas con la misma clave.
+          files: app/build/outputs/apk/release/*.apk
+          fail_on_unmatched_files: true
+          make_latest: true
