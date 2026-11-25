@@ -555,6 +555,7 @@ fun CajumaSettingsScreen(
         text = { Text("¿Quieres salir de tu cuenta de CAJUMA en este teléfono?") },
         confirmButton = { TextButton(onClick = { confirmLogout = false; onSignOut() }) { Text("Cerrar sesión", color = Color(0xFFB3261E)) } },
         dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancelar") } }
+    )
     if (showBlockedContacts) AlertDialog(
         onDismissRequest = { showBlockedContacts = false },
         title = { Text("Contactos bloqueados") },
@@ -584,7 +585,6 @@ fun CajumaSettingsScreen(
             }
         },
         confirmButton = { TextButton(onClick = { showBlockedContacts = false }) { Text("Cerrar") } }
-    )
     )
 }
 
