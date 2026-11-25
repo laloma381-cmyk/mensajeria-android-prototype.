@@ -1073,6 +1073,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     suspend fun adminListUsers(): List<CajumaAdminUser> = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
         val rows = request("/rest/v1/rpc/admin_list_users", "POST", "{}")?.optJSONArray("data") ?: JSONArray()
         (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)
@@ -1085,16 +1086,19 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     suspend fun adminSetUserVip(userId: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
         request("/rest/v1/rpc/admin_set_user_vip", "POST",
             JSONObject().put("p_user_id", userId).put("p_is_vip", enabled).toString())
     }
 
     suspend fun adminToggleUserStatus(userId: String, suspended: Boolean) = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
         request("/rest/v1/rpc/admin_toggle_user_status", "POST",
             JSONObject().put("p_user_id", userId).put("p_is_suspended", suspended).toString())
     }
 
     suspend fun adminSendPasswordReset(userId: String) = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
         val result = request("/rest/v1/rpc/admin_send_password_reset", "POST",
             JSONObject().put("p_user_id", userId).toString())
         val email = result?.optString("data").orEmpty().ifBlank { result?.optString("result").orEmpty() }.trim('\"')
@@ -1110,6 +1114,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     suspend fun adminDeleteUser(userId: String) = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
         request("/rest/v1/rpc/admin_delete_user", "POST", JSONObject().put("p_user_id", userId).toString())
     }
 
@@ -1206,6 +1211,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     suspend fun adminGetReports(): CajumaAdminOverview = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
         val result = request("/rest/v1/rpc/admin_get_reports", "POST", "{}")
             ?: throw IOException("Supabase no devolvió el resumen de administración.")
         val data = result.optJSONObject("data") ?: result
