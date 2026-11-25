@@ -237,8 +237,14 @@ private fun friendlyCajumaError(error: Throwable): String {
     }
 }
 
-private fun launchCajumaCall(context: Activity, roomId: String, displayName: String, audioOnly: Boolean) {
-    val room = "cajuma-" + roomId.replace("-", "")
+private fun launchCajumaCall(
+    context: Activity,
+    callId: String,
+    displayName: String,
+    audioOnly: Boolean,
+    onCallEnded: () -> Unit
+) {
+    val room = "cajuma-" + callId.replace("-", "")
     val userInfo = JitsiMeetUserInfo().apply { setDisplayName(displayName.ifBlank { "Usuario CAJUMA" }) }
     val options = JitsiMeetConferenceOptions.Builder()
         .setServerURL(URL("https://meet.jit.si"))
@@ -251,12 +257,40 @@ private fun launchCajumaCall(context: Activity, roomId: String, displayName: Str
         .setFeatureFlag("prejoinpage.enabled", false)
         .setConfigOverride("requireDisplayName", false)
         .build()
-    JitsiMeetActivity.launch(context, options)
+    (context as? MainActivity)?.registerOutgoingCallEndHandler(onCallEnded)
+        ?: throw IllegalStateException("No se pudo registrar el cierre de la llamada.")
+    try {
+        JitsiMeetActivity.launch(context, options)
+    } catch (error: Exception) {
+        (context as? MainActivity)?.registerOutgoingCallEndHandler(null)
+        throw error
+    }
 }
 
 class MainActivity : ComponentActivity() {
     private var authCallback by mutableStateOf<Uri?>(null)
     private var pendingConversationId by mutableStateOf<String?>(null)
+    private var outgoingCallEndHandler: (() -> Unit)? = null
+    private var jitsiWasOpened = false
+
+    fun registerOutgoingCallEndHandler(handler: (() -> Unit)?) {
+        outgoingCallEndHandler = handler
+    }
+
+    override fun onPause() {
+        if (outgoingCallEndHandler != null) jitsiWasOpened = true
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (jitsiWasOpened) {
+            jitsiWasOpened = false
+            val endedHandler = outgoingCallEndHandler
+            outgoingCallEndHandler = null
+            endedHandler?.invoke()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -813,7 +847,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         val current = session
         if (current != null) {
             val realtime = SupabaseRealtimeListener(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY, current.accessToken)
-            realtime.start { record ->
+            realtime.start(onNewMessage = { record ->
                 scope.launch {
                     withContext(Dispatchers.Main.immediate) {
                         if (record.optString("user_id").isNotBlank()) {
@@ -855,7 +889,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                         }
                     }
                 }
-            }
+            })
             onDispose { realtime.stop() }
         } else onDispose { }
     }
@@ -1708,8 +1742,12 @@ busy = busy,
                     runTask {
                         val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
                         val chat = api.createDirectConversation(member.username)
-                        val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario FamiLink"
-                        launchCajumaCall(activity, chat.id, name, audioOnly)
+                        val participants = api.getConversationParticipantIds(chat.id)
+                        val callId = api.createCall(chat.id, participants, if (audioOnly) "audio" else "video")
+                        val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
+                        launchCajumaCall(activity, callId, name, audioOnly) {
+                            scope.launch { runCatching { api.updateCallStatus(callId, "ended") } }
+                        }
                     }
                 }
             )
@@ -1765,14 +1803,32 @@ busy = busy,
                             runCatching {
                                 val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
                                 val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
-                                launchCajumaCall(activity, selected!!.id, name, true)
+                                val chatId = selected!!.id
+                                scope.launch {
+                                    runCatching {
+                                        val participants = api.getConversationParticipantIds(chatId)
+                                        val callId = api.createCall(chatId, participants, "audio")
+                                        launchCajumaCall(activity, callId, name, true) {
+                                            scope.launch { runCatching { api.updateCallStatus(callId, "ended") } }
+                                        }
+                                    }.onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
+                                }
                             }.onFailure { notice = "No se pudo iniciar la llamada: ${it.message ?: "error desconocido"}" }
                         }) { Icon(Icons.Default.Call, "Llamada de audio", tint = Color(0xFF145E6E)) }
                         IconButton(onClick = {
                             runCatching {
                                 val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la videollamada.")
                                 val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
-                                launchCajumaCall(activity, selected!!.id, name, false)
+                                val chatId = selected!!.id
+                                scope.launch {
+                                    runCatching {
+                                        val participants = api.getConversationParticipantIds(chatId)
+                                        val callId = api.createCall(chatId, participants, "video")
+                                        launchCajumaCall(activity, callId, name, false) {
+                                            scope.launch { runCatching { api.updateCallStatus(callId, "ended") } }
+                                        }
+                                    }.onFailure { notice = "No se pudo iniciar la videollamada: ${it.message ?: "error desconocido"}" }
+                                }
                             }.onFailure { notice = "No se pudo iniciar la videollamada: ${it.message ?: "error desconocido"}" }
                         }) { Icon(Icons.Default.Videocam, "Videollamada", tint = Color(0xFF145E6E)) }
                         IconButton(onClick = { confirmClearConversation = true }, enabled = !busy && cajumaMode != "infantil") {
