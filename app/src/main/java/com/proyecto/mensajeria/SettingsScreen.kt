@@ -420,7 +420,7 @@ fun CajumaSettingsScreen(
                 SettingsAction("Sesión actual", "Cuenta y dispositivo activos") { notice = "Sesión iniciada como " + email + " en " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + ". Para cerrar de forma segura, usa «Cerrar sesión en este teléfono»." }
                 SettingsAction("Eliminar mi cuenta y mis datos", "Borrado permanente de CAJUMA") { confirmDeleteAccount = true }
             }
-            if (isAdmin || email.trim().equals("laloma381@gmail.com", ignoreCase = true)) {
+            if (isAdmin) {
                 SettingsSection("Administración del propietario", Icons.Default.Lock) {
                     Button(onClick = onOpenAdmin, modifier = Modifier.fillMaxWidth().height(50.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF36A9F5), contentColor = Color.White)) {
