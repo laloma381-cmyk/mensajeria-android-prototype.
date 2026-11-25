@@ -335,6 +335,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getBoolean("terms_accepted_v1", false))
     }
     var termsChecked by remember { mutableStateOf(false) }
+    var privacyChecked by remember { mutableStateOf(false) }
+    var ageConfirmed by remember { mutableStateOf(false) }
     var legalDialog by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
     var chatPresenceLabel by remember { mutableStateOf("Desconectado") }
@@ -1105,7 +1107,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 Spacer(Modifier.height(18.dp))
                 Text("Antes de entrar", color = Txt, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
-                Text("Lee y acepta las condiciones para utilizar CAJUMA.", color = Muted, fontSize = 14.sp)
+                Text("Lee y acepta las condiciones para utilizar CAJUMA. Edad mínima: 14 años.", color = Muted, fontSize = 14.sp)
                 Spacer(Modifier.height(18.dp))
                 Text("Términos de uso", color = Mint, fontWeight = FontWeight.Bold, fontSize = 16.sp,
                     modifier = Modifier.clickable { legalDialog = "terms" })
@@ -1123,13 +1125,33 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     )
                     Text("He leído y acepto los términos y condiciones.", color = Txt, fontSize = 13.sp)
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = privacyChecked,
+                        onCheckedChange = { privacyChecked = it },
+                        colors = CheckboxDefaults.colors(checkedColor = Mint, checkmarkColor = Bg, uncheckedColor = Muted)
+                    )
+                    Text("He leído y acepto la política de privacidad.", color = Txt, fontSize = 13.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = ageConfirmed,
+                        onCheckedChange = { ageConfirmed = it },
+                        colors = CheckboxDefaults.colors(checkedColor = Mint, checkmarkColor = Bg, uncheckedColor = Muted)
+                    )
+                    Text("Confirmo que tengo 14 años o más.", color = Txt, fontSize = 13.sp)
+                }
                 Button(
                     onClick = {
                         context.getSharedPreferences("cajuma_preferences", 0)
-                            .edit().putBoolean("terms_accepted_v1", true).apply()
+                            .edit()
+                            .putBoolean("terms_accepted_v1", true)
+                            .putBoolean("privacy_accepted_v1", true)
+                            .putBoolean("minimum_age_confirmed_v1", true)
+                            .apply()
                         acceptedTerms = true
                     },
-                    enabled = termsChecked,
+                    enabled = termsChecked && privacyChecked && ageConfirmed,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Bg, disabledContainerColor = CardBg, disabledContentColor = Muted)
                 ) { Text("Aceptar y continuar", fontWeight = FontWeight.Bold) }
