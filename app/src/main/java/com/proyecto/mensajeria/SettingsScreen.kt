@@ -380,7 +380,7 @@ fun CajumaSettingsScreen(
 
             SettingsSection("Cuenta", Icons.Default.Person) {
                 SettingsValue("Correo electrónico", email)
-                SettingsAction("Sesiones y dispositivos", "Gestiona esta sesión") { notice = "La sesión activa está protegida en este dispositivo." }
+                SettingsAction("Sesión actual", "Cuenta y dispositivo activos") { notice = "Sesión iniciada como " + email + " en " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + ". Para cerrar de forma segura, usa «Cerrar sesión en este teléfono»." }
                 SettingsAction("Eliminar mi cuenta y mis datos", "Borrado permanente de CAJUMA") { confirmDeleteAccount = true }
             }
             if (isAdmin || email.trim().equals("laloma381@gmail.com", ignoreCase = true)) {
