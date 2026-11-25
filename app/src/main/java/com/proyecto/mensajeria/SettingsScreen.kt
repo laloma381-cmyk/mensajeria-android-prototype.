@@ -117,6 +117,10 @@ fun CajumaSettingsScreen(
     }
     var showPhotoSource by remember { mutableStateOf(false) }
     var pendingProfileCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var blockedContactIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBlockedContacts by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { runCatching { blockedContactIds = api.loadBlockedContacts() } }
 
     fun syncPreferences() {
         val values = JSONObject()
@@ -399,6 +403,9 @@ fun CajumaSettingsScreen(
             SettingsSection("Idioma", Icons.Default.Info) {
                 SettingsAction("Idioma de la aplicación", "Español · Cambiar idioma") { showLanguageDialog = true }
             }
+            SettingsSection("Privacidad y seguridad", Icons.Default.Lock) {
+                SettingsAction("Contactos bloqueados", "Bloquear o desbloquear familiares aceptados") { showBlockedContacts = true }
+            }
             SettingsSection("Dispositivos y sesiones", Icons.Default.Lock) {
                 SettingsValue("Dispositivo actual", android.os.Build.MODEL)
                 SettingsAction("Cerrar sesión en este teléfono", "Salir de CAJUMA") { confirmLogout = true }
@@ -548,6 +555,36 @@ fun CajumaSettingsScreen(
         text = { Text("¿Quieres salir de tu cuenta de CAJUMA en este teléfono?") },
         confirmButton = { TextButton(onClick = { confirmLogout = false; onSignOut() }) { Text("Cerrar sesión", color = Color(0xFFB3261E)) } },
         dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancelar") } }
+    if (showBlockedContacts) AlertDialog(
+        onDismissRequest = { showBlockedContacts = false },
+        title = { Text("Contactos bloqueados") },
+        text = {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                if (familyMembers.isEmpty()) Text("No hay contactos familiares aceptados para gestionar.")
+                familyMembers.forEach { member ->
+                    val blocked = member.id in blockedContactIds
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(member.displayName.ifBlank { member.username })
+                            Text(if (blocked) "Bloqueado" else "Permitido", color = SettingsMuted, fontSize = 11.sp)
+                        }
+                        TextButton(enabled = !busy, onClick = {
+                            scope.launch {
+                                busy = true
+                                runCatching {
+                                    if (blocked) api.unblockContact(member.id) else api.blockContact(member.id)
+                                    blockedContactIds = api.loadBlockedContacts()
+                                    notice = if (blocked) "Contacto desbloqueado." else "Contacto bloqueado."
+                                }.onFailure { notice = it.message ?: "No se pudo actualizar el bloqueo." }
+                                busy = false
+                            }
+                        }) { Text(if (blocked) "Desbloquear" else "Bloquear") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showBlockedContacts = false }) { Text("Cerrar") } }
+    )
     )
 }
 
