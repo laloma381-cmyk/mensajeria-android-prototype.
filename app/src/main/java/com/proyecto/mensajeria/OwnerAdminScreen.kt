@@ -118,6 +118,18 @@ fun CajumaOwnerAdminScreen(api: SupabaseApi, onBack: () -> Unit) {
                                         busy = false
                                     }
                                 },
+                                onToggleVip = {
+                                    scope.launch {
+                                        busy = true
+                                        runCatching { api.adminSetUserVip(user.id, !user.isVip) }
+                                            .onSuccess {
+                                                users = users.map { if (it.id == user.id) it.copy(isVip = !user.isVip) else it }
+                                                notice = if (user.isVip) "VIP desactivado." else "VIP activado: acceso premium gratuito."
+                                            }
+                                            .onFailure { notice = it.message ?: "No se pudo cambiar el estado VIP." }
+                                        busy = false
+                                    }
+                                },
                                 onToggleStatus = {
                                     scope.launch {
                                         busy = true
@@ -206,6 +218,7 @@ private fun AdminUserCard(
     isOwner: Boolean,
     onRecovery: () -> Unit,
     onToggleStatus: () -> Unit,
+    onToggleVip: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = AdminPanel), shape = RoundedCornerShape(14.dp)) {
@@ -229,6 +242,15 @@ private fun AdminUserCard(
             Text("Alta: ${user.createdAt.replace("T", " ").take(16)}", color = AdminMuted, fontSize = 10.sp)
             Text("Última actividad: ${user.lastSignInAt.replace("T", " ").take(16).ifBlank { "Sin registro" }}",
                 color = AdminMuted, fontSize = 10.sp)
+            if (!supportMode && !isOwner) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Acceso VIP gratuito", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("Desbloquea las ventajas premium de CAJUMA", color = AdminMuted, fontSize = 10.sp)
+                    }
+                    Switch(checked = user.isVip, onCheckedChange = { onToggleVip() })
+                }
+            }
             if (supportMode && !isOwner) {
                 HorizontalDivider(color = Color(0xFF34465C), modifier = Modifier.padding(vertical = 9.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
