@@ -1113,6 +1113,43 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         )
     }
 
+
+    suspend fun createCall(conversationId: String, participantIds: List<String>, callType: String = "audio"): String =
+        withContext(Dispatchers.IO) {
+            val current = user ?: throw IOException("Inicia sesión para llamar.")
+            if (conversationId.isBlank()) throw IOException("La conversación no es válida.")
+            val invited = participantIds.map { it.trim() }.filter { it.isNotBlank() && it != current.id }.distinct()
+            if (invited.isEmpty()) throw IOException("Selecciona al menos un participante.")
+            val callPayload = JSONObject().put("conversation_id", conversationId)
+                .put("created_by", current.id).put("call_status", "ringing")
+            val created = request("/rest/v1/calls?select=id", "POST", callPayload.toString(),
+                prefer = "return=representation")?.optJSONArray("data")
+            val callId = created?.optJSONObject(0)?.optString("id").orEmpty()
+            if (callId.isBlank()) throw IOException("Supabase no devolvió el identificador de la llamada.")
+            try {
+                invited.forEach { participantId ->
+                    val participant = JSONObject().put("call_id", callId)
+                        .put("user_id", participantId).put("participant_status", "ringing")
+                    request("/rest/v1/call_participants", "POST", participant.toString(), prefer = "return=minimal")
+                }
+            } catch (error: Exception) {
+                runCatching { request("/rest/v1/calls?id=eq.$callId", "PATCH",
+                    JSONObject().put("call_status", "cancelled").toString(), prefer = "return=minimal") }
+                throw error
+            }
+            callId
+        }
+
+    suspend fun updateCallStatus(callId: String, status: String) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión para gestionar la llamada.")
+        val allowed = setOf("accepted", "rejected", "missed", "ended")
+        if (callId.isBlank() || status !in allowed) throw IOException("Estado o identificador de llamada no válido.")
+        request("/rest/v1/calls?id=eq.$callId", "PATCH",
+            JSONObject().put("call_status", status).toString(), prefer = "return=minimal")
+        request("/rest/v1/call_participants?call_id=eq.$callId&user_id=eq." + current.id, "PATCH",
+            JSONObject().put("participant_status", status).toString(), prefer = "return=minimal")
+    }
+
     suspend fun signOut() = withContext(Dispatchers.IO) {
         val current = user
         try {

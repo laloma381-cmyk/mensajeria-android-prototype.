@@ -30,11 +30,13 @@ class SupabaseRealtimeListener(
     @Volatile private var ref = 1
     @Volatile private var stopped = false
     @Volatile private var messageCallback: ((JSONObject) -> Unit)? = null
+    @Volatile private var incomingCallCallback: ((JSONObject) -> Unit)? = null
     @Volatile private var heartbeatTask: java.util.concurrent.ScheduledFuture<*>? = null
 
-    fun start(onNewMessage: (JSONObject) -> Unit) {
+    fun start(onNewMessage: (JSONObject) -> Unit, onIncomingCall: (JSONObject) -> Unit = {}) {
         stopped = false
         messageCallback = onNewMessage
+        incomingCallCallback = onIncomingCall
         connect()
     }
 
@@ -51,6 +53,10 @@ class SupabaseRealtimeListener(
                     .put("postgres_changes", org.json.JSONArray()
                         .put(JSONObject().put("event", "INSERT").put("schema", "public").put("table", "messages"))
                         .put(JSONObject().put("event", "*").put("schema", "public").put("table", "cajuma_presence"))
+                        .put(JSONObject().put("event", "INSERT").put("schema", "public").put("table", "calls"))
+                        .put(JSONObject().put("event", "UPDATE").put("schema", "public").put("table", "calls"))
+                        .put(JSONObject().put("event", "INSERT").put("schema", "public").put("table", "call_participants"))
+                        .put(JSONObject().put("event", "UPDATE").put("schema", "public").put("table", "call_participants"))
                     )
                 val payload = JSONObject().put("config", config).put("access_token", accessToken)
                 webSocket.send(JSONObject().put("topic", "realtime:public:messages")
@@ -71,7 +77,11 @@ class SupabaseRealtimeListener(
                         val payload = event.optJSONObject("payload") ?: return
                         val data = payload.optJSONObject("data") ?: return
                         val record = data.optJSONObject("record") ?: return
-                        if (record.optString("id").isNotBlank() || record.optString("user_id").isNotBlank()) messageCallback?.invoke(record)
+                        when (data.optString("table")) {
+                            "calls" -> if (record.optString("call_status") == "ringing") incomingCallCallback?.invoke(record)
+                            "call_participants" -> if (record.optString("participant_status") == "ringing") incomingCallCallback?.invoke(record)
+                            else -> if (record.optString("id").isNotBlank() || record.optString("user_id").isNotBlank()) messageCallback?.invoke(record)
+                        }
                     }
                 }
             }
@@ -100,6 +110,7 @@ class SupabaseRealtimeListener(
         socket?.close(1000, "CAJUMA screen closed")
         socket = null
         messageCallback = null
+        incomingCallCallback = null
     }
 }
 
