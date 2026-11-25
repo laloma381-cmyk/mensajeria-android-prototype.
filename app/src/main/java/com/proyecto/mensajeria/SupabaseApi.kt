@@ -32,6 +32,8 @@ data class CajumaAdminUser(
     val avatarUrl: String, val phone: String, val createdAt: String,
     val lastSignInAt: String, val isSuspended: Boolean, val isVip: Boolean = false
 )
+data class CajumaModerationItem(val id: String, val kind: String, val title: String, val detail: String, val createdAt: String)
+data class CajumaGlobalAnnouncement(val id: String, val title: String, val message: String, val createdAt: String, val isActive: Boolean)
 data class CajumaAdminReport(
     val id: String, val reporterName: String, val reportedName: String,
     val reason: String, val status: String, val createdAt: String, val adminNote: String
@@ -1109,6 +1111,98 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun adminDeleteUser(userId: String) = withContext(Dispatchers.IO) {
         request("/rest/v1/rpc/admin_delete_user", "POST", JSONObject().put("p_user_id", userId).toString())
+    }
+
+
+    private suspend fun requireSuperAdmin() {
+        if (!isSuperAdmin()) throw IOException("Acción reservada al superadministrador verificado por Supabase.")
+    }
+
+    suspend fun adminLoadModerationItems(): List<CajumaModerationItem> = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
+        val items = mutableListOf<CajumaModerationItem>()
+        val messages = request("/rest/v1/messages?select=id,body,created_at,sender_id&deleted_at=is.null&order=created_at.desc&limit=25")
+            ?.optJSONArray("data") ?: JSONArray()
+        for (i in 0 until messages.length()) {
+            val row = messages.getJSONObject(i)
+            items += CajumaModerationItem(row.optString("id"), "message", row.optString("body").ifBlank { "Mensaje multimedia" },
+                "Emisor: ${row.optString("sender_id")}", row.optString("created_at"))
+        }
+        val stories = request("/rest/v1/cajuma_stories?select=id,body,created_at,user_id&order=created_at.desc&limit=25")
+            ?.optJSONArray("data") ?: JSONArray()
+        for (i in 0 until stories.length()) {
+            val row = stories.getJSONObject(i)
+            items += CajumaModerationItem(row.optString("id"), "story", row.optString("body").ifBlank { "Momento multimedia" },
+                "Autor: ${row.optString("user_id")}", row.optString("created_at"))
+        }
+        val groups = request("/rest/v1/conversations?select=id,title,created_at,created_by&is_group=eq.true&order=created_at.desc&limit=25")
+            ?.optJSONArray("data") ?: JSONArray()
+        for (i in 0 until groups.length()) {
+            val row = groups.getJSONObject(i)
+            items += CajumaModerationItem(row.optString("id"), "group", row.optString("title").ifBlank { "Grupo sin título" },
+                "Creado por: ${row.optString("created_by")}", row.optString("created_at"))
+        }
+        items.sortedByDescending { it.createdAt }
+    }
+
+    suspend fun adminModerateMessage(messageId: String) = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
+        val id = java.net.URLEncoder.encode(messageId, "UTF-8")
+        val removed = "[Mensaje eliminado por moderación]"
+        request("/rest/v1/messages?id=eq.$id", "PATCH",
+            JSONObject().put("body", removed).put("content", removed).put("deleted_at", java.time.Instant.now().toString()).toString(),
+            prefer = "return=minimal")
+    }
+
+    suspend fun adminDeleteStory(storyId: String) = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
+        val id = java.net.URLEncoder.encode(storyId, "UTF-8")
+        request("/rest/v1/cajuma_stories?id=eq.$id", "DELETE", prefer = "return=minimal")
+    }
+
+    suspend fun adminDeleteGroup(groupId: String) = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
+        val id = java.net.URLEncoder.encode(groupId, "UTF-8")
+        request("/rest/v1/conversations?id=eq.$id&is_group=eq.true", "DELETE", prefer = "return=minimal")
+    }
+
+    suspend fun adminListAnnouncements(): List<CajumaGlobalAnnouncement> = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
+        val rows = request("/rest/v1/cajuma_global_announcements?select=id,title,message,created_at,is_active&order=created_at.desc&limit=50")
+            ?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            CajumaGlobalAnnouncement(row.optString("id"), row.optString("title"), row.optString("message"),
+                row.optString("created_at"), row.optBoolean("is_active"))
+        }
+    }
+
+    suspend fun adminSendGlobalAnnouncement(title: String, message: String) = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val cleanTitle = title.trim()
+        val cleanMessage = message.trim()
+        if (cleanTitle.isBlank() || cleanTitle.length > 120) throw IOException("El título debe tener entre 1 y 120 caracteres.")
+        if (cleanMessage.isBlank() || cleanMessage.length > 2000) throw IOException("El aviso debe tener entre 1 y 2000 caracteres.")
+        request("/rest/v1/cajuma_global_announcements", "POST",
+            JSONObject().put("title", cleanTitle).put("message", cleanMessage).put("created_by", current.id).toString(),
+            prefer = "return=minimal")
+    }
+
+    suspend fun adminSetAnnouncementActive(id: String, active: Boolean) = withContext(Dispatchers.IO) {
+        requireSuperAdmin()
+        val encoded = java.net.URLEncoder.encode(id, "UTF-8")
+        request("/rest/v1/cajuma_global_announcements?id=eq.$encoded", "PATCH",
+            JSONObject().put("is_active", active).toString(), prefer = "return=minimal")
+    }
+
+    suspend fun loadLatestGlobalAnnouncement(): CajumaGlobalAnnouncement? = withContext(Dispatchers.IO) {
+        if (user == null) return@withContext null
+        val rows = request("/rest/v1/cajuma_global_announcements?select=id,title,message,created_at,is_active&is_active=eq.true&order=created_at.desc&limit=1")
+            ?.optJSONArray("data") ?: JSONArray()
+        val row = rows.optJSONObject(0) ?: return@withContext null
+        CajumaGlobalAnnouncement(row.optString("id"), row.optString("title"), row.optString("message"),
+            row.optString("created_at"), row.optBoolean("is_active"))
     }
 
     suspend fun adminGetReports(): CajumaAdminOverview = withContext(Dispatchers.IO) {
