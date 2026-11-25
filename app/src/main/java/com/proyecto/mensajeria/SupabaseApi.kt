@@ -1114,6 +1114,18 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
 
+    suspend fun getConversationParticipantIds(conversationId: String): List<String> = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión para llamar.")
+        if (conversationId.isBlank()) throw IOException("La conversación no es válida.")
+        val rows = request(
+            "/rest/v1/conversation_members?select=user_id&conversation_id=eq.$conversationId"
+        )?.optJSONArray("data") ?: JSONArray()
+        val ids = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optString("user_id") }
+            .filter { it.isNotBlank() && it != current.id }.distinct()
+        if (ids.isEmpty()) throw IOException("La conversación no tiene participantes a los que llamar.")
+        ids
+    }
+
     suspend fun createCall(conversationId: String, participantIds: List<String>, callType: String = "audio"): String =
         withContext(Dispatchers.IO) {
             val current = user ?: throw IOException("Inicia sesión para llamar.")
@@ -1146,8 +1158,15 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         if (callId.isBlank() || status !in allowed) throw IOException("Estado o identificador de llamada no válido.")
         request("/rest/v1/calls?id=eq.$callId", "PATCH",
             JSONObject().put("call_status", status).toString(), prefer = "return=minimal")
+        val participantStatus = when (status) {
+            "accepted" -> "joined"
+            "rejected" -> "declined"
+            "missed" -> "declined"
+            "ended" -> "left"
+            else -> throw IOException("Estado de participante no válido.")
+        }
         request("/rest/v1/call_participants?call_id=eq.$callId&user_id=eq." + current.id, "PATCH",
-            JSONObject().put("participant_status", status).toString(), prefer = "return=minimal")
+            JSONObject().put("participant_status", participantStatus).toString(), prefer = "return=minimal")
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
