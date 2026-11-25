@@ -3,6 +3,12 @@ package com.proyecto.mensajeria
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import android.app.Service
 import android.content.Intent
 import android.os.Build
@@ -37,7 +43,10 @@ class CajumaRealtimeForegroundService : Service() {
         startForeground(NOTIFICATION_ID, buildOngoingNotification())
         listener?.stop()
         listener = SupabaseRealtimeListener(url, key, token).also { realtime ->
-            realtime.start { record -> handleMessage(record) }
+            realtime.start(
+                onNewMessage = { record -> handleMessage(record) },
+                onIncomingCall = { record -> handleIncomingCall(record) }
+            )
         }
         return START_REDELIVER_INTENT
     }
@@ -54,6 +63,55 @@ class CajumaRealtimeForegroundService : Service() {
 
         val text = record.optString("body").ifBlank { "Has recibido un mensaje nuevo." }
         FamiLinkNotifications.show(this, text, conversationId, messageId, messageType)
+    }
+
+    private fun handleIncomingCall(record: JSONObject) {
+        val table = record.optString("_realtime_table")
+        val session = CajumaSessionStore(applicationContext).read() ?: return
+        val callId = if (table == "call_participants") record.optString("call_id") else record.optString("id")
+        if (callId.isBlank()) return
+
+        val status = if (table == "call_participants") record.optString("participant_status")
+            else record.optString("call_status")
+        if (status != "ringing") return
+        if (table == "calls" && record.optString("created_by") == session.id) return
+        if (table == "call_participants" && record.optString("user_id") != session.id) return
+
+        val callerName = record.optString("caller_name")
+            .ifBlank { record.optString("display_name").ifBlank { "Llamada entrante" } }
+        val audioOnly = record.optBoolean("audio_only", true)
+        showIncomingCallNotification(callId, callerName, audioOnly)
+    }
+
+    private fun showIncomingCallNotification(callId: String, callerName: String, audioOnly: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val intent = Intent(this, IncomingCallActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(IncomingCallActivity.EXTRA_CALL_ID, callId)
+            putExtra(IncomingCallActivity.EXTRA_ROOM_ID, callId)
+            putExtra(IncomingCallActivity.EXTRA_CALLER_NAME, callerName)
+            putExtra(IncomingCallActivity.EXTRA_AUDIO_ONLY, audioOnly)
+        }
+        val pending = PendingIntent.getActivity(
+            this, callId.hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, INCOMING_CALL_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.sym_call_incoming)
+            .setContentTitle(callerName)
+            .setContentText(if (audioOnly) "Llamada de audio entrante" else "Videollamada entrante")
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setFullScreenIntent(pending, true)
+            .setContentIntent(pending)
+            .build()
+        NotificationManagerCompat.from(this).notify(callId.hashCode(), notification)
     }
 
     private fun createServiceChannel() {
@@ -90,6 +148,7 @@ class CajumaRealtimeForegroundService : Service() {
         const val EXTRA_TOKEN = "cajuma.realtime.token"
         private const val TAG = "CAJUMA_FGS"
         private const val CHANNEL_ID = "cajuma_connection"
+        private const val INCOMING_CALL_CHANNEL_ID = "cajuma_incoming_calls"
         private const val NOTIFICATION_ID = 7310
     }
 }
