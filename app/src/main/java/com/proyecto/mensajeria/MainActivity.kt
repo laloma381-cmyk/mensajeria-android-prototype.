@@ -847,7 +847,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         val current = session
         if (current != null) {
             val realtime = SupabaseRealtimeListener(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY, current.accessToken)
-            realtime.start { record ->
+            realtime.start(onNewMessage = { record ->
                 scope.launch {
                     withContext(Dispatchers.Main.immediate) {
                         if (record.optString("user_id").isNotBlank()) {
@@ -889,7 +889,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                         }
                     }
                 }
-            }
+            })
             onDispose { realtime.stop() }
         } else onDispose { }
     }

@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit
  * with the call metadata extras defined below. No lobby is shown before Jitsi.
  */
 class IncomingCallActivity : Activity() {
+    private var callRealtime: SupabaseRealtimeListener? = null
     private var ringtone: Ringtone? = null
     private var timer: CountDownTimer? = null
     private var vibrator: Vibrator? = null
@@ -66,6 +67,7 @@ class IncomingCallActivity : Activity() {
         window.statusBarColor = Color.rgb(18, 35, 48)
         window.navigationBarColor = Color.rgb(18, 35, 48)
         render()
+        subscribeToRemoteCallChanges()
         startAlerting()
         timer = object : CountDownTimer(CALL_TIMEOUT_MS, 1000L) {
             override fun onTick(millisUntilFinished: Long) = Unit
@@ -256,6 +258,8 @@ class IncomingCallActivity : Activity() {
     }
 
     override fun onDestroy() {
+        callRealtime?.stop()
+        callRealtime = null
         stopAlerting()
         super.onDestroy()
     }

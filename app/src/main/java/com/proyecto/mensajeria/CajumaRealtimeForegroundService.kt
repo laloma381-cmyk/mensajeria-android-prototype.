@@ -147,7 +147,8 @@ class CajumaRealtimeForegroundService : Service() {
         const val EXTRA_KEY = "cajuma.realtime.key"
         const val EXTRA_TOKEN = "cajuma.realtime.token"
         private const val TAG = "CAJUMA_FGS"
-        private const val CHANNEL_ID = "cajuma_connection"\n        private const val INCOMING_CALL_CHANNEL_ID = "cajuma_incoming_calls"
+        private const val CHANNEL_ID = "cajuma_connection"
+        private const val INCOMING_CALL_CHANNEL_ID = "cajuma_incoming_calls"
         private const val NOTIFICATION_ID = 7310
     }
 }
