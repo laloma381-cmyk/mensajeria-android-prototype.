@@ -504,12 +504,20 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
                 session = verifiedSession
                 cajumaMode = "adulto"
+                childRestMode = false
+                manualRestOverrideActive = false
+                manualRestOverrideEnabled = false
+                cajumaPrefs.edit()
+                    .putString("cajuma_mode", "adulto")
+                    .putBoolean("child_rest_mode", false)
+                    .putBoolean("child_rest_manual_override_active", false)
+                    .putBoolean("child_rest_manual_override_enabled", false)
+                    .apply()
                 childChatAuthorized = true
                 scope.launch {
                     runCatching { api.loadMyProfile() }
                         .onSuccess { if (session?.id == verifiedSession.id) currentProfile = it }
                 }
-                cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
                 showSettings = false
                 showParentVerification = false
                 parentVerificationPassword = ""
@@ -3108,11 +3116,14 @@ private fun CajumaHomeScreen(
                                 Text("+ Añadir", color = Color(0xFFE56B4D), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
-                        items(
-                            stories.groupBy { it.userId.ifBlank { it.ownerName } }.values
-                                .map { userStories -> userStories.sortedBy { it.createdAt } },
-                            key = { userStories -> "story-user-" + userStories.first().userId.ifBlank { userStories.first().ownerName } }
-                        ) { userStories ->
+                        itemsIndexed(
+                            stories.distinctBy { it.id }
+                                .groupBy { it.userId.ifBlank { it.ownerName } }.values
+                                .map { userStories -> userStories.distinctBy { it.id }.sortedBy { it.createdAt } },
+                            key = { index, userStories ->
+                                "story-user-${userStories.first().userId.ifBlank { userStories.first().ownerName }}-$index"
+                            }
+                        ) { _, userStories ->
                             val story = userStories.last()
                             Column(Modifier.width(82.dp).clickable { storyQueue = userStories; storyToView = userStories.first(); }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(70.dp).clip(CircleShape)
@@ -3127,14 +3138,14 @@ private fun CajumaHomeScreen(
                                 Text(story.ownerName, color = ink, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        items(galleryImages, key = { it.id }) { media ->
+                        itemsIndexed(galleryImages.distinctBy { it.id }, key = { index, media -> "gallery-${media.id}-$index" }) { _, media ->
                             Column(Modifier.width(96.dp).clickable { storyMedia = media }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 AsyncImage(model = media.url, contentDescription = media.fileName, contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)))
                                 Text(media.ownerName.ifBlank { media.fileName.substringBefore("-") }, color = ink, fontSize = 11.sp, maxLines = 1)
                             }
                         }
-                        if (galleryImages.isEmpty()) itemsIndexed(conversations.take(8).distinctBy { it.id }, key = { index, chat -> "chat-story-${chat.id}-$index" }) { _, chat ->
+                        if (galleryImages.isEmpty()) itemsIndexed(conversations.distinctBy { it.id }.take(8), key = { index, chat -> "chat-story-${chat.id}-$index" }) { _, chat ->
                             Column(Modifier.width(96.dp).clickable { onOpenChat(chat.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B3548)), contentAlignment = Alignment.Center) {
                                     Text(chat.title.take(1).uppercase(), color = teal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
