@@ -174,7 +174,7 @@ private class CajumaVipBillingController(
 }
 
 @Composable
-fun CajumaVipPassCard(api: SupabaseApi) {
+fun CajumaVipPassCard(api: SupabaseApi, onVipActivated: (() -> Unit)? = null) {
     val context = LocalContext.current
     var isVip by remember(api.user?.id) { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
@@ -184,7 +184,7 @@ fun CajumaVipPassCard(api: SupabaseApi) {
         CajumaVipBillingController(
             context, api,
             onMessage = { message = it },
-            onActivated = { isVip = true },
+            onActivated = { isVip = true; onVipActivated?.invoke() },
             onReady = { ready = it; busy = false }
         )
     }

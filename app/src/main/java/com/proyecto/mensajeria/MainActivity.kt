@@ -1621,6 +1621,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Cargando chat...", color = Color(0xFF718187)) }
         } else if (selected == null) {
             CajumaHomeScreen(
+                api = api,
                 conversations = conversations,
                 galleryImages = galleryImages,
                 familyMembers = familyMembers,
@@ -2836,6 +2837,7 @@ private fun KidsActionTile(title: String, symbol: String, color: Color, onClick:
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun CajumaHomeScreen(
+    api: SupabaseApi,
     conversations: List<CajumaConversation>,
     galleryImages: List<CajumaMedia>,
     familyMembers: List<CajumaProfile>,
@@ -2873,13 +2875,14 @@ private fun CajumaHomeScreen(
     onOpenSettings: () -> Unit,
     onSwitchMode: () -> Unit
 ) {
+    var cajumaKidsVipOpen by remember { mutableStateOf(false) }
     val childMode = cajumaMode == "infantil"
     val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF36A9F5)
     val bg = if (childMode) Color(0xFFEAF9FF) else if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
     val ink = if (childMode) Color(0xFF16434A) else if (isDarkTheme) Color(0xFFF2F6FC) else Color(0xFF0F172A)
     val muted = if (childMode) Color(0xFF718187) else if (isDarkTheme) Color(0xFF9AADC1) else Color(0xFF475569)
     val panel = if (childMode || !isDarkTheme) Color.White else Color(0xFF17283D)
-    val tabs = listOf("Chats", "Llamadas", "Estados", "Contactos", "Ajustes")
+    val tabs = listOf("Chats", "Llamadas", "Estados", "Contactos", "Descubrir", "Ajustes")
     var searchVisible by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
@@ -2996,6 +2999,7 @@ private fun CajumaHomeScreen(
                 )
             }
             when (selectedTab) {
+                5 -> CajumaDiscoverScreen(onOpenKidsZone = { cajumaKidsVipOpen = true })
                 0 -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
                     Spacer(Modifier.height(10.dp))
                     Text("ESTADOS", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
@@ -3342,6 +3346,12 @@ private fun CajumaHomeScreen(
             }
         }
 
+    if (cajumaKidsVipOpen) {
+        Dialog(onDismissRequest = { cajumaKidsVipOpen = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            CajumaKidsZoneVipScreen(api = api, onBack = { cajumaKidsVipOpen = false })
+        }
+    }
+
     if (composeStory) {
         Dialog(onDismissRequest = { composeStory = false }) {
             val colors = listOf(Color(0xFF145E6E), Color(0xFF673AB7), Color(0xFFAD4B67), Color(0xFF245B45), Color(0xFF263238))
@@ -3546,6 +3556,7 @@ private fun CajumaSidebar(
             Triple("Llamadas", 2, Icons.Outlined.Call),
             Triple("Estados", 1, Icons.Outlined.PhotoLibrary),
             Triple("Contactos", 3, Icons.Outlined.Groups),
+            Triple("Descubrir", 5, Icons.Default.Search),
             Triple("Ajustes", 4, Icons.Default.Person)
         )
         entries.forEach { (label, tab, icon) ->
