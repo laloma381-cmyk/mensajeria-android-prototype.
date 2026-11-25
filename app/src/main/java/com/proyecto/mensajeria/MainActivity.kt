@@ -2904,6 +2904,24 @@ private fun CajumaHomeScreen(
     val homeContext = LocalContext.current
     val pinnedPrefs = remember { homeContext.getSharedPreferences("cajuma_preferences", 0) }
     var pinnedChatIds by remember { mutableStateOf(pinnedPrefs.getStringSet("pinned_chat_ids", emptySet())?.toSet() ?: emptySet()) }
+    var globalAnnouncement by remember { mutableStateOf<CajumaGlobalAnnouncement?>(null) }
+    var showGlobalAnnouncement by remember { mutableStateOf(false) }
+    LaunchedEffect(api.user?.id) {
+        val latest = runCatching { api.loadLatestGlobalAnnouncement() }.getOrNull()
+        if (latest != null && pinnedPrefs.getString("last_global_announcement_id", "") != latest.id) {
+            globalAnnouncement = latest
+            showGlobalAnnouncement = true
+            pinnedPrefs.edit().putString("last_global_announcement_id", latest.id).apply()
+        }
+    }
+    if (showGlobalAnnouncement && globalAnnouncement != null) {
+        AlertDialog(
+            onDismissRequest = { showGlobalAnnouncement = false },
+            title = { Text("📢 ${globalAnnouncement!!.title}") },
+            text = { Text(globalAnnouncement!!.message) },
+            confirmButton = { TextButton(onClick = { showGlobalAnnouncement = false }) { Text("Entendido") } }
+        )
+    }
     LaunchedEffect(notice) { if (notice.isNotBlank()) snackbar.showSnackbar(notice) }
 
     val visibleChats = conversations
