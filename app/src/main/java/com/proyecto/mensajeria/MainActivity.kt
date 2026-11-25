@@ -332,7 +332,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val ownerAdminAvailable = currentProfile?.let { it.isAdmin } 
         ?: (session?.email?.equals(CAJUMA_OWNER_EMAIL, ignoreCase = true) == true)
     var acceptedTerms by remember {
-        mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getBoolean("terms_accepted_v1", false))
+        mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getBoolean("terms_accepted_v2", false))
     }
     var termsChecked by remember { mutableStateOf(false) }
     var privacyChecked by remember { mutableStateOf(false) }
@@ -1145,7 +1145,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     onClick = {
                         context.getSharedPreferences("cajuma_preferences", 0)
                             .edit()
-                            .putBoolean("terms_accepted_v1", true)
+                            .putBoolean("terms_accepted_v2", true)
                             .putBoolean("privacy_accepted_v1", true)
                             .putBoolean("minimum_age_confirmed_v1", true)
                             .apply()
