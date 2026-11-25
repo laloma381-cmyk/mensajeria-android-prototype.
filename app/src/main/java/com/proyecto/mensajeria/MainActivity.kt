@@ -1796,6 +1796,17 @@ busy = busy,
                                                 modifier = Modifier.weight(1f).padding(bottom = 3.dp))
                                         }
                                     }
+                                    if (msg.messageType == "file") {
+                                        TextButton(onClick = {
+                                            if (msg.imageUrl.isBlank()) notice = "El enlace del archivo ha caducado. Actualiza el chat."
+                                            else runCatching {
+                                                context.startActivity(Intent.createChooser(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(msg.imageUrl)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                                                    "Abrir o descargar archivo"
+                                                ))
+                                            }.onFailure { notice = "No hay ninguna aplicación compatible para abrir este archivo." }
+                                        }) { Text("⬇ Descargar: " + msg.body, color = Color(0xFF145E6E)) }
+                                    }
                                     if (msg.messageType == "audio") {
                                         TextButton(onClick = {
                                             if (msg.imageUrl.isNotBlank()) runCatching {
