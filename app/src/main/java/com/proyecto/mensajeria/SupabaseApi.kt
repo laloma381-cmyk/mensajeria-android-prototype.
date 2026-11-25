@@ -882,7 +882,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     private fun signedAvatarUrl(rawPath: String): String {
-        val cleanRawPath = rawPath.split('?')[0].trim()
+        val cleanRawPath = rawPath.substringBefore("?").trim()
         if (cleanRawPath.isBlank()) return ""
         val path = if (cleanRawPath.contains("/cajuma-avatars/")) {
             cleanRawPath.substringAfter("/cajuma-avatars/")
@@ -1065,13 +1065,18 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun adminListUsers(): List<CajumaAdminUser> = withContext(Dispatchers.IO) {
         val rows = request("/rest/v1/rpc/admin_list_users", "POST", "{}")?.optJSONArray("data") ?: JSONArray()
-        (0 until rows.length()).map { i ->
-            val row = rows.getJSONObject(i)
-            CajumaAdminUser(
-                row.optString("user_id"), row.optString("email"), row.optString("username"),
-                row.optString("display_name"), signedAvatarUrl(row.optString("avatar_url")), row.optString("phone"),
-                row.optString("created_at"), row.optString("last_sign_in_at"), row.optBoolean("is_suspended")
-            )
+        (0 until rows.length()).mapNotNull { index ->
+            // A malformed user row or an expired/bad avatar must never abort the whole admin list.
+            runCatching {
+                val row = rows.getJSONObject(index)
+                val avatarPath = row.optString("avatar_url").substringBefore("?")
+                val avatar = runCatching { signedAvatarUrl(avatarPath) }.getOrDefault("")
+                CajumaAdminUser(
+                    row.optString("user_id"), row.optString("email"), row.optString("username"),
+                    row.optString("display_name"), avatar, row.optString("phone"),
+                    row.optString("created_at"), row.optString("last_sign_in_at"), row.optBoolean("is_suspended")
+                )
+            }.getOrNull()
         }
     }
 
