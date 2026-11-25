@@ -145,7 +145,7 @@ private fun CajumaDrawingBoard() {
             if (template != "Libre") {
                 val label = when (template) { "☀️" -> "☀"; "🌈" -> "⌒"; else -> "♡" }
                 drawContext.canvas.nativeCanvas.drawText(label, size.width / 2f - 45f, size.height / 2f + 45f,
-                    android.graphics.Paint().apply { textSize = 120f; color = android.graphics.Color.LTGRAY; textAlign = android.graphics.Paint.Align.CENTER })
+                    android.graphics.Paint().apply { textSize = 120f; this.color = android.graphics.Color.LTGRAY; textAlign = android.graphics.Paint.Align.CENTER })
             }
             strokes.forEach { stroke ->
                 val path = androidx.compose.ui.graphics.Path()
@@ -168,7 +168,7 @@ private fun CajumaDrawingBoard() {
                         val path = Path()
                         stroke.points.forEachIndexed { i, p -> if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
                         canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = stroke.color.toArgb()
+                            this.color = stroke.color.toArgb()
                             strokeWidth = stroke.width
                             style = Paint.Style.STROKE
                             strokeCap = Paint.Cap.ROUND
