@@ -47,11 +47,13 @@ class CajumaRealtimeForegroundService : Service() {
         val conversationId = record.optString("conversation_id")
         val messageId = record.optString("id")
         if (sender.isBlank() || conversationId.isBlank() || messageId.isBlank()) return
-        if (getSharedPreferences("cajuma_preferences", MODE_PRIVATE)
+        val messageType = record.optString("message_type", "text")
+        val urgentSos = messageType == "sos"
+        if (!urgentSos && getSharedPreferences("cajuma_preferences", MODE_PRIVATE)
                 .getBoolean("mute_chat_$conversationId", false)) return
 
         val text = record.optString("body").ifBlank { "Has recibido un mensaje nuevo." }
-        FamiLinkNotifications.show(this, text, conversationId, messageId)
+        FamiLinkNotifications.show(this, text, conversationId, messageId, messageType)
     }
 
     private fun createServiceChannel() {

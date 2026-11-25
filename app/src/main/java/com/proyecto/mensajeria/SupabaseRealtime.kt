@@ -48,9 +48,10 @@ class SupabaseRealtimeListener(
                 val config = JSONObject()
                     .put("broadcast", JSONObject().put("ack", false).put("self", false))
                     .put("presence", JSONObject().put("key", ""))
-                    .put("postgres_changes", org.json.JSONArray().put(
-                        JSONObject().put("event", "INSERT").put("schema", "public").put("table", "messages")
-                    ))
+                    .put("postgres_changes", org.json.JSONArray()
+                        .put(JSONObject().put("event", "INSERT").put("schema", "public").put("table", "messages"))
+                        .put(JSONObject().put("event", "*").put("schema", "public").put("table", "cajuma_presence"))
+                    )
                 val payload = JSONObject().put("config", config).put("access_token", accessToken)
                 webSocket.send(JSONObject().put("topic", "realtime:public:messages")
                     .put("event", "phx_join").put("payload", payload).put("ref", (ref++).toString()).toString())
@@ -70,7 +71,7 @@ class SupabaseRealtimeListener(
                         val payload = event.optJSONObject("payload") ?: return
                         val data = payload.optJSONObject("data") ?: return
                         val record = data.optJSONObject("record") ?: return
-                        if (record.optString("id").isNotBlank()) messageCallback?.invoke(record)
+                        if (record.optString("id").isNotBlank() || record.optString("user_id").isNotBlank()) messageCallback?.invoke(record)
                     }
                 }
             }
@@ -105,8 +106,9 @@ class SupabaseRealtimeListener(
 object FamiLinkNotifications {
     const val EXTRA_CONVERSATION_ID = "com.proyecto.mensajeria.EXTRA_CONVERSATION_ID"
     private const val CHANNEL_ID = "cajuma_messages"
+    private const val SOS_CHANNEL_ID = "cajuma_sos"
 
-    fun show(context: Context, message: String, conversationId: String, messageId: String) {
+    fun show(context: Context, message: String, conversationId: String, messageId: String, messageType: String = "text") {
         try {
             val safeContext = context.applicationContext
             if (Build.VERSION.SDK_INT >= 33 &&
@@ -125,6 +127,15 @@ object FamiLinkNotifications {
                     setShowBadge(true)
                 }
                 manager.createNotificationChannel(channel)
+                val sosChannel = android.app.NotificationChannel(
+                    SOS_CHANNEL_ID, "Alertas SOS de CAJUMA", android.app.NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Avisos urgentes de ayuda familiar"
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 250, 120, 250, 120, 600)
+                    setShowBadge(true)
+                }
+                manager.createNotificationChannel(sosChannel)
             }
 
             val openChat = Intent(safeContext, MainActivity::class.java).apply {
@@ -136,17 +147,19 @@ object FamiLinkNotifications {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val preview = message.ifBlank { "Has recibido un mensaje nuevo." }
-            val notification = NotificationCompat.Builder(safeContext, CHANNEL_ID)
+            val urgentSos = messageType == "sos"
+            val notification = NotificationCompat.Builder(safeContext, if (urgentSos) SOS_CHANNEL_ID else CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.sym_action_chat)
-                .setContentTitle("Nuevo mensaje en CAJUMA")
+                .setContentTitle(if (urgentSos) "🚨 CAJUMA · AYUDA URGENTE" else "Nuevo mensaje en CAJUMA")
                 .setContentText(preview)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(preview))
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
-                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setCategory(if (urgentSos) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVibrate(if (urgentSos) longArrayOf(0, 250, 120, 250, 120, 600) else longArrayOf(0, 250))
+                .setPriority(if (urgentSos) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
                 .build()
 
             NotificationManagerCompat.from(safeContext).notify(messageId.hashCode(), notification)

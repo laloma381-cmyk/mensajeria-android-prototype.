@@ -26,7 +26,7 @@ create table if not exists public.messages (
   conversation_id uuid not null references public.conversations(id) on delete cascade,
   sender_id uuid not null references auth.users(id) on delete restrict,
   body text not null check (char_length(body) between 1 and 10000),
-  message_type text not null default 'text' check (message_type in ('text','system')),
+  message_type text not null default 'text' check (message_type in ('text','system','audio','sos')),
   created_at timestamptz not null default now(), edited_at timestamptz, deleted_at timestamptz, media_path text
 );
 create index if not exists messages_conversation_created_idx on public.messages(conversation_id,created_at desc);
