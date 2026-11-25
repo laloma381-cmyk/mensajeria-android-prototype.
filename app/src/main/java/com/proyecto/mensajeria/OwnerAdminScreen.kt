@@ -1,7 +1,6 @@
 package com.proyecto.mensajeria
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,10 +33,15 @@ fun CajumaOwnerAdminScreen(api: SupabaseApi, onBack: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var users by remember { mutableStateOf<List<CajumaAdminUser>>(emptyList()) }
     var overview by remember { mutableStateOf<CajumaAdminOverview?>(null) }
+    var moderation by remember { mutableStateOf<List<CajumaModerationItem>>(emptyList()) }
+    var announcements by remember { mutableStateOf<List<CajumaGlobalAnnouncement>>(emptyList()) }
     var search by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<CajumaAdminUser?>(null) }
+    var announcementTitle by remember { mutableStateOf("") }
+    var announcementMessage by remember { mutableStateOf("") }
+    var confirmModeration by remember { mutableStateOf<CajumaModerationItem?>(null) }
     val ownerId = api.user?.id.orEmpty()
 
     fun refresh() {
@@ -45,42 +49,47 @@ fun CajumaOwnerAdminScreen(api: SupabaseApi, onBack: () -> Unit) {
             busy = true
             notice = ""
             try {
+                if (!api.isSuperAdmin()) throw IllegalStateException("Supabase no confirma el rol super_admin.")
                 users = api.adminListUsers()
                 overview = api.adminGetReports()
+                moderation = api.adminLoadModerationItems()
+                announcements = api.adminListAnnouncements()
             } catch (e: Exception) {
-                notice = e.message ?: "No se pudo cargar el panel de administración."
-            } finally {
-                busy = false
-            }
+                notice = e.message ?: "No se pudo cargar el panel."
+            } finally { busy = false }
         }
     }
-
     LaunchedEffect(Unit) { refresh() }
 
     val filtered = users.filter {
         search.isBlank() || listOf(it.displayName, it.username, it.email, it.phone)
             .any { value -> value.contains(search.trim(), ignoreCase = true) }
     }
+    val filteredModeration = moderation.filter {
+        search.isBlank() || it.title.contains(search, true) || it.detail.contains(search, true) || it.kind.contains(search, true)
+    }
 
     Scaffold(
         containerColor = AdminNavy,
         topBar = {
             TopAppBar(
+                modifier = Modifier.statusBarsPadding(),
                 title = { Column {
                     Text("Panel de Gestión", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("Administración exclusiva del dueño", color = AdminMuted, fontSize = 11.sp)
+                    Text("Superadministración verificada", color = AdminMuted, fontSize = 11.sp)
                 } },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color.White) } },
                 actions = { IconButton(onClick = { refresh() }, enabled = !busy) { Icon(Icons.Default.Refresh, "Actualizar", tint = Color.White) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = AdminNavy)
             )
-        }
+        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding().padding(horizontal = 12.dp)) {
             TabRow(selectedTabIndex = tab, containerColor = AdminNavy, contentColor = AdminBlue) {
-                listOf("Usuarios", "Soporte", "Moderación").forEachIndexed { index, title ->
+                listOf("Usuarios", "Soporte", "Moderación", "Avisos").forEachIndexed { index, title ->
                     Tab(selected = tab == index, onClick = { tab = index }, text = {
-                        Text(title, color = if (tab == index) Color.White else AdminMuted, fontSize = 11.sp)
+                        Text(title, color = if (tab == index) Color.White else AdminMuted, fontSize = 10.sp)
                     })
                 }
             }
@@ -96,91 +105,118 @@ fun CajumaOwnerAdminScreen(api: SupabaseApi, onBack: () -> Unit) {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                             focusedBorderColor = AdminBlue, unfocusedBorderColor = AdminMuted,
-                            focusedLabelColor = AdminBlue, unfocusedLabelColor = AdminMuted,
                             cursorColor = AdminBlue
                         )
                     )
-                    Text(if (tab == 0) "REGISTROS: ${filtered.size} de ${users.size}" else "ACCIONES DE SOPORTE",
-                        color = AdminMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(vertical = 7.dp))
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(filtered, key = { it.id }) { user ->
-                            AdminUserCard(
-                                user = user,
-                                supportMode = tab == 1,
-                                isOwner = user.id == ownerId,
-                                onRecovery = {
-                                    scope.launch {
-                                        busy = true
-                                        runCatching { api.adminSendPasswordReset(user.id) }
-                                            .onSuccess { notice = "Correo de recuperación enviado a ${user.email}." }
-                                            .onFailure { notice = it.message ?: "No se pudo enviar el correo." }
-                                        busy = false
+                    if (tab == 0) {
+                        Text("REGISTROS: ${filtered.size} de ${users.size}", color = AdminMuted, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 7.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                            items(filtered, key = { it.id }) { user ->
+                                AdminUserCard(user, false, user.id == ownerId,
+                                    onRecovery = {}, onToggleStatus = {}, onToggleVip = {}, onDelete = {})
+                                if (user.id != ownerId) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = {
+                                            scope.launch { busy = true; runCatching { api.adminSetUserVip(user.id, !user.isVip) }
+                                                .onSuccess { users = users.map { u -> if (u.id == user.id) u.copy(isVip = !user.isVip) else u }; notice = "Estado VIP actualizado." }
+                                                .onFailure { notice = it.message ?: "Error VIP" }; busy = false }
+                                        }) { Text(if (user.isVip) "Quitar VIP" else "Dar VIP") }
                                     }
-                                },
-                                onToggleVip = {
-                                    scope.launch {
-                                        busy = true
-                                        runCatching { api.adminSetUserVip(user.id, !user.isVip) }
-                                            .onSuccess {
-                                                users = users.map { if (it.id == user.id) it.copy(isVip = !user.isVip) else it }
-                                                notice = if (user.isVip) "VIP desactivado." else "VIP activado: acceso premium gratuito."
-                                            }
-                                            .onFailure { notice = it.message ?: "No se pudo cambiar el estado VIP." }
-                                        busy = false
-                                    }
-                                },
-                                onToggleStatus = {
-                                    scope.launch {
-                                        busy = true
-                                        runCatching { api.adminToggleUserStatus(user.id, !user.isSuspended) }
-                                            .onSuccess {
-                                                users = users.map { if (it.id == user.id) it.copy(isSuspended = !user.isSuspended) else it }
-                                                notice = if (user.isSuspended) "Acceso reactivado." else "Usuario bloqueado."
-                                            }
-                                            .onFailure { notice = it.message ?: "No se pudo cambiar el estado." }
-                                        busy = false
-                                    }
-                                },
-                                onDelete = { deleteTarget = user }
-                            )
-                        }
-                        if (filtered.isEmpty() && !busy) item {
-                            Text("No hay usuarios que coincidan con la búsqueda.", color = AdminMuted, modifier = Modifier.padding(18.dp))
-                        }
-                    }
-                }
-                else -> {
-                    val stats = overview
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)) {
-                        item {
-                            Text("ACTIVIDAD GENERAL", color = AdminMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                                AdminStat("Usuarios", stats?.totalUsers ?: users.size, Modifier.weight(1f))
-                                AdminStat("Activos", stats?.activeUsers ?: 0, Modifier.weight(1f))
-                                AdminStat("Bloqueados", stats?.suspendedUsers ?: 0, Modifier.weight(1f))
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                                AdminStat("Mensajes", stats?.totalMessages ?: 0, Modifier.weight(1f))
-                                AdminStat("Denuncias abiertas", stats?.openReports ?: 0, Modifier.weight(1f))
-                            }
-                            Text("DENUNCIAS RECIBIDAS", color = AdminMuted, fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
-                        }
-                        items(stats?.reports.orEmpty(), key = { it.id }) { report ->
-                            Card(colors = CardDefaults.cardColors(containerColor = AdminPanel), shape = RoundedCornerShape(14.dp)) {
-                                Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                    Text(report.reason.ifBlank { "Denuncia sin descripción" }, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text("Denunciante: ${report.reporterName} · Usuario señalado: ${report.reportedName}",
-                                        color = AdminMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
-                                    Text("Estado: ${report.status.ifBlank { "Pendiente" }} · ${report.createdAt.replace("T", " ").take(16)}",
-                                        color = AdminBlue, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
-                                    if (report.adminNote.isNotBlank()) Text("Nota: ${report.adminNote}", color = AdminMuted, fontSize = 11.sp)
                                 }
                             }
                         }
-                        if (stats?.reports.isNullOrEmpty()) item {
-                            Text("No hay denuncias registradas.", color = AdminMuted, modifier = Modifier.padding(16.dp))
+                    } else {
+                        val reports = overview?.reports.orEmpty()
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                            item {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AdminStat("Usuarios", overview?.totalUsers ?: users.size, Modifier.weight(1f))
+                                    AdminStat("Activos", overview?.activeUsers ?: 0, Modifier.weight(1f))
+                                    AdminStat("Bloqueados", overview?.suspendedUsers ?: 0, Modifier.weight(1f))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                                    AdminStat("Mensajes", overview?.totalMessages ?: 0, Modifier.weight(1f))
+                                    AdminStat("Denuncias abiertas", overview?.openReports ?: 0, Modifier.weight(1f))
+                                }
+                                Text("DENUNCIAS RECIBIDAS", color = AdminMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+                            }
+                            items(reports, key = { it.id }) { report ->
+                                Card(colors = CardDefaults.cardColors(containerColor = AdminPanel), shape = RoundedCornerShape(14.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                        Text(report.reason.ifBlank { "Denuncia sin descripción" }, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("Denunciante: ${report.reporterName} · Usuario señalado: ${report.reportedName}",
+                                            color = AdminMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                                        Text("Estado: ${report.status.ifBlank { "Pendiente" }} · ${report.createdAt.replace("T", " ").take(16)}",
+                                            color = AdminBlue, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
+                                        if (report.adminNote.isNotBlank()) Text("Nota: ${report.adminNote}", color = AdminMuted, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                            if (reports.isEmpty()) item { Text("No hay denuncias registradas.", color = AdminMuted, modifier = Modifier.padding(16.dp)) }
+                        }
+                    }
+                }
+                2 -> {
+                    OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        placeholder = { Text("Filtrar mensajes, momentos o grupos", color = AdminMuted) }, singleLine = true)
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        items(filteredModeration, key = { "${it.kind}:${it.id}" }) { item ->
+                            Card(colors = CardDefaults.cardColors(containerColor = AdminPanel), shape = RoundedCornerShape(14.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                    Text(when(item.kind) { "message" -> "MENSAJE"; "story" -> "MOMENTO"; else -> "GRUPO / CANAL" },
+                                        color = AdminBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 3)
+                                    Text(item.detail, color = AdminMuted, fontSize = 10.sp)
+                                    Text(item.createdAt.replace("T", " ").take(16), color = AdminMuted, fontSize = 10.sp)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = { confirmModeration = item }) {
+                                            Text(if (item.kind == "message") "Eliminar mensaje" else if (item.kind == "story") "Eliminar momento" else "Eliminar grupo", color = Color(0xFFFF8A80))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (filteredModeration.isEmpty()) item { Text("No hay contenido para moderar.", color = AdminMuted, modifier = Modifier.padding(16.dp)) }
+                    }
+                }
+                else -> {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 10.dp, horizontal = 2.dp)) {
+                        item {
+                            Text("AVISO GLOBAL PARA TODOS LOS USUARIOS", color = AdminBlue, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            OutlinedTextField(announcementTitle, { announcementTitle = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                label = { Text("Título") }, singleLine = true)
+                            OutlinedTextField(announcementMessage, { announcementMessage = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                label = { Text("Mensaje para todos") }, minLines = 3, maxLines = 5)
+                            Button(onClick = {
+                                scope.launch {
+                                    busy = true
+                                    runCatching { api.adminSendGlobalAnnouncement(announcementTitle, announcementMessage) }
+                                        .onSuccess { announcementTitle = ""; announcementMessage = ""; notice = "Aviso global publicado."; announcements = api.adminListAnnouncements() }
+                                        .onFailure { notice = it.message ?: "No se pudo publicar el aviso." }
+                                    busy = false
+                                }
+                            }, enabled = !busy && announcementTitle.isNotBlank() && announcementMessage.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Publicar aviso global") }
+                            Text("Los avisos activos aparecen al abrir CAJUMA y se muestran una vez por dispositivo y aviso.",
+                                color = AdminMuted, fontSize = 10.sp, modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                        items(announcements, key = { it.id }) { item ->
+                            Card(colors = CardDefaults.cardColors(containerColor = AdminPanel), shape = RoundedCornerShape(12.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                    Text(item.title, color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text(item.message, color = AdminMuted, fontSize = 12.sp)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(if (item.isActive) "Publicado" else "Retirado", color = if (item.isActive) Color(0xFF80D6A0) else AdminMuted, fontSize = 10.sp)
+                                        TextButton(onClick = {
+                                            scope.launch { busy = true; runCatching { api.adminSetAnnouncementActive(item.id, !item.isActive) }
+                                                .onSuccess { announcements = announcements.map { a -> if (a.id == item.id) a.copy(isActive = !item.isActive) else a }; notice = "Aviso actualizado." }
+                                                .onFailure { notice = it.message ?: "No se pudo actualizar." }; busy = false }
+                                        }) { Text(if (item.isActive) "Retirar" else "Reactivar") }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -188,26 +224,44 @@ fun CajumaOwnerAdminScreen(api: SupabaseApi, onBack: () -> Unit) {
         }
     }
 
-    if (deleteTarget != null) {
-        val target = deleteTarget!!
+    if (confirmModeration != null) {
+        val item = confirmModeration!!
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Eliminar cuenta") },
-            text = { Text("Se eliminará la cuenta de ${target.email} y sus datos asociados según las reglas de Supabase. Esta acción no se puede deshacer.") },
+            onDismissRequest = { confirmModeration = null },
+            title = { Text("Confirmar moderación") },
+            text = { Text("Se eliminará este elemento: ${item.title.take(180)}") },
             confirmButton = {
                 TextButton(onClick = {
-                    deleteTarget = null
+                    confirmModeration = null
                     scope.launch {
                         busy = true
-                        runCatching { api.adminDeleteUser(target.id) }
-                            .onSuccess { users = users.filterNot { it.id == target.id }; notice = "Cuenta eliminada." }
-                            .onFailure { notice = it.message ?: "No se pudo eliminar la cuenta." }
+                        runCatching {
+                            when(item.kind) {
+                                "message" -> api.adminModerateMessage(item.id)
+                                "story" -> api.adminDeleteStory(item.id)
+                                else -> api.adminDeleteGroup(item.id)
+                            }
+                        }.onSuccess { moderation = moderation.filterNot { it.id == item.id }; notice = "Contenido eliminado." }
+                            .onFailure { notice = it.message ?: "No se pudo moderar el contenido." }
                         busy = false
                     }
                 }) { Text("Eliminar", color = Color(0xFFB3261E)) }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { confirmModeration = null }) { Text("Cancelar") } }
         )
+    }
+
+    if (deleteTarget != null) {
+        val target = deleteTarget!!
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Eliminar cuenta") },
+            text = { Text("Se eliminará la cuenta de ${target.email}. Esta acción no se puede deshacer.") },
+            confirmButton = { TextButton(onClick = {
+                deleteTarget = null
+                scope.launch { busy = true; runCatching { api.adminDeleteUser(target.id) }
+                    .onSuccess { users = users.filterNot { it.id == target.id }; notice = "Cuenta eliminada." }
+                    .onFailure { notice = it.message ?: "No se pudo eliminar la cuenta." }; busy = false }
+            }) { Text("Eliminar", color = Color(0xFFB3261E)) } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") } })
     }
 }
 
@@ -233,15 +287,13 @@ private fun AdminUserCard(
                     Text("@${user.username.ifBlank { "sin_usuario" }}", color = AdminBlue, fontSize = 11.sp)
                 }
                 Surface(color = if (user.isSuspended) Color(0xFF7F1D1D) else Color(0xFF14532D), shape = RoundedCornerShape(20.dp)) {
-                    Text(if (user.isSuspended) "Bloqueado" else "Activo", color = Color.White, fontSize = 10.sp,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                    Text(if (user.isSuspended) "Bloqueado" else "Activo", color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
                 }
             }
             Text(user.email, color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 9.dp))
             Text("Teléfono: ${user.phone.ifBlank { "No indicado" }}", color = AdminMuted, fontSize = 11.sp)
             Text("Alta: ${user.createdAt.replace("T", " ").take(16)}", color = AdminMuted, fontSize = 10.sp)
-            Text("Última actividad: ${user.lastSignInAt.replace("T", " ").take(16).ifBlank { "Sin registro" }}",
-                color = AdminMuted, fontSize = 10.sp)
+            Text("Última actividad: ${user.lastSignInAt.replace("T", " ").take(16).ifBlank { "Sin registro" }}", color = AdminMuted, fontSize = 10.sp)
             if (!supportMode && !isOwner) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -254,16 +306,10 @@ private fun AdminUserCard(
             if (supportMode && !isOwner) {
                 HorizontalDivider(color = Color(0xFF34465C), modifier = Modifier.padding(vertical = 9.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onRecovery, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp)) {
-                        Text("Recuperar", fontSize = 10.sp)
-                    }
-                    OutlinedButton(onClick = onToggleStatus, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp)) {
-                        Text(if (user.isSuspended) "Desbloquear" else "Bloquear", fontSize = 10.sp)
-                    }
+                    OutlinedButton(onClick = onRecovery, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp)) { Text("Recuperar", fontSize = 10.sp) }
+                    OutlinedButton(onClick = onToggleStatus, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp)) { Text(if (user.isSuspended) "Desbloquear" else "Bloquear", fontSize = 10.sp) }
                     OutlinedButton(onClick = onDelete, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 5.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8A80))) {
-                        Text("Eliminar", fontSize = 10.sp)
-                    }
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8A80))) { Text("Eliminar", fontSize = 10.sp) }
                 }
             }
         }
