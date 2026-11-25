@@ -759,6 +759,87 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             .put("media_path", path).toString(), prefer = "return=minimal")
     }
 
+    suspend fun uploadConversationFile(context: Context, conversationId: String, uri: Uri): CajumaMessage = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri)?.lowercase()?.substringBefore(';') ?: "application/octet-stream"
+        val allowed = mime.startsWith("image/") || mime in setOf(
+            "application/pdf", "text/plain", "application/zip", "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/octet-stream"
+        )
+        if (!allowed) throw IOException("Tipo de archivo no permitido.")
+        val bytes = resolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > 25 * 1024 * 1024) throw IOException("El archivo supera el límite de 25 MB.")
+                out.write(buffer, 0, count)
+            }
+            out.toByteArray()
+        } ?: throw IOException("No se pudo leer el archivo.")
+        if (bytes.isEmpty()) throw IOException("El archivo está vacío.")
+        val rawName = (uri.lastPathSegment ?: "archivo").substringAfterLast('/').take(120)
+        val safeName = rawName.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "archivo" }
+        val path = conversationId + "/" + UUID.randomUUID() + "-" + safeName
+        val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val upload = Request.Builder().url(projectUrl.trimEnd('/') + "/storage/v1/object/cajuma-media/" + encoded)
+            .header("apikey", anonKey).header("Authorization", "Bearer " + current.accessToken)
+            .header("Content-Type", mime).header("x-upsert", "false")
+            .post(bytes.toRequestBody(mime.toMediaType())).build()
+        http.newCall(upload).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("No se pudo subir el archivo (servidor " + response.code + ").")
+        }
+        try {
+            request("/rest/v1/conversation_media", "POST",
+                JSONObject().put("conversation_id", conversationId).put("uploaded_by", current.id)
+                    .put("storage_path", path).put("media_type", "file").put("file_name", safeName)
+                    .put("mime_type", mime).put("size_bytes", bytes.size).toString(), prefer = "return=minimal")
+            val body = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id)
+                .put("body", safeName).put("content", safeName).put("message_type", "file").put("media_path", path)
+            val result = request("/rest/v1/messages", "POST", body.toString(), prefer = "return=representation")
+            val row = result?.optJSONArray("data")?.optJSONObject(0)
+                ?: throw IOException("El archivo se subió, pero no se confirmó el mensaje.")
+            CajumaMessage(row.optString("id"), current.id, safeName, row.optString("created_at"),
+                senderName = "Tú", mediaPath = path, messageType = "file")
+        } catch (e: Exception) {
+            runCatching { request("/storage/v1/object/cajuma-media/" + encoded, "DELETE") }
+            throw e
+        }
+    }
+
+    suspend fun createMediaDownloadUrl(path: String): String = withContext(Dispatchers.IO) { signedMediaUrl(path) }
+
+    suspend fun clearConversationForEveryone(conversationId: String): Int = withContext(Dispatchers.IO) {
+        val result = request("/rest/v1/rpc/cajuma_clear_conversation", "POST",
+            JSONObject().put("p_conversation_id", conversationId).toString())
+        result?.optInt("data", result.optInt("result", 0)) ?: 0
+    }
+
+    suspend fun setPresence(status: String) = withContext(Dispatchers.IO) {
+        if (status !in setOf("online", "away", "offline")) throw IOException("Estado de presencia no válido.")
+        request("/rest/v1/rpc/cajuma_set_presence", "POST", JSONObject().put("p_status", status).toString())
+    }
+
+    suspend fun blockContact(userId: String) = withContext(Dispatchers.IO) {
+        request("/rest/v1/rpc/cajuma_block_contact", "POST", JSONObject().put("p_user_id", userId).toString())
+    }
+
+    suspend fun unblockContact(userId: String) = withContext(Dispatchers.IO) {
+        request("/rest/v1/rpc/cajuma_unblock_contact", "POST", JSONObject().put("p_user_id", userId).toString())
+    }
+
+    suspend fun loadBlockedContacts(): Set<String> = withContext(Dispatchers.IO) {
+        val rows = request("/rest/v1/cajuma_contact_blocks?select=blocked_id")?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optString("blocked_id")?.takeIf(String::isNotBlank) }.toSet()
+    }
+
     private fun signedAvatarUrl(rawPath: String): String {
         if (rawPath.isBlank()) return ""
         val path = if (rawPath.contains("/cajuma-avatars/")) rawPath.substringAfter("/cajuma-avatars/").substringBefore("?") else rawPath
