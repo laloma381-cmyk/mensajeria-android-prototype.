@@ -1127,4 +1127,30 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             sessionStore.clear()
         }
     }
+
+    suspend fun recordLegalConsent(
+        acceptedAt: String,
+        termsVersion: String,
+        privacyVersion: String,
+        ageConfirmed: Boolean
+    ) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión para sincronizar la aceptación legal.")
+        if (!ageConfirmed) throw IOException("No se puede registrar el consentimiento sin confirmar la edad mínima.")
+        val payload = JSONObject()
+            .put("user_id", current.id)
+            .put("terms_version", termsVersion)
+            .put("privacy_version", privacyVersion)
+            .put("age_confirmed", true)
+            .put("accepted_at", acceptedAt)
+            .put("app_version", BuildConfig.VERSION_NAME)
+        request(
+            "/rest/v1/cajuma_legal_consents",
+            "POST",
+            payload.toString(),
+            token = current.accessToken,
+            prefer = "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
+
 }
