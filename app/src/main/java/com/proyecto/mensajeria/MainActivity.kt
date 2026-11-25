@@ -77,6 +77,7 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Refresh
@@ -583,6 +584,23 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             .onFailure { notice = "No se pudo abrir el menú para compartir." }
     }
 
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val chatId = selected?.id
+        val accountId = session?.id
+        if (uri != null && chatId != null && accountId != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            runTask {
+                if (session?.id != accountId || selected?.id != chatId) throw SecurityException("La cuenta o conversación cambió. Vuelve a seleccionar el archivo.")
+                if (cajumaMode == "infantil" && (!childChatAuthorized || childRestMode || !api.isConversationAllowedForChild(chatId))) {
+                    throw SecurityException("No puedes adjuntar archivos en este chat durante el Modo Infantil o el descanso.")
+                }
+                val uploaded = api.uploadConversationFile(context, chatId, uri)
+                messages.add(uploaded)
+                notice = "Archivo enviado correctamente."
+            }
+        }
+    }
+
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val originChatId = pendingImageConversationId
         val originAccountId = pendingImageAccountId
@@ -728,6 +746,17 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             }.onFailure { Log.e("CAJUMA_FGS", "No se pudo iniciar el servicio Realtime", it) }
         } else {
             runCatching { context.stopService(Intent(context, CajumaRealtimeForegroundService::class.java)) }
+        }
+    }
+    LaunchedEffect(session?.id) {
+        if (session != null) {
+            runCatching { api.setPresence("online") }
+            try {
+                while (session != null) {
+                    kotlinx.coroutines.delay(60_000)
+                    if (session != null) runCatching { api.setPresence("online") }
+                }
+            } finally { runCatching { api.setPresence("offline") } }
         }
     }
     val activeConversationId = selected?.id
@@ -1968,6 +1997,9 @@ busy = busy,
                                 imagePicker.launch("image/*")
                             }, enabled = !busy && !isRecordingVoice) { Icon(Icons.Outlined.PhotoLibrary, "Elegir de la galería", tint = Color(0xFF145E6E)) }
                             IconButton(onClick = { launchCamera("chat") }, enabled = !busy && !isRecordingVoice) { Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color(0xFF145E6E)) }
+                            IconButton(onClick = { documentPicker.launch(arrayOf("*/*")) }, enabled = !busy && !isRecordingVoice) {
+                                Icon(Icons.Default.AttachFile, "Adjuntar documento o archivo", tint = Color(0xFF145E6E))
+                            }
                             IconButton(onClick = {
                                 if (isRecordingVoice) {
                                     val uri = runCatching { voiceRecorder?.stop() }.getOrNull()
