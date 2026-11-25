@@ -3134,7 +3134,7 @@ private fun CajumaHomeScreen(
                                 Text(media.ownerName.ifBlank { media.fileName.substringBefore("-") }, color = ink, fontSize = 11.sp, maxLines = 1)
                             }
                         }
-                        if (galleryImages.isEmpty()) items(conversations.take(8), key = { "chat-story-" + it.id }) { chat ->
+                        if (galleryImages.isEmpty()) itemsIndexed(conversations.take(8).distinctBy { it.id }, key = { index, chat -> "chat-story-${chat.id}-$index" }) { _, chat ->
                             Column(Modifier.width(96.dp).clickable { onOpenChat(chat.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B3548)), contentAlignment = Alignment.Center) {
                                     Text(chat.title.take(1).uppercase(), color = teal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
