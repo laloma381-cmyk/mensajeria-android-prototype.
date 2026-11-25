@@ -341,6 +341,41 @@ fun CajumaSettingsScreen(
                 Text("Las estrellas se guardan en este dispositivo y las gestiona el adulto responsable.", color = SettingsMuted, fontSize = 11.sp)
             }
 
+            SettingsSection("Permisos de llamadas y segundo plano", Icons.Default.Notifications) {
+                SettingsAction("Permitir actividad en segundo plano", "Evita que MIUI/HyperOS detenga CAJUMA") {
+                    runCatching {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")))
+                    }.onFailure { notice = "No se pudieron abrir los ajustes de la aplicación." }
+                }
+                SettingsAction("Optimización de batería", "Seleccionar «Sin restricciones» para CAJUMA") {
+                    runCatching {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:${context.packageName}")))
+                    }.onFailure {
+                        runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                            .onFailure { notice = "No se pudieron abrir los ajustes de batería." }
+                    }
+                }
+                SettingsAction("Ventanas flotantes", "Permitir superposición para la pantalla de llamada") {
+                    runCatching {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")))
+                    }.onFailure { notice = "No se pudieron abrir los ajustes de ventanas flotantes." }
+                }
+                SettingsAction("Notificaciones en pantalla completa", "Permitir avisos de llamada con el móvil bloqueado") {
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= 34) {
+                            context.startActivity(Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT",
+                                Uri.parse("package:${context.packageName}")))
+                        } else {
+                            context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+                        }
+                    }.onFailure { notice = "No se pudieron abrir los ajustes de notificaciones." }
+                }
+            }
+
             SettingsSection("Notificaciones y tonos", Icons.Default.Notifications) {
                 SettingsToggle("Sonido de mensajes", messageSound) { messageSound = it; syncPreferences() }
                 SettingsToggle("Vibración", vibration) { vibration = it; syncPreferences() }
