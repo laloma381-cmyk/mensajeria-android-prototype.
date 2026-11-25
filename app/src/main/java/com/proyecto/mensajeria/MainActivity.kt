@@ -816,6 +816,14 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             realtime.start { record ->
                 scope.launch {
                     withContext(Dispatchers.Main.immediate) {
+                        if (record.optString("user_id").isNotBlank()) {
+                            val chatId = activeConversationId
+                            if (chatId != null) {
+                                runCatching { api.loadChatPresence(chatId) }
+                                    .onSuccess { label -> if (selected?.id == chatId) chatPresenceLabel = label }
+                            }
+                            return@withContext
+                        }
                         val senderId = record.optString("sender_id")
                         val conversationId = record.optString("conversation_id")
                         val messageId = record.optString("id")
