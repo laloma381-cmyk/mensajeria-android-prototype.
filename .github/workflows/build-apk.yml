@@ -10,6 +10,16 @@ on:
       - ".github/workflows/build-apk.yml"
       - "supabase/migrations/**"
   workflow_dispatch:
+    inputs:
+      package_format:
+        description: "Formato firmado para distribución"
+        required: true
+        default: apk
+        type: choice
+        options:
+          - apk
+          - aab
+          - both
 
 permissions:
   contents: write
@@ -76,23 +86,51 @@ jobs:
           VERSION_CODE=$((GITHUB_RUN_NUMBER + 7))
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
-      - name: Compile signed release APK
+      - name: Compile signed release package
         env:
           CAJUMA_STORE_FILE: ${{ runner.temp }}/cajuma-signing/cajuma.jks
           CAJUMA_STORE_PASSWORD: ${{ secrets.CAJUMA_STORE_PASSWORD }}
           CAJUMA_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
           CAJUMA_KEY_PASSWORD: ${{ secrets.CAJUMA_KEY_PASSWORD }}
           CAJUMA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
-        run: gradle --no-daemon clean assembleRelease
+          PACKAGE_FORMAT: ${{ github.event.inputs.package_format || 'apk' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$PACKAGE_FORMAT" in
+            apk) gradle --no-daemon clean assembleRelease ;;
+            aab) gradle --no-daemon clean bundleRelease ;;
+            both) gradle --no-daemon clean assembleRelease bundleRelease ;;
+            *) echo "::error::Formato de paquete no válido: $PACKAGE_FORMAT"; exit 1 ;;
+          esac
 
-      - name: Publish APK in GitHub Release
+      - name: Verify signed APK and/or Android App Bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            test -s app/build/outputs/apk/release/app-release.apk
+            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+            APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -perm -u+x | sort -V | tail -n 1)"
+            test -n "$APKSIGNER"
+            "$APKSIGNER" verify --verbose app/build/outputs/apk/release/app-release.apk
+          fi
+          if [ -f app/build/outputs/bundle/release/app-release.aab ]; then
+            test -s app/build/outputs/bundle/release/app-release.aab
+            jarsigner -verify -verbose -certs app/build/outputs/bundle/release/app-release.aab
+          fi
+          test -f app/build/outputs/apk/release/app-release.apk -o -f app/build/outputs/bundle/release/app-release.aab
+
+      - name: Publish signed package in GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: cajuma-v0.7.${{ steps.version.outputs.version_code }}
           name: CAJUMA 0.7.${{ steps.version.outputs.version_code }}
           body: |
-            APK de CAJUMA compilada desde main y firmada con el keystore permanente.
-            Actualización compatible únicamente con instalaciones firmadas con la misma clave.
-          files: app/build/outputs/apk/release/*.apk
-          fail_on_unmatched_files: true
+            Paquete CAJUMA compilado desde main y firmado con el keystore permanente.
+            APK para instalación directa y/o AAB para Google Play Console, según el formato elegido.
+          files: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
+          fail_on_unmatched_files: false
           make_latest: true
