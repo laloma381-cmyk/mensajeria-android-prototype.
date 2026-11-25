@@ -78,6 +78,40 @@ class IncomingCallActivity : Activity() {
         }.start()
     }
 
+    private fun subscribeToRemoteCallChanges() {
+        if (callId.isBlank()) return
+        val session = CajumaSessionStore(applicationContext).read() ?: return
+        val url = BuildConfig.SUPABASE_URL
+        val key = BuildConfig.SUPABASE_ANON_KEY
+        if (url.isBlank() || key.isBlank() || session.accessToken.isBlank()) return
+
+        callRealtime = SupabaseRealtimeListener(url, key, session.accessToken).also { realtime ->
+            realtime.start(
+                onNewMessage = {},
+                onIncomingCall = { record ->
+                    val table = record.optString("_realtime_table")
+                    val matches = if (table == "call_participants") {
+                        record.optString("call_id") == callId
+                    } else {
+                        record.optString("id") == callId
+                    }
+                    if (!matches) return@start
+                    val status = if (table == "call_participants") record.optString("participant_status")
+                        else record.optString("call_status")
+                    if (status in setOf("ended", "rejected", "cancelled", "missed")) {
+                        runOnUiThread {
+                            if (!finished) {
+                                finished = true
+                                stopAlerting()
+                                finish()
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    }
+
     private fun render() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

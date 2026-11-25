@@ -78,8 +78,10 @@ class SupabaseRealtimeListener(
                         val data = payload.optJSONObject("data") ?: return
                         val record = data.optJSONObject("record") ?: return
                         when (data.optString("table")) {
-                            "calls" -> if (record.optString("call_status") == "ringing") incomingCallCallback?.invoke(record)
-                            "call_participants" -> if (record.optString("participant_status") == "ringing") incomingCallCallback?.invoke(record)
+                            "calls", "call_participants" -> {
+                                record.put("_realtime_table", data.optString("table"))
+                                incomingCallCallback?.invoke(record)
+                            }
                             else -> if (record.optString("id").isNotBlank() || record.optString("user_id").isNotBlank()) messageCallback?.invoke(record)
                         }
                     }
