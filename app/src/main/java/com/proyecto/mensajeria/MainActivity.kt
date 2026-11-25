@@ -337,6 +337,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var termsChecked by remember { mutableStateOf(false) }
     var legalDialog by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<CajumaConversation?>(null) }
+    var chatPresenceLabel by remember { mutableStateOf("Desconectado") }
     var childChatAuthorized by remember { mutableStateOf(false) }
     var openingConversationId by remember { mutableStateOf<String?>(null) }
     var showContactProfile by remember { mutableStateOf(false) }
@@ -758,6 +759,30 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     if (session != null) runCatching { api.setPresence("online") }
                 }
             } finally { runCatching { api.setPresence("offline") } }
+        }
+    }
+    LaunchedEffect(selected?.id, session?.id) {
+        val chatId = selected?.id
+        if (chatId == null || session == null) {
+            chatPresenceLabel = "Desconectado"
+            return@LaunchedEffect
+        }
+        while (true) {
+            runCatching { api.loadChatPresence(chatId) }
+                .onSuccess { label -> if (selected?.id == chatId) chatPresenceLabel = label }
+            kotlinx.coroutines.delay(2_000)
+        }
+    }
+    LaunchedEffect(messageDraft, selected?.id, session?.id) {
+        val chatId = selected?.id ?: return@LaunchedEffect
+        if (session == null) return@LaunchedEffect
+        if (messageDraft.isBlank()) {
+            runCatching { api.setTyping(chatId, false) }
+        } else {
+            kotlinx.coroutines.delay(450)
+            runCatching { api.setTyping(chatId, true) }
+            kotlinx.coroutines.delay(2_200)
+            runCatching { api.setTyping(chatId, false) }
         }
     }
     val activeConversationId = selected?.id
@@ -1709,7 +1734,7 @@ busy = busy,
                             Column(Modifier.weight(1f).padding(end = 4.dp)) {
                                 Text(selected!!.title, color = Color(0xFF172B32), fontWeight = FontWeight.Bold,
                                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                                Text("En línea", color = Color(0xFF239B68), fontSize = 11.sp, maxLines = 1)
+                                Text(chatPresenceLabel, color = if (chatPresenceLabel == "En línea" || chatPresenceLabel == "Escribiendo…") Color(0xFF239B68) else Color(0xFF718187), fontSize = 11.sp, maxLines = 1)
                             }
                         }
                     },
@@ -2197,7 +2222,7 @@ busy = busy,
                     }
                     Column(Modifier.padding(start = 12.dp)) {
                         Text(selected!!.title, color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("En línea", color = Color(0xFF239B68), fontSize = 12.sp)
+                        Text(chatPresenceLabel, color = if (chatPresenceLabel == "En línea" || chatPresenceLabel == "Escribiendo…") Color(0xFF239B68) else Color(0xFF718187), fontSize = 12.sp)
                     }
                 }
             },
