@@ -2833,12 +2833,14 @@ private fun CajumaHomeScreen(
     onSwitchMode: () -> Unit
 ) {
     val childMode = cajumaMode == "infantil"
-    val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF36A9F5)
-    val bg = if (childMode) Color(0xFFEAF9FF) else if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
-    val ink = if (childMode) Color(0xFF16434A) else if (isDarkTheme) Color(0xFFF2F6FC) else Color(0xFF0F172A)
-    val muted = if (childMode) Color(0xFF718187) else if (isDarkTheme) Color(0xFF9AADC1) else Color(0xFF475569)
-    val panel = if (childMode || !isDarkTheme) Color.White else Color(0xFF17283D)
-    val tabs = listOf("Chats", "Llamadas", "Estados", "Contactos", "Ajustes")
+    val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFFB8B8FF)
+    val bg = if (childMode) Color(0xFFEAF9FF) else Color(0xFF0B132B)
+    val ink = if (childMode) Color(0xFF16434A) else Color.White
+    val muted = if (childMode) Color(0xFF718187) else Color(0xFFCBD5E1)
+    val panel = if (childMode) Color.White else Color.White.copy(alpha = 0.12f)
+    val glassBorder = Color.White.copy(alpha = 0.25f)
+    val glassBrush = Brush.linearGradient(listOf(Color(0xFF0B132B), Color(0xFF1C2541), Color(0xFF3A1C3E)))
+    val tabs = listOf("Chats", "Llamadas", "Recuerdos", "Familia", "Ajustes")
     var searchVisible by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
@@ -2875,45 +2877,31 @@ private fun CajumaHomeScreen(
         containerColor = bg,
         topBar = {
             TopAppBar(
-                modifier = Modifier.statusBarsPadding().height(52.dp).background(
-                    Brush.horizontalGradient(if (childMode) listOf(Color(0xFF00AFA8), Color(0xFF35C9BE))
-                        else listOf(Color(0xFF081321), Color(0xFF142B45)))),
+                modifier = Modifier.statusBarsPadding().height(56.dp).background(glassBrush),
                 windowInsets = WindowInsets(0.dp),
-                title = { Column {
-                    Text(if (cajumaMode == "infantil") "¡Hola, familia!" else "Mensajes", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Conectados siempre ❤️", color = Color.White.copy(alpha = .88f), fontSize = 9.sp)
-                } },
+                title = {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f))
+                            .border(1.dp, glassBorder, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!currentProfile?.avatarUrl.isNullOrBlank()) {
+                            AsyncImage(currentProfile!!.avatarUrl, "Avatar familiar", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                        } else {
+                            Text(currentProfile?.displayName?.trim()?.take(1)?.uppercase() ?: "♥",
+                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        }
+                    }
+                },
                 actions = {
                     TextButton(onClick = onSwitchMode) {
-                        Text(if (cajumaMode == "infantil") "Modo adulto" else "Modo infantil", color = Color.White, fontSize = 11.sp)
-                    }
-                    IconButton(onClick = onTakePhoto, enabled = !busy) {
-                        Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color.White)
+                        Text(if (cajumaMode == "infantil") "Adulto" else "Infantil", color = Color.White, fontSize = 11.sp)
                     }
                     IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) searchText = "" }) {
                         Icon(Icons.Outlined.Search, "Buscar", tint = Color.White)
                     }
-                    Box {
-                        Box(Modifier.padding(end = 4.dp).size(38.dp).clip(CircleShape)
-                            .background(Color(0xFFFF6B6B)).clickable { onOpenSettings() }.shadow(3.dp, CircleShape),
-                            contentAlignment = Alignment.Center) {
-                            Text(currentProfile?.displayName?.trim()?.take(1)?.uppercase() ?: "C",
-                                color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                            if (!currentProfile?.avatarUrl.isNullOrBlank()) {
-                                AsyncImage(currentProfile!!.avatarUrl, "Mi perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                            }
-                        }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(text = { Text("Ajustes") },
-                                onClick = { menuOpen = false; onOpenSettings() },
-                                leadingIcon = { Icon(Icons.Default.Person, null) })
-                            DropdownMenuItem(text = { Text("Actualizar chats") },
-                                onClick = { menuOpen = false; onRefresh() },
-                                leadingIcon = { Icon(Icons.Default.Refresh, null) })
-                            DropdownMenuItem(text = { Text("Cerrar sesión") },
-                                onClick = { menuOpen = false; onSignOut() },
-                                leadingIcon = { Icon(Icons.Default.Person, null) })
-                        }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Default.Person, "Perfil y ajustes", tint = Color.White)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -2921,8 +2909,49 @@ private fun CajumaHomeScreen(
         },
         floatingActionButton = {
             if (selectedTab == 0) FloatingActionButton(
-                onClick = onNewChat, containerColor = if (childMode) Color(0xFFF7A9D0) else Color(0xFF145E6E), contentColor = Color.White
-            ) { Icon(Icons.Rounded.AddComment, "Nuevo mensaje", modifier = Modifier.size(if (childMode) 30.dp else 24.dp)) }
+                onClick = onNewChat, containerColor = if (childMode) Color(0xFFF7A9D0) else Color.White,
+                contentColor = if (childMode) Color.White else Color(0xFF111827),
+                modifier = Modifier.shadow(12.dp, CircleShape)
+            ) { Icon(Icons.Default.Add, "Nuevo chat", modifier = Modifier.size(if (childMode) 30.dp else 26.dp)) }
+        },
+        bottomBar = {
+            if (!childMode) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
+                        .navigationBarsPadding().clip(RoundedCornerShape(28.dp))
+                        .background(Color.White.copy(alpha = .12f))
+                        .border(1.dp, glassBorder, RoundedCornerShape(28.dp))
+                        .padding(horizontal = 4.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val destinations = listOf(
+                        Triple("Chats", 0, Icons.Outlined.ChatBubble),
+                        Triple("Llamadas", 2, Icons.Outlined.Call),
+                        Triple("Recuerdos", 1, Icons.Outlined.PhotoLibrary),
+                        Triple("Familia", 3, Icons.Outlined.Groups)
+                    )
+                    destinations.forEach { (label, tab, icon) ->
+                        val active = selectedTab == tab
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
+                                .background(if (active) Color.White.copy(alpha = .18f) else Color.Transparent)
+                                .clickable { onTabSelected(tab) }.padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(icon, label, tint = if (active) Color.White else Color(0xFFCBD5E1), modifier = Modifier.size(20.dp))
+                            Text(label, color = if (active) Color.White else Color(0xFFCBD5E1), fontSize = 9.sp, maxLines = 1)
+                        }
+                    }
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpenSettings).padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Default.Person, "Ajustes", tint = Color(0xFFCBD5E1), modifier = Modifier.size(20.dp))
+                        Text("Ajustes", color = Color(0xFFCBD5E1), fontSize = 9.sp)
+                    }
+                }
+            }
         },
         snackbarHost = {
             SnackbarHost(snackbar) { data ->
@@ -2930,28 +2959,21 @@ private fun CajumaHomeScreen(
             }
         }
     ) { padding ->
-        Row(Modifier.fillMaxSize().padding(padding).background(bg)) {
-            CajumaSidebar(
-                profile = currentProfile,
-                selectedTab = selectedTab,
-                childMode = childMode,
-                onTabSelected = onTabSelected,
-                onOpenSettings = onOpenSettings,
-                onToggleTheme = {
-                    val prefs = homeContext.getSharedPreferences("cajuma_preferences", 0)
-                    val next = if (prefs.getString("app_theme", "Modo Claro") == "Modo Oscuro") "Modo Claro" else "Modo Oscuro"
-                    prefs.edit().putString("app_theme", next).apply()
-                    (homeContext as? Activity)?.recreate()
-                },
-                onSwitchMode = onSwitchMode
-            )
-            Column(Modifier.weight(1f).fillMaxHeight().background(bg)) {
+        Row(Modifier.fillMaxSize().padding(padding).background(if (childMode) bg else glassBrush)) {
+            Column(Modifier.weight(1f).fillMaxHeight().background(Color.Transparent)) {
             if (searchVisible && selectedTab == 0) {
                 OutlinedTextField(
                     value = searchText, onValueChange = { searchText = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-                    placeholder = { Text("Buscar una conversación", color = if (isDarkTheme) Color(0xFF9AADC1) else Color(0xFF64748B)) }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, null, tint = teal) }
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = .12f))
+                        .border(1.dp, glassBorder, RoundedCornerShape(22.dp)),
+                    placeholder = { Text("Buscar en CAJUMAV...", color = Color(0xFFCBD5E1)) }, singleLine = true,
+                    leadingIcon = { Icon(Icons.Outlined.Search, null, tint = Color.White) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                        cursorColor = Color.White, focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent
+                    )
                 )
             }
             when (selectedTab) {
@@ -3054,8 +3076,9 @@ private fun CajumaHomeScreen(
                         }
                     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 5.dp)) {
                         items(visibleChats, key = { it.id }) { chat ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize().shadow(2.dp, RoundedCornerShape(18.dp))
-                                .background(panel, RoundedCornerShape(18.dp))
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).animateContentSize()
+                                .clip(RoundedCornerShape(20.dp)).background(panel)
+                                .border(1.dp, glassBorder, RoundedCornerShape(20.dp))
                                 .combinedClickable(
                                     onClick = { onOpenChat(chat.id) },
                                     onLongClick = { selectedChatMenu = chat }
@@ -3074,7 +3097,7 @@ private fun CajumaHomeScreen(
                                         color = muted, fontSize = 12.sp, maxLines = 1)
                                 }
                                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
-                                    Text(chat.lastMessageAt.substringAfter("T", "").take(5), color = muted, fontSize = 10.sp)
+                                    Text(chat.lastMessageAt.substringAfter("T", "").take(5), color = Color(0xFFCBD5E1), fontSize = 10.sp)
                                      if (chat.unreadCount > 0) {
                                          Surface(shape = CircleShape, color = Color(0xFF16865A), modifier = Modifier.padding(top = 4.dp)) {
                                              Text(if (chat.unreadCount > 99) "99+" else chat.unreadCount.toString(),
