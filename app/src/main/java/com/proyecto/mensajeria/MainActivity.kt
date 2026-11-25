@@ -2839,7 +2839,7 @@ private fun CajumaHomeScreen(
     val muted = if (childMode) Color(0xFF718187) else Color(0xFFCBD5E1)
     val panel = if (childMode) Color.White else Color.White.copy(alpha = 0.12f)
     val glassBorder = Color.White.copy(alpha = 0.25f)
-    val glassBrush = Brush.linearGradient(listOf(Color(0xFF0B132B), Color(0xFF1C2541), Color(0xFF3A1C3E))
+    val glassBrush = Brush.linearGradient(listOf(Color(0xFF0B132B), Color(0xFF1C2541), Color(0xFF3A1C3E)))
     val tabs = listOf("Chats", "Llamadas", "Recuerdos", "Familia", "Ajustes")
     var searchVisible by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
