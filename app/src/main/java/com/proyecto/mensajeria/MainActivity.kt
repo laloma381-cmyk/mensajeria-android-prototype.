@@ -304,8 +304,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private const val CAJUMA_OWNER_EMAIL = "laloma381@gmail.com"
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, onNotificationConsumed: () -> Unit) {
@@ -328,9 +326,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf(api.restoreCachedSession()) }
     var currentProfile by remember { mutableStateOf<CajumaProfile?>(null) }
-    // Keep the owner entry visible while the profile loads; Supabase RPCs still enforce is_admin.
-    val ownerAdminAvailable = currentProfile?.let { it.isAdmin } 
-        ?: (session?.email?.equals(CAJUMA_OWNER_EMAIL, ignoreCase = true) == true)
+    // Administrative UI is available only after Supabase confirms the super_admin role.
+    val ownerAdminAvailable = currentProfile?.isAdmin == true
     var acceptedTerms by remember {
         mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getBoolean("terms_accepted_v2", false))
     }
