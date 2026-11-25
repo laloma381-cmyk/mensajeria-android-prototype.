@@ -18,13 +18,13 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 data class CajumaUser(val id: String, val email: String, val accessToken: String, val refreshToken: String)
-data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "", val avatarUrl: String = "", val subtitle: String = "")
+data class CajumaConversation(val id: String, val title: String, val isGroup: Boolean, val lastMessage: String = "", val lastMessageAt: String = "", val avatarUrl: String = "", val subtitle: String = "", val unreadCount: Int = 0)
 data class CajumaMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val imageUrl: String = "", val senderName: String = "", val mediaPath: String = "", val replyToId: String = "", val messageType: String = "text", val isRead: Boolean = false)
 data class CajumaStory(val id: String, val userId: String, val ownerName: String, val type: String, val body: String, val backgroundIndex: Int, val imageUrl: String, val createdAt: String)
 data class CajumaMedia(val id: String, val path: String, val url: String, val fileName: String, val createdAt: String, val ownerName: String = "")
 data class CajumaProfile(
     val id: String, val username: String, val displayName: String, val avatarUrl: String,
-    val email: String = "", val phone: String = "", val isAdmin: Boolean = false
+    val email: String = "", val phone: String = "", val isAdmin: Boolean = false, val hasDisplayName: Boolean = true
 )
 data class CajumaDirectoryMatch(val profile: CajumaProfile, val matchedIdentifier: String)
 data class CajumaAdminUser(
@@ -81,7 +81,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         }
     } catch (_: Exception) { true }
 
-    private fun request(path: String, method: String = "GET", body: String? = null, token: String? = user?.accessToken, prefer: String? = null, allowRefresh: Boolean = true): JSONObject? {
+    private fun request(path: String, method: String = "GET", body: String? = null, token: String? = user?.accessToken, prefer: String? = null, allowRefresh: Boolean = true, followRedirects: Boolean = true): JSONObject? {
         if (projectUrl.isBlank() || anonKey.isBlank()) throw IOException("Falta configurar la clave pública de Supabase en GitHub.")
         var requestToken = token
         if (allowRefresh && requestToken != null && path != "/auth/v1/token?grant_type=refresh_token" &&
@@ -99,7 +99,8 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             "DELETE" -> builder.delete()
             else -> builder.get()
         }
-        http.newCall(builder.build()).execute().use { response ->
+        val requestClient = if (followRedirects) http else http.newBuilder().followRedirects(false).followSslRedirects(false).build()
+        requestClient.newCall(builder.build()).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 if (allowRefresh && response.code == 401 && token != null && path != "/auth/v1/token?grant_type=refresh_token") {
@@ -305,7 +306,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun signIn(email: String, password: String) = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("email", email.trim()).put("password", password)
-        val result = request("/auth/v1/token?grant_type=password", "POST", payload.toString(), token = null)
+        val result = request("/auth/v1/token?grant_type=password", "POST", payload.toString(), token = null, followRedirects = false)
         val uid = result?.optJSONObject("user")?.optString("id").orEmpty()
         val access = result?.optString("access_token").orEmpty()
         if (uid.isBlank() || access.isBlank()) throw IOException("Supabase no ha devuelto una sesión válida.")
@@ -326,8 +327,71 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             signedAvatarUrl(row.optString("avatar_url")),
             row.optString("email").ifBlank { current.email },
             row.optString("phone").takeUnless { it == "null" }.orEmpty(),
-            row.optBoolean("is_admin", false)
+            row.optBoolean("is_admin", false),
+            row.optString("display_name").isNotBlank()
         )
+    }
+
+    /**
+     * Contactos autorizados para Modo Infantil: solo relaciones explícitamente aceptadas.
+     * No incorpora participantes de chats históricos ni cuentas descubiertas por otros medios.
+     */
+    suspend fun loadApprovedFamilyMembers(): List<CajumaProfile> = withContext(Dispatchers.IO) {
+        val current = user ?: return@withContext emptyList()
+        val acceptedRows = request(
+            "/rest/v1/contact_requests?select=requester_id,recipient_id&status=eq.accepted&or=(requester_id.eq.${current.id},recipient_id.eq.${current.id})"
+        )?.optJSONArray("data") ?: JSONArray()
+        val approvedIds = linkedSetOf<String>()
+        for (i in 0 until acceptedRows.length()) {
+            val row = acceptedRows.getJSONObject(i)
+            val requester = row.optString("requester_id")
+            val recipient = row.optString("recipient_id")
+            if (requester == current.id && recipient.isNotBlank()) approvedIds.add(recipient)
+            if (recipient == current.id && requester.isNotBlank()) approvedIds.add(requester)
+        }
+        approvedIds.remove(current.id)
+        if (approvedIds.isEmpty()) return@withContext emptyList()
+        val profiles = mutableListOf<JSONObject>()
+        // Fetch in small ID batches so the preferred relative is never lost to a 200-row cap.
+        approvedIds.toList().chunked(100).forEach { batch ->
+            val ids = batch.joinToString(",")
+            val rows = request(
+                "/rest/v1/profiles?select=id,username,display_name,avatar_url&id=in.($ids)&order=display_name.asc&limit=200"
+            )?.optJSONArray("data") ?: JSONArray()
+            for (index in 0 until rows.length()) profiles.add(rows.getJSONObject(index))
+        }
+        profiles.mapNotNull { row ->
+            val id = row.optString("id")
+            val username = row.optString("username")
+            if (id.isBlank() || username.isBlank()) null else CajumaProfile(
+                id, username, row.optString("display_name").ifBlank { username },
+                runCatching { signedAvatarUrl(row.optString("avatar_url")) }.getOrDefault("")
+            )
+        }
+    }
+
+    suspend fun isConversationAllowedForChild(conversationId: String): Boolean = withContext(Dispatchers.IO) {
+        val current = user ?: return@withContext false
+        if (conversationId.isBlank()) return@withContext false
+        val acceptedRows = request(
+            "/rest/v1/contact_requests?select=requester_id,recipient_id&status=eq.accepted&or=(requester_id.eq.${current.id},recipient_id.eq.${current.id})"
+        )?.optJSONArray("data") ?: return@withContext false
+        val approvedIds = linkedSetOf<String>()
+        for (i in 0 until acceptedRows.length()) {
+            val row = acceptedRows.getJSONObject(i)
+            val requester = row.optString("requester_id")
+            val recipient = row.optString("recipient_id")
+            if (requester == current.id && recipient.isNotBlank()) approvedIds.add(recipient)
+            if (recipient == current.id && requester.isNotBlank()) approvedIds.add(requester)
+        }
+        approvedIds.remove(current.id)
+        if (approvedIds.isEmpty()) return@withContext false
+        val members = request(
+            "/rest/v1/conversation_members?select=user_id&conversation_id=eq.$conversationId"
+        )?.optJSONArray("data") ?: return@withContext false
+        val memberIds = (0 until members.length()).mapNotNull { members.optJSONObject(it)?.optString("user_id") }
+            .filter { it.isNotBlank() }.toSet()
+        current.id in memberIds && memberIds.size >= 2 && (memberIds - current.id).all { it in approvedIds }
     }
 
     suspend fun loadFamilyMembers(): List<CajumaProfile> = withContext(Dispatchers.IO) {
@@ -414,19 +478,21 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     suspend fun findUsersByPhoneOrEmail(identifiers: List<String>): List<CajumaDirectoryMatch> = withContext(Dispatchers.IO) {
         val safeIdentifiers = identifiers.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         if (safeIdentifiers.isEmpty()) return@withContext emptyList()
-        if (safeIdentifiers.size > 250) throw IOException("La agenda contiene demasiados identificadores para una sola consulta.")
-        val rows = request("/rest/v1/rpc/match_cajuma_contacts_private", "POST",
-            JSONObject().put("p_identifiers", JSONArray(safeIdentifiers)).toString())?.optJSONArray("data") ?: JSONArray()
         val found = mutableListOf<CajumaDirectoryMatch>()
-        for (i in 0 until rows.length()) {
-            val row = rows.getJSONObject(i)
-            val id = row.optString("id")
-            val matchedIdentifier = row.optString("matched_identifier")
-            if (id.isNotBlank() && matchedIdentifier.isNotBlank()) found.add(CajumaDirectoryMatch(
-                CajumaProfile(id, row.optString("username"),
-                    row.optString("display_name").ifBlank { row.optString("username") }, signedAvatarUrl(row.optString("avatar_url"))),
-                matchedIdentifier
-            ))
+        // Keep each request at 200 identifiers, below the RPC hard limit of 250.
+        for (batch in safeIdentifiers.chunked(200)) {
+            val rows = request("/rest/v1/rpc/match_cajuma_contacts_private", "POST",
+                JSONObject().put("p_identifiers", JSONArray(batch)).toString())?.optJSONArray("data") ?: JSONArray()
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                val id = row.optString("id")
+                val matchedIdentifier = row.optString("matched_identifier")
+                if (id.isNotBlank() && matchedIdentifier.isNotBlank()) found.add(CajumaDirectoryMatch(
+                    CajumaProfile(id, row.optString("username"),
+                        row.optString("display_name").ifBlank { row.optString("username") }, signedAvatarUrl(row.optString("avatar_url"))),
+                    matchedIdentifier
+                ))
+            }
         }
         found.distinctBy { it.profile.id }
     }
@@ -495,6 +561,15 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val id = row.getString("id")
             val latestRows = request("/rest/v1/messages?select=body,created_at&conversation_id=eq.$id&deleted_at=is.null&order=created_at.desc&limit=1")?.optJSONArray("data") ?: JSONArray()
             val latest = latestRows.optJSONObject(0)
+            val ownMember = request("/rest/v1/conversation_members?select=last_read_at&conversation_id=eq.$id&user_id=eq.${current.id}&limit=1")
+                ?.optJSONArray("data")?.optJSONObject(0)
+            val lastReadAt = ownMember?.optString("last_read_at").orEmpty().takeUnless { it == "null" }.orEmpty()
+            val unreadQuery = buildString {
+                append("/rest/v1/messages?select=id&conversation_id=eq.$id&sender_id=neq.${current.id}&deleted_at=is.null")
+                if (lastReadAt.isNotBlank()) append("&created_at=gt.${java.net.URLEncoder.encode(lastReadAt, "UTF-8")}")
+                append("&limit=1000")
+            }
+            val unreadCount = request(unreadQuery)?.optJSONArray("data")?.length() ?: 0
             val isGroup = row.optBoolean("is_group")
             var title = row.optString("title").ifBlank { "Grupo familiar" }
             var subtitle = if (isGroup) "Grupo familiar" else ""
@@ -515,7 +590,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             }
             CajumaConversation(
                 id, title, isGroup, latest?.optString("body").orEmpty(),
-                latest?.optString("created_at").orEmpty(), avatarUrl, subtitle
+                latest?.optString("created_at").orEmpty(), avatarUrl, subtitle, unreadCount
             )
         }
     }
@@ -548,8 +623,10 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val row = rows.getJSONObject(i)
             val senderId = row.optString("sender_id")
             val createdAt = row.optString("created_at")
-            val mediaPath = row.optString("media_path")
-            val mediaUrl = if (mediaPath.isBlank()) "" else runCatching { signedMediaUrl(mediaPath) }.getOrDefault("")
+            val mediaPath = row.opt("media_path")?.toString()?.trim()
+                ?.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) }.orEmpty()
+            val mediaUrl = mediaPath.takeIf { it.isNotBlank() }
+                ?.let { path -> runCatching { signedMediaUrl(path) }.getOrDefault("") }.orEmpty()
             CajumaMessage(
                 row.getString("id"), senderId, row.optString("body"), createdAt,
                 imageUrl = mediaUrl, senderName = senderNames[senderId].orEmpty(), mediaPath = mediaPath,
@@ -585,17 +662,21 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             JSONObject().put("last_read_at", java.time.Instant.now().toString()).toString(), prefer = "return=minimal")
     }
 
-    suspend fun sendMessage(conversationId: String, body: String, replyToId: String? = null): CajumaMessage = withContext(Dispatchers.IO) {
+    suspend fun sendMessage(
+        conversationId: String, body: String, replyToId: String? = null, messageType: String = "text"
+    ): CajumaMessage = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión de nuevo.")
         val normalizedBody = body.trim()
+        if (messageType !in setOf("text", "sos")) throw IOException("Tipo de mensaje no válido.")
         val payload = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id)
-            .put("body", normalizedBody).put("content", normalizedBody)
+            .put("body", normalizedBody).put("content", normalizedBody).put("message_type", messageType)
         if (!replyToId.isNullOrBlank()) payload.put("reply_to_id", replyToId)
         val result = request("/rest/v1/messages", "POST", payload.toString(), prefer = "return=representation")
         val row = result?.optJSONArray("data")?.optJSONObject(0)
             ?: throw IOException("El mensaje se envió, pero el servidor no devolvió su confirmación.")
         CajumaMessage(row.optString("id"), current.id, row.optString("body"),
-            row.optString("created_at"), senderName = "Tú", replyToId = row.optString("reply_to_id"))
+            row.optString("created_at"), senderName = "Tú", replyToId = row.optString("reply_to_id"),
+            messageType = messageType)
     }
 
 
@@ -678,6 +759,87 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             .put("media_path", path).toString(), prefer = "return=minimal")
     }
 
+    suspend fun uploadConversationFile(context: Context, conversationId: String, uri: Uri): CajumaMessage = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri)?.lowercase()?.substringBefore(';') ?: "application/octet-stream"
+        val allowed = mime.startsWith("image/") || mime in setOf(
+            "application/pdf", "text/plain", "application/zip", "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/octet-stream"
+        )
+        if (!allowed) throw IOException("Tipo de archivo no permitido.")
+        val bytes = resolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > 25 * 1024 * 1024) throw IOException("El archivo supera el límite de 25 MB.")
+                out.write(buffer, 0, count)
+            }
+            out.toByteArray()
+        } ?: throw IOException("No se pudo leer el archivo.")
+        if (bytes.isEmpty()) throw IOException("El archivo está vacío.")
+        val rawName = (uri.lastPathSegment ?: "archivo").substringAfterLast('/').take(120)
+        val safeName = rawName.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "archivo" }
+        val path = conversationId + "/" + UUID.randomUUID() + "-" + safeName
+        val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val upload = Request.Builder().url(projectUrl.trimEnd('/') + "/storage/v1/object/cajuma-media/" + encoded)
+            .header("apikey", anonKey).header("Authorization", "Bearer " + current.accessToken)
+            .header("Content-Type", mime).header("x-upsert", "false")
+            .post(bytes.toRequestBody(mime.toMediaType())).build()
+        http.newCall(upload).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("No se pudo subir el archivo (servidor " + response.code + ").")
+        }
+        try {
+            request("/rest/v1/conversation_media", "POST",
+                JSONObject().put("conversation_id", conversationId).put("uploaded_by", current.id)
+                    .put("storage_path", path).put("media_type", "file").put("file_name", safeName)
+                    .put("mime_type", mime).put("size_bytes", bytes.size).toString(), prefer = "return=minimal")
+            val body = JSONObject().put("conversation_id", conversationId).put("sender_id", current.id)
+                .put("body", safeName).put("content", safeName).put("message_type", "file").put("media_path", path)
+            val result = request("/rest/v1/messages", "POST", body.toString(), prefer = "return=representation")
+            val row = result?.optJSONArray("data")?.optJSONObject(0)
+                ?: throw IOException("El archivo se subió, pero no se confirmó el mensaje.")
+            CajumaMessage(row.optString("id"), current.id, safeName, row.optString("created_at"),
+                senderName = "Tú", mediaPath = path, messageType = "file")
+        } catch (e: Exception) {
+            runCatching { request("/storage/v1/object/cajuma-media/" + encoded, "DELETE") }
+            throw e
+        }
+    }
+
+    suspend fun createMediaDownloadUrl(path: String): String = withContext(Dispatchers.IO) { signedMediaUrl(path) }
+
+    suspend fun clearConversationForEveryone(conversationId: String): Int = withContext(Dispatchers.IO) {
+        val result = request("/rest/v1/rpc/cajuma_clear_conversation", "POST",
+            JSONObject().put("p_conversation_id", conversationId).toString())
+        result?.optInt("data", result.optInt("result", 0)) ?: 0
+    }
+
+    suspend fun setPresence(status: String) = withContext(Dispatchers.IO) {
+        if (status !in setOf("online", "away", "offline")) throw IOException("Estado de presencia no válido.")
+        request("/rest/v1/rpc/cajuma_set_presence", "POST", JSONObject().put("p_status", status).toString())
+    }
+
+    suspend fun blockContact(userId: String) = withContext(Dispatchers.IO) {
+        request("/rest/v1/rpc/cajuma_block_contact", "POST", JSONObject().put("p_user_id", userId).toString())
+    }
+
+    suspend fun unblockContact(userId: String) = withContext(Dispatchers.IO) {
+        request("/rest/v1/rpc/cajuma_unblock_contact", "POST", JSONObject().put("p_user_id", userId).toString())
+    }
+
+    suspend fun loadBlockedContacts(): Set<String> = withContext(Dispatchers.IO) {
+        val rows = request("/rest/v1/cajuma_contact_blocks?select=blocked_id")?.optJSONArray("data") ?: JSONArray()
+        (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optString("blocked_id")?.takeIf(String::isNotBlank) }.toSet()
+    }
+
     private fun signedAvatarUrl(rawPath: String): String {
         if (rawPath.isBlank()) return ""
         val path = if (rawPath.contains("/cajuma-avatars/")) rawPath.substringAfter("/cajuma-avatars/").substringBefore("?") else rawPath
@@ -690,7 +852,11 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     private fun signedMediaUrl(path: String): String {
-        val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val safePath = path.trim()
+        if (safePath.isBlank() || safePath.equals("null", ignoreCase = true)) {
+            throw IOException("La ruta del archivo multimedia no es válida.")
+        }
+        val encoded = safePath.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
         val signed = request("/storage/v1/object/sign/cajuma-media/$encoded", "POST",
             JSONObject().put("expiresIn", 3600).toString())?.optString("signedURL").orEmpty()
         if (signed.isBlank()) throw IOException("No se pudo generar el enlace de la foto.")
@@ -737,8 +903,10 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val row = rows.getJSONObject(i)
             val uid = row.getString("user_id")
             val profile = request("/rest/v1/profiles?select=display_name,username&id=eq.$uid&limit=1")?.optJSONArray("data")?.optJSONObject(0)
-            val path = row.optString("media_path")
-            val imageUrl = if (path.isBlank()) "" else runCatching { signedMediaUrl(path) }.getOrDefault("")
+            val path = row.opt("media_path")?.toString()?.trim()
+                ?.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) }.orEmpty()
+            val imageUrl = path.takeIf { it.isNotBlank() }
+                ?.let { media -> runCatching { signedMediaUrl(media) }.getOrDefault("") }.orEmpty()
             CajumaStory(row.getString("id"), uid, profile?.optString("display_name").orEmpty().ifBlank { profile?.optString("username").orEmpty() },
                 row.optString("story_type"), row.optString("body"), row.optInt("background_index"),
                 imageUrl, row.optString("created_at"))
