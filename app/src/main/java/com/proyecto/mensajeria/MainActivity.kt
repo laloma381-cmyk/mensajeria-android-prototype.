@@ -386,6 +386,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     val chatListState = rememberLazyListState()
     var messageToDelete by remember { mutableStateOf<CajumaMessage?>(null) }
+    var messageToForward by remember { mutableStateOf<CajumaMessage?>(null) }
     var fullImageUrl by remember { mutableStateOf<String?>(null) }
     var registerMode by remember { mutableStateOf(false) }
     var showNewChat by remember { mutableStateOf(false) }
@@ -1799,6 +1800,24 @@ busy = busy,
                                             DropdownMenuItem(text = { Text(emoji, fontSize = 20.sp) },
                                                 onClick = { messageReactions[msg.id] = emoji; reactionMessage = null })
                                         }
+                                        DropdownMenuItem(text = { Text("Responder") }, onClick = {
+                                            replyToMessage = msg
+                                            reactionMessage = null
+                                        })
+                                        DropdownMenuItem(text = { Text("Copiar mensaje") }, onClick = {
+                                            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                                            clipboard?.setPrimaryClip(ClipData.newPlainText("Mensaje CAJUMA", msg.body))
+                                            notice = "Mensaje copiado."
+                                            reactionMessage = null
+                                        })
+                                        DropdownMenuItem(text = { Text("Reenviar") }, onClick = {
+                                            messageToForward = msg
+                                            reactionMessage = null
+                                        })
+                                        if (mine) DropdownMenuItem(text = { Text("Eliminar mensaje") }, onClick = {
+                                            messageToDelete = msg
+                                            reactionMessage = null
+                                        })
                                     }
                                 }
                             }
@@ -2165,6 +2184,32 @@ busy = busy,
             }
         }
     }
+    messageToForward?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { messageToForward = null },
+            title = { Text("Reenviar mensaje") },
+            text = {
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    val targets = conversations.filter { it.id != selected?.id }
+                    if (targets.isEmpty()) Text("No hay otra conversación disponible.")
+                    targets.forEach { target ->
+                        TextButton(onClick = {
+                            messageToForward = null
+                            runTask {
+                                api.sendMessage(target.id, msg.body)
+                                val refreshed = api.loadConversations()
+                                conversations.clear()
+                                conversations.addAll(refreshed)
+                                notice = "Mensaje reenviado a ${target.title}."
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(target.title) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { messageToForward = null }) { Text("Cancelar") } }
+        )
+    }
+
     messageToDelete?.let { msg ->
         AlertDialog(onDismissRequest = { messageToDelete = null }, title = { Text("Eliminar mensaje") },
             text = { Text("Se eliminará este mensaje de la conversación.") },
