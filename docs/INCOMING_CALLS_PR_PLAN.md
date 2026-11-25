@@ -8,7 +8,7 @@ PR dedicada al flujo entrante sin Lobby. No modificar `CajumaLoginScreen`, Gradl
 
 - La tabla real usa `public.calls.call_status` (no `status`) y `public.call_participants.participant_status`.
 - Estados de llamadas previos: `ringing`, `active`, `ended`, `missed`, `cancelled`.
-- La migración `20261125023000_cajuma_incoming_calls_participant_rls.sql` amplía el CHECK con `accepted` y `rejected`, conserva los estados previos y limita las lecturas de llamadas a creador/participantes invitados.
+- La migración `20261125012840_cajuma_incoming_calls_participant_rls.sql` amplía el CHECK con `accepted` y `rejected`, conserva los estados previos y limita las lecturas de llamadas a creador/participantes invitados.
 - Las filas de `call_participants` quedan visibles únicamente para el usuario invitado correspondiente; solo el creador puede invitar miembros reales de la conversación. Las actualizaciones de participante quedan restringidas a su propio usuario.
 - La migración se probó en una transacción `BEGIN/ROLLBACK` antes de aplicarse en producción al proyecto CAJUMA COMUNICACIÓN (`cxdfejzmeqrjhzupdhdb`).
 
