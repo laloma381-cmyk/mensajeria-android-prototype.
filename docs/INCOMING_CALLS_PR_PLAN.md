@@ -2,43 +2,40 @@
 
 ## Alcance de esta PR
 
-Esta PR queda dedicada exclusivamente al flujo de llamadas entrantes. No cambia `CajumaLoginScreen`, Gradle ni la identidad de firma Android (keystore, alias, contraseñas o huella).
+PR dedicada al flujo entrante sin Lobby. No modificar `CajumaLoginScreen`, Gradle ni la identidad permanente de firma Android (keystore, alias, contraseñas o huella).
 
-## Estado inicial auditado
+## Estado y esquema verificado
 
-- La app inicia llamadas salientes directamente con Jitsi mediante `launchCajumaCall()`.
-- El manifiesto declara `POST_NOTIFICATIONS` y el servicio de Realtime en primer plano.
-- El listener actual recibe cambios de `messages` y `cajuma_presence`; no existe todavía un contrato de señalización de llamadas entrantes ni una actividad de llamada entrante.
-- El listener Realtime mantenido por un servicio foreground no garantiza entrega tras cierre forzado del proceso, detención del servicio por el sistema o restricciones del fabricante.
-- No se encontró configuración de Firebase Messaging en el módulo Android. Por tanto, no se debe afirmar que FCM está operativo ni prometer recepción push con proceso muerto hasta integrar y probar credenciales/configuración FCM.
+- La tabla real usa `public.calls.call_status` (no `status`) y `public.call_participants.participant_status`.
+- Estados de llamadas previos: `ringing`, `active`, `ended`, `missed`, `cancelled`.
+- La migración `20261125023000_cajuma_incoming_calls_participant_rls.sql` amplía el CHECK con `accepted` y `rejected`, conserva los estados previos y limita las lecturas de llamadas a creador/participantes invitados.
+- Las filas de `call_participants` quedan visibles únicamente para el usuario invitado correspondiente; solo el creador puede invitar miembros reales de la conversación. Las actualizaciones de participante quedan restringidas a su propio usuario.
+- La migración se probó en una transacción `BEGIN/ROLLBACK` antes de aplicarse en producción al proyecto CAJUMA COMUNICACIÓN (`cxdfejzmeqrjhzupdhdb`).
 
-## Implementación requerida
+## Android: implementación pendiente
 
-1. Definir señalización autenticada de llamadas (invitación, respuesta, rechazo, cancelación y expiración), con RLS que limite cada evento a los participantes de la conversación.
-2. Suscribir Realtime a las invitaciones dirigidas al usuario autenticado y validar destinatario, estado y caducidad antes de mostrar UI.
-3. Crear canal de llamada entrante con `IMPORTANCE_HIGH`, sonido/vibración y permiso `POST_NOTIFICATIONS`; respetar el canal y los ajustes de sonido del usuario.
-4. Crear una actividad entrante dedicada, con `showWhenLocked`, `turnScreenOn` y `fullScreenIntent` solo donde Android y los permisos lo permitan. La notificación debe abrir esta actividad directamente, nunca el Lobby ni una pantalla intermedia.
-5. Implementar acciones idempotentes de aceptar/rechazar y transiciones de cancelación/expiración/llamada perdida. Cancelar la notificación y detener el tono inmediatamente en todos los terminales.
-6. Al aceptar, abrir Jitsi en la sala asociada a la invitación validada; evitar generar un identificador de sala a partir de datos no confiables.
-7. Añadir pruebas unitarias de transiciones/duplicados y pruebas manuales con dos dispositivos en primer plano, segundo plano, pantalla bloqueada y proceso terminado.
+La auditoría inicial encontró que el servicio foreground actual escucha mensajes/presencia, no invitaciones de llamada, y que no hay configuración Firebase Messaging. Por tanto, todavía no existe entrega fiable con proceso cerrado ni pantalla entrante implementada.
 
-## Condiciones de plataforma
+Implementar y verificar:
+1. Suscripción Realtime autenticada a INSERT/UPDATE de `public.calls` y filtrado por participación explícita del usuario.
+2. Canal `IMPORTANCE_HIGH`, sonido de tono mediante `AudioAttributes.USAGE_NOTIFICATION_RINGTONE` y vibración; permiso runtime `POST_NOTIFICATIONS`.
+3. Notificación `CATEGORY_CALL` con `fullScreenIntent` solo cuando Android lo autorice y fallback heads-up.
+4. Activity directa con `showWhenLocked` y `turnScreenOn`, mostrando perfil del llamante y botones Aceptar/Rechazar, sin Lobby.
+5. Acciones idempotentes, timeout de 40 s, cierre/cancelación remota y detención inmediata de tono/vibración; al aceptar, abrir la sala Jitsi existente validada.
+6. Pruebas unitarias, Release y `apksigner`; pruebas manuales en dos teléfonos (primer plano, segundo plano y bloqueo).
 
-- Android 13+ requiere permiso runtime para publicar notificaciones.
-- Android limita el uso de full-screen intents y puede exigir acceso especial; la app debe degradar a notificación heads-up/actividad al tocarla cuando no esté autorizado.
-- Ninguna solución basada solo en un socket dentro del proceso garantiza entrega con la app forzada a detenerse. Para esa cobertura se necesita FCM correctamente configurado y probado (incluidas las restricciones de Android/OEM).
-- No reproducir audio de llamada desde un servicio o notificación sin una invitación válida y vigente.
+## FCM futuro (no configurado ni operativo)
 
-## Criterios de aceptación
+Para recibir llamadas cuando Android haya terminado el proceso se necesitaría:
+- `app/google-services.json` descargado desde el proyecto Firebase Android cuya package name coincida exactamente con `applicationId`.
+- Firebase Cloud Messaging habilitado en ese proyecto.
+- Una credencial de servidor FCM HTTP v1 (cuenta de servicio/ADC o credencial equivalente gestionada en backend), guardada exclusivamente como secreto del backend/Edge Function; nunca incluir una clave de servidor en el APK ni en Git.
+- Registro y renovación del token FCM por usuario/dispositivo y una Edge Function autenticada que envíe el data message. Debe probarse entrega real en dispositivos; la mera presencia del JSON no demuestra FCM operativo.
 
-- La invitación válida abre directamente la UI de llamada entrante, sin Lobby.
-- Aceptar, rechazar, cancelar y expirar son operaciones idempotentes y coherentes entre dispositivos.
-- La llamada perdida se registra una sola vez.
-- El tono se detiene inmediatamente al aceptar, rechazar, cancelar o expirar.
-- Las notificaciones respetan permisos y restricciones del sistema.
-- Pruebas Release + verificación de firma permanente en CI.
-- Verificación explícita de que `CajumaLoginScreen` y la configuración/identidad de firma permanecen sin cambios.
+## Restricciones de plataforma
+
+Android 13+ requiere permiso de notificaciones. Android 14+ limita el uso de full-screen intents y puede exigir autorización especial. Un listener WebSocket foreground no garantiza entrega tras force-stop; FCM tampoco puede ejecutarse si el usuario fuerza la detención de la app hasta volver a abrirla.
 
 ## Estado
 
-Documento de alcance y auditoría inicial. La funcionalidad no se considera implementada hasta que el código, las migraciones, las pruebas de dos dispositivos y CI estén completos.
+La migración SQL está aplicada y el contrato de estados/RLS queda ampliado. La parte Android, el APK Release, la firma y las pruebas en dos dispositivos siguen pendientes; no marcar esta PR como Ready ni afirmar que las llamadas entrantes funcionan hasta completar esos puntos.
