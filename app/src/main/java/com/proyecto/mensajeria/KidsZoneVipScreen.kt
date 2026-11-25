@@ -22,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -107,6 +110,7 @@ private fun CajumaDrawingBoard() {
     var width by remember { mutableFloatStateOf(8f) }
     var eraser by remember { mutableStateOf(false) }
     var template by remember { mutableStateOf("Libre") }
+    var drawingSize by remember { mutableStateOf(IntSize.Zero) }
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             colors.forEach { swatch ->
@@ -126,6 +130,7 @@ private fun CajumaDrawingBoard() {
         }
         Canvas(
             Modifier.fillMaxWidth().weight(1f).background(Color.White, RoundedCornerShape(18.dp))
+                .onSizeChanged { drawingSize = it }
                 .pointerInput(color, width, eraser) {
                     detectDragGestures(
                         onDragStart = { point -> strokes.add(CajumaInkStroke(listOf(point), if (eraser) Color.White else color, if (eraser) 28f else width)) },
@@ -155,18 +160,22 @@ private fun CajumaDrawingBoard() {
                     val bitmap = Bitmap.createBitmap(900, 1100, Bitmap.Config.ARGB_8888)
                     val canvas = android.graphics.Canvas(bitmap)
                     canvas.drawColor(android.graphics.Color.WHITE)
-                    val scaleX = 900f / 900f
+                    if (drawingSize.width > 0 && drawingSize.height > 0) {
+                        canvas.save()
+                        canvas.scale(900f / drawingSize.width, 1100f / drawingSize.height)
+                    }
                     strokes.forEach { stroke ->
                         val path = Path()
                         stroke.points.forEachIndexed { i, p -> if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
                         canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = stroke.color.value.toLong().toInt()
+                            color = stroke.color.toArgb()
                             strokeWidth = stroke.width
                             style = Paint.Style.STROKE
                             strokeCap = Paint.Cap.ROUND
                             strokeJoin = Paint.Join.ROUND
                         })
                     }
+                    if (drawingSize.width > 0 && drawingSize.height > 0) canvas.restore()
                     val values = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, "CAJUMA_Dibujo_${System.currentTimeMillis()}.png"); put(MediaStore.Images.Media.MIME_TYPE, "image/png") }
                     val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
                     context.contentResolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
