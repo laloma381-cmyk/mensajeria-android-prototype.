@@ -1623,6 +1623,9 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 galleryImages = galleryImages,
                 familyMembers = familyMembers,
                 currentProfile = currentProfile,
+                isSuperAdmin = ownerAdminAvailable,
+                adminMode = showAdminPanel,
+                onToggleAdminMode = { if (ownerAdminAvailable) showAdminPanel = !showAdminPanel },
                 cajumaMode = cajumaMode,
                 isDarkTheme = isDarkTheme,
                 likedMemoryIds = likedMemoryIds,
@@ -2839,6 +2842,9 @@ private fun CajumaHomeScreen(
     galleryImages: List<CajumaMedia>,
     familyMembers: List<CajumaProfile>,
     currentProfile: CajumaProfile?,
+    isSuperAdmin: Boolean,
+    adminMode: Boolean,
+    onToggleAdminMode: () -> Unit,
     directoryResults: List<CajumaProfile>,
     matchedDeviceContacts: List<CajumaMatchedDeviceContact>,
     unmatchedDeviceContacts: List<CajumaDeviceContact>,
@@ -2925,6 +2931,11 @@ private fun CajumaHomeScreen(
                     Text("Conectados siempre ❤️", color = Color.White.copy(alpha = .88f), fontSize = 9.sp)
                 } },
                 actions = {
+                    if (isSuperAdmin) {
+                        TextButton(onClick = onToggleAdminMode) {
+                            Text(if (adminMode) "Modo Usuario" else "Modo Administrador", color = Color(0xFF9FFFE0), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     TextButton(onClick = onSwitchMode) {
                         Text(if (cajumaMode == "infantil") "Modo adulto" else "Modo infantil", color = Color.White, fontSize = 11.sp)
                     }
