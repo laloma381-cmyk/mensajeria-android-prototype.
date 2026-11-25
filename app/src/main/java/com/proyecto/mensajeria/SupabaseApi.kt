@@ -822,6 +822,47 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         result?.optInt("data", result.optInt("result", 0)) ?: 0
     }
 
+    suspend fun loadChatPresence(conversationId: String): String = withContext(Dispatchers.IO) {
+        val current = user ?: return@withContext "Desconectado"
+        if (conversationId.isBlank()) return@withContext "Desconectado"
+        val members = request(
+            "/rest/v1/conversation_members?select=user_id&conversation_id=eq.$conversationId&user_id=neq.${current.id}"
+        )?.optJSONArray("data") ?: JSONArray()
+        val peerIds = (0 until members.length()).mapNotNull {
+            members.optJSONObject(it)?.optString("user_id")?.takeIf(String::isNotBlank)
+        }.distinct()
+        if (peerIds.isEmpty()) return@withContext "Desconectado"
+        val ids = peerIds.joinToString(",")
+        val rows = request(
+            "/rest/v1/cajuma_presence?select=user_id,status,expires_at,typing_conversation_id,typing_until&user_id=in.($ids)"
+        )?.optJSONArray("data") ?: JSONArray()
+        val now = java.time.Instant.now()
+        var online = false
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val expiry = runCatching { java.time.Instant.parse(row.optString("expires_at")) }.getOrNull()
+            val typingUntil = runCatching { java.time.Instant.parse(row.optString("typing_until")) }.getOrNull()
+            val isTypingHere = row.optString("typing_conversation_id") == conversationId &&
+                typingUntil != null && typingUntil.isAfter(now)
+            if (isTypingHere) return@withContext "Escribiendo…"
+            if (row.optString("status") == "online" && expiry != null && expiry.isAfter(now)) online = true
+        }
+        if (online) "En línea" else "Desconectado"
+    }
+
+    suspend fun setTyping(conversationId: String, typing: Boolean) = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión de nuevo.")
+        if (conversationId.isBlank()) return@withContext
+        if (typing) setPresence("online")
+        val payload = if (typing) JSONObject()
+            .put("typing_conversation_id", conversationId)
+            .put("typing_until", java.time.Instant.now().plusSeconds(6).toString())
+        else JSONObject()
+            .put("typing_conversation_id", JSONObject.NULL)
+            .put("typing_until", JSONObject.NULL)
+        request("/rest/v1/cajuma_presence?user_id=eq.${current.id}", "PATCH", payload.toString(), prefer = "return=minimal")
+    }
+
     suspend fun setPresence(status: String) = withContext(Dispatchers.IO) {
         if (status !in setOf("online", "away", "offline")) throw IOException("Estado de presencia no válido.")
         request("/rest/v1/rpc/cajuma_set_presence", "POST", JSONObject().put("p_status", status).toString())
