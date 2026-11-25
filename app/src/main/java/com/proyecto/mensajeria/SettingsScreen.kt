@@ -10,6 +10,7 @@ import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -121,6 +122,8 @@ fun CajumaSettingsScreen(
     var showBlockedContacts by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { runCatching { blockedContactIds = api.loadBlockedContacts() } }
+
+    BackHandler(enabled = true) { onBack() }
 
     fun syncPreferences() {
         val values = JSONObject()
@@ -458,10 +461,18 @@ fun CajumaSettingsScreen(
         confirmButton = { TextButton(onClick = { showHelpDialog = false }) { Text("Cerrar") } }
     )
 
-    LaunchedEffect(parentVerificationSucceeded) {
-        if (parentVerificationSucceeded) {
-            showAdultModeAuth = false
-            adultModePassword = ""
+    LaunchedEffect(parentVerificationMessage) {
+        when {
+            parentVerificationMessage.startsWith("Contraseña de adulto verificada") -> {
+                childModeEnabled = false
+                showAdultModeAuth = false
+                adultModePassword = ""
+            }
+            parentVerificationMessage.startsWith("Verificación parental correcta. Modo Infantil activado") -> {
+                childModeEnabled = true
+                showAdultModeAuth = false
+                adultModePassword = ""
+            }
         }
     }
     if (showAdultModeAuth) AlertDialog(
