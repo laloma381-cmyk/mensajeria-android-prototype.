@@ -162,6 +162,12 @@ private data class CajumaDeviceContact(val contactId: String, val name: String, 
 private data class CajumaMatchedDeviceContact(val contact: CajumaDeviceContact, val profile: CajumaProfile, val matchedIdentifier: String)
 private data class MutableCajumaDeviceContact(var name: String = "Contacto", val phones: MutableSet<String> = linkedSetOf(), val emails: MutableSet<String> = linkedSetOf())
 
+private fun isCajumaDialablePhone(raw: String): Boolean {
+    val value = raw.trim()
+    return value.isNotBlank() && !value.startsWith("*") && !value.startsWith("#") &&
+        value.count { it.isDigit() } >= 6
+}
+
 private fun loadCajumaPhoneContacts(context: android.content.Context): List<CajumaDeviceContact> {
     val results = linkedMapOf<String, MutableCajumaDeviceContact>()
     runCatching {
@@ -522,7 +528,11 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     suspend fun refreshPhoneContacts() {
         isSyncingContacts = true
         try {
-            val loaded = withContext(Dispatchers.IO) { loadCajumaPhoneContacts(context) }
+            val loaded = withContext(Dispatchers.IO) {
+                loadCajumaPhoneContacts(context).map { contact ->
+                    contact.copy(phones = contact.phones.filter(::isCajumaDialablePhone))
+                }.filter { it.phones.isNotEmpty() || it.emails.isNotEmpty() }
+            }
             val identifiers = loaded.flatMap { contact ->
                 contact.phones.mapNotNull { raw -> runCatching { normalizeCajumaPhone(raw) }.getOrNull() } +
                     contact.emails.map { it.trim().lowercase() }.filter { it.contains("@") }
@@ -1547,6 +1557,14 @@ busy = busy,
                     } else showContactsPermissionRationale = true
                 },
                 onInviteDeviceContact = { inviteCajumaContact(it) },
+                onCopyDeviceContactInvitation = { contact ->
+                    val configuredUrl = context.getString(R.string.cajuma_download_url).trim()
+                    val suffix = if (configuredUrl.isNotBlank()) "\nDescarga CAJUMA: $configuredUrl" else ""
+                    val text = "Hola \${contact.name}, te invito a unirte a CAJUMA, la aplicación de comunicación familiar. Podrás encontrarme por mi teléfono, correo o @usuario.$suffix"
+                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("Invitación a CAJUMA", text))
+                    notice = "Invitación copiada. Ya puedes pegarla en un mensaje."
+                },
                 selectedTab = homeTab,
                 onTabSelected = { homeTab = it },
                 onOpenSettings = { openProtectedSettings() },
@@ -2257,7 +2275,7 @@ busy = busy,
                     if (showPhoneContacts) {
                         Text("Ya están en CAJUMA", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                         if (matchedPhoneContacts.isEmpty()) Text("Todavía no hay coincidencias.", color = Color(0xFF718187), fontSize = 12.sp)
-                        matchedPhoneContacts.take(20).forEach { match ->
+                        matchedPhoneContacts.forEach { match ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(match.contact.name, color = Color(0xFF172B32), fontSize = 13.sp)
@@ -2274,7 +2292,7 @@ busy = busy,
                         }
                         Text("Invitar a CAJUMA", color = Color(0xFF145E6E), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                         if (unmatchedPhoneContacts.isEmpty()) Text("No hay contactos pendientes de invitación.", color = Color(0xFF718187), fontSize = 12.sp)
-                        unmatchedPhoneContacts.take(20).forEach { contact ->
+                        unmatchedPhoneContacts.forEach { contact ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(contact.name, color = Color(0xFF172B32), fontSize = 13.sp)
@@ -2638,6 +2656,7 @@ private fun CajumaHomeScreen(
     onSendContactRequest: (CajumaProfile) -> Unit,
     onSyncDeviceContacts: () -> Unit,
     onInviteDeviceContact: (CajumaDeviceContact) -> Unit,
+    onCopyDeviceContactInvitation: (CajumaDeviceContact) -> Unit,
     cajumaMode: String,
     isDarkTheme: Boolean,
     likedMemoryIds: Set<String>,
@@ -3059,7 +3078,7 @@ private fun CajumaHomeScreen(
                     }
                     if (matchedDeviceContacts.isNotEmpty()) {
                         Text("Ya están en CAJUMA", color = teal, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
-                        matchedDeviceContacts.take(8).forEach { match ->
+                        matchedDeviceContacts.forEach { match ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(match.contact.name, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -3075,13 +3094,14 @@ private fun CajumaHomeScreen(
                     }
                     if (unmatchedDeviceContacts.isNotEmpty()) {
                         Text("Invitar a CAJUMA", color = teal, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
-                        unmatchedDeviceContacts.take(8).forEach { contact ->
+                        unmatchedDeviceContacts.forEach { contact ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(contact.name, color = ink, fontSize = 13.sp)
                                     Text(contact.phones.firstOrNull() ?: contact.emails.firstOrNull().orEmpty(), color = muted, fontSize = 10.sp, maxLines = 1)
                                 }
                                 TextButton(onClick = { onInviteDeviceContact(contact) }) { Text("Invitar") }
+                                TextButton(onClick = { onCopyDeviceContactInvitation(contact) }) { Text("Copiar invitación") }
                             }
                         }
                     }
