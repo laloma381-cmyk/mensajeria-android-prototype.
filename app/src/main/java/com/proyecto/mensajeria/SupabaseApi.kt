@@ -882,8 +882,13 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     private fun signedAvatarUrl(rawPath: String): String {
-        if (rawPath.isBlank()) return ""
-        val path = if (rawPath.contains("/cajuma-avatars/")) rawPath.substringAfter("/cajuma-avatars/").substringBefore("?") else rawPath
+        val cleanRawPath = rawPath.split('?')[0].trim()
+        if (cleanRawPath.isBlank()) return ""
+        val path = if (cleanRawPath.contains("/cajuma-avatars/")) {
+            cleanRawPath.substringAfter("/cajuma-avatars/")
+        } else {
+            cleanRawPath
+        }
         if (path.startsWith("http://") || path.startsWith("https://")) return ""
         val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
         val signed = request("/storage/v1/object/sign/cajuma-avatars/$encoded", "POST",
