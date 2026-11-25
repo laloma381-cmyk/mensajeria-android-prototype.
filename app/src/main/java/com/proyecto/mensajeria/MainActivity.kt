@@ -2908,10 +2908,10 @@ private fun CajumaHomeScreen(
     var showGlobalAnnouncement by remember { mutableStateOf(false) }
     LaunchedEffect(api.user?.id) {
         val latest = runCatching { api.loadLatestGlobalAnnouncement() }.getOrNull()
-        if (latest != null && pinnedPrefs.getString("last_global_announcement_id", "") != latest.id) {
+        if (latest != null && pinnedPrefs.getString("last_global_announcement_id_${api.user?.id.orEmpty()}", "") != latest.id) {
             globalAnnouncement = latest
             showGlobalAnnouncement = true
-            pinnedPrefs.edit().putString("last_global_announcement_id", latest.id).apply()
+            pinnedPrefs.edit().putString("last_global_announcement_id_${api.user?.id.orEmpty()}", latest.id).apply()
         }
     }
     if (showGlobalAnnouncement && globalAnnouncement != null) {
