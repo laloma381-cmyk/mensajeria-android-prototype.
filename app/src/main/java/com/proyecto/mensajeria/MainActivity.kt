@@ -503,16 +503,17 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 val verifiedSession = api.user ?: throw IllegalStateException("No se pudo verificar la cuenta adulta.")
                 if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
                 session = verifiedSession
-                cajumaMode = "adulto"
-                childRestMode = false
-                manualRestOverrideActive = false
-                manualRestOverrideEnabled = false
-                cajumaPrefs.edit()
+                val adultModeSaved = cajumaPrefs.edit()
                     .putString("cajuma_mode", "adulto")
                     .putBoolean("child_rest_mode", false)
                     .putBoolean("child_rest_manual_override_active", false)
                     .putBoolean("child_rest_manual_override_enabled", false)
-                    .apply()
+                    .commit()
+                if (!adultModeSaved) throw IllegalStateException("No se pudo guardar el Modo Adulto en este dispositivo.")
+                cajumaMode = "adulto"
+                childRestMode = false
+                manualRestOverrideActive = false
+                manualRestOverrideEnabled = false
                 childChatAuthorized = true
                 scope.launch {
                     runCatching { api.loadMyProfile() }
@@ -1013,6 +1014,21 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         } else {
             currentProfile = null
             conversations.clear()
+        }
+    }
+
+    // El estado de descanso solo puede existir dentro del Perfil Infantil.
+    // Limpia cualquier valor antiguo al entrar o permanecer en Modo Adulto.
+    LaunchedEffect(cajumaMode) {
+        if (cajumaMode != "infantil") {
+            childRestMode = false
+            manualRestOverrideActive = false
+            manualRestOverrideEnabled = false
+            cajumaPrefs.edit()
+                .putBoolean("child_rest_mode", false)
+                .putBoolean("child_rest_manual_override_active", false)
+                .putBoolean("child_rest_manual_override_enabled", false)
+                .apply()
         }
     }
 
@@ -2500,7 +2516,7 @@ busy = busy,
                     Spacer(Modifier.height(8.dp))
                     if (conversations.isEmpty()) Text("Primero necesitas crear una conversación.", color = Muted)
                     else LazyColumn {
-                        items(conversations, key = { it.id }) { chat ->
+                        itemsIndexed(conversations.distinctBy { it.id.trim() }, key = { index, chat -> "call-chat-${chat.id.trim()}-$index" }) { _, chat ->
                             TextButton(onClick = {
                                 val uri = pendingMemoryUri
                                 showMemoryDestination = false
@@ -2989,7 +3005,7 @@ private fun CajumaHomeScreen(
     LaunchedEffect(notice) { if (notice.isNotBlank()) snackbar.showSnackbar(notice) }
 
     val visibleChats = conversations
-        .distinctBy { chat -> chat.id }
+        .distinctBy { chat -> chat.id.trim() }
         .filter { chat ->
             (searchText.isBlank() || chat.title.contains(searchText, true)) &&
                 when (filter) {
@@ -3145,7 +3161,7 @@ private fun CajumaHomeScreen(
                                 Text(media.ownerName.ifBlank { media.fileName.substringBefore("-") }, color = ink, fontSize = 11.sp, maxLines = 1)
                             }
                         }
-                        if (galleryImages.isEmpty()) itemsIndexed(conversations.distinctBy { it.id }.take(8), key = { index, chat -> "chat-story-${chat.id}-$index" }) { _, chat ->
+                        if (galleryImages.isEmpty()) itemsIndexed(conversations.distinctBy { it.id.trim() }.take(8), key = { index, chat -> "chat-story-${chat.id.trim()}-$index" }) { _, chat ->
                             Column(Modifier.width(96.dp).clickable { onOpenChat(chat.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B3548)), contentAlignment = Alignment.Center) {
                                     Text(chat.title.take(1).uppercase(), color = teal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -3198,7 +3214,7 @@ private fun CajumaHomeScreen(
                             }, color = muted)
                         }
                     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 5.dp)) {
-                        items(visibleChats, key = { it.id }) { chat ->
+                        itemsIndexed(visibleChats, key = { index, chat -> "conversation-${chat.id.trim()}-$index" }) { _, chat ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize().shadow(2.dp, RoundedCornerShape(18.dp))
                                 .background(panel, RoundedCornerShape(18.dp))
                                 .combinedClickable(
