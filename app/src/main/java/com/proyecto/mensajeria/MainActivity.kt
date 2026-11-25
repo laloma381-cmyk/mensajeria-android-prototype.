@@ -1785,6 +1785,17 @@ busy = busy,
                                             modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 300.dp)
                                                 .clip(RoundedCornerShape(12.dp)).clickable { fullImageUrl = msg.imageUrl })
                                     }
+                                    if (!msg.replyToId.isNullOrBlank()) {
+                                        val quotedBody = messages.firstOrNull { it.id == msg.replyToId }?.body.orEmpty()
+                                        Column(
+                                            Modifier.fillMaxWidth().background(Color(0xFFEAF1F2), RoundedCornerShape(8.dp))
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("Mensaje citado", color = Color(0xFF145E6E), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(quotedBody.ifBlank { "Mensaje original no disponible" }, color = Color(0xFF475569),
+                                                fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
                                     if (msg.body.isNotBlank()) Text(msg.body, color = Color(0xFF111B21), fontSize = chatMessageFontSize)
                                     Row(Modifier.align(Alignment.End).padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(cajumaLocalMessageTime(msg.createdAt), color = Color(0xFF64748B), fontSize = 10.sp)
