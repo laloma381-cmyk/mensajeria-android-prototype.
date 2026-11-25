@@ -54,9 +54,7 @@ private class CajumaVipBillingController(
                     onMessage("Google Play: ${result.debugMessage}")
                 }
             } else {
-                purchases.orEmpty().filter { it.products.contains(CAJUMA_VIP_PRODUCT_ID) }
-                    .filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
-                    .forEach { verifyPurchase(it) }
+                processPurchases(purchases.orEmpty())
             }
         }
         .enablePendingPurchases(
@@ -71,13 +69,27 @@ private class CajumaVipBillingController(
         }
         billingClient.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
-                if (result.responseCode == BillingClient.BillingResponseCode.OK) queryProduct()
-                else onMessage("No se pudo conectar con Google Play: ${result.debugMessage}")
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    queryProduct()
+                    val purchasesParams = QueryPurchasesParams.newBuilder()
+                        .setProductType(BillingClient.ProductType.INAPP).build()
+                    billingClient.queryPurchasesAsync(purchasesParams) { purchaseResult, purchases ->
+                        if (purchaseResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                            processPurchases(purchases)
+                        }
+                    }
+                } else onMessage("No se pudo conectar con Google Play: ${result.debugMessage}")
             }
             override fun onBillingServiceDisconnected() {
                 onMessage("Conexión con Google Play interrumpida. Vuelve a intentarlo.")
             }
         })
+    }
+
+    private fun processPurchases(purchases: List<Purchase>) {
+        purchases.filter { it.products.contains(CAJUMA_VIP_PRODUCT_ID) }
+            .filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+            .forEach { verifyPurchase(it) }
     }
 
     private fun queryProduct() {
