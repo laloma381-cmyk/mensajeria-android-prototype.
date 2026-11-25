@@ -103,7 +103,8 @@ private class CajumaVipBillingController(
                 )
             ).build()
         billingClient.queryProductDetailsAsync(params) { result, details ->
-            productDetails = details.productDetailsList.firstOrNull()
+            // Billing 7.1.1 returns List<ProductDetails> in the callback.
+            productDetails = details.firstOrNull()
             onReady(result.responseCode == BillingClient.BillingResponseCode.OK && productDetails != null)
             if (productDetails == null) {
                 onMessage("El Pase VIP aún no está publicado o disponible en Google Play.")
