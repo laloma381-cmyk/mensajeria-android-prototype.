@@ -316,10 +316,11 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
 
     suspend fun loadMyProfile(): CajumaProfile? = withContext(Dispatchers.IO) {
         val current = user ?: return@withContext null
-        val rows = request("/rest/v1/profiles?select=id,username,display_name,avatar_url,email,phone,is_admin&id=eq.${current.id}&limit=1")?.optJSONArray("data") ?: JSONArray()
+        val rows = request("/rest/v1/profiles?select=id,username,display_name,avatar_url,email,phone&id=eq.${current.id}&limit=1")?.optJSONArray("data") ?: JSONArray()
         if (rows.length() == 0) return@withContext null
         val row = rows.getJSONObject(0)
         val username = row.optString("username")
+        val superAdmin = runCatching { isSuperAdmin() }.getOrDefault(false)
         CajumaProfile(
             row.optString("id", current.id),
             username,
@@ -327,7 +328,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             signedAvatarUrl(row.optString("avatar_url")),
             row.optString("email").ifBlank { current.email },
             row.optString("phone").takeUnless { it == "null" }.orEmpty(),
-            row.optBoolean("is_admin", false),
+            superAdmin,
             row.optString("display_name").isNotBlank()
         )
     }
@@ -1057,6 +1058,17 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         request("/auth/v1/user", "PUT", JSONObject().put("data", JSONObject().put("cajuma_preferences", values)).toString())
     }
 
+
+    suspend fun isSuperAdmin(): Boolean = withContext(Dispatchers.IO) {
+        val result = request("/rest/v1/rpc/is_super_admin", "POST", "{}")
+            ?: throw IOException("Supabase no pudo verificar el rol administrativo.")
+        val value = result.opt("data") ?: result.opt("result")
+        when (value) {
+            is Boolean -> value
+            is String -> value.equals("true", ignoreCase = true)
+            else -> false
+        }
+    }
 
     suspend fun adminListUsers(): List<CajumaAdminUser> = withContext(Dispatchers.IO) {
         val rows = request("/rest/v1/rpc/admin_list_users", "POST", "{}")?.optJSONArray("data") ?: JSONArray()
