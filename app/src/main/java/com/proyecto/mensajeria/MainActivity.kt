@@ -1615,6 +1615,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Cargando chat...", color = Color(0xFF718187)) }
         } else if (selected == null) {
             CajumaHomeScreen(
+                api = api,
                 conversations = conversations,
                 galleryImages = galleryImages,
                 familyMembers = familyMembers,
@@ -2851,6 +2852,7 @@ private fun KidsActionTile(title: String, symbol: String, color: Color, onClick:
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun CajumaHomeScreen(
+    api: SupabaseApi,
     conversations: List<CajumaConversation>,
     galleryImages: List<CajumaMedia>,
     familyMembers: List<CajumaProfile>,
@@ -2898,6 +2900,7 @@ private fun CajumaHomeScreen(
     var searchVisible by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
+    var showQrContactDialog by remember { mutableStateOf(false) }
     var selectedChatMenu by remember { mutableStateOf<CajumaConversation?>(null) }
     var confirmDelete by remember { mutableStateOf<CajumaConversation?>(null) }
     var storyMedia by remember { mutableStateOf<CajumaMedia?>(null) }
@@ -2927,6 +2930,16 @@ private fun CajumaHomeScreen(
         }
         .sortedWith(compareByDescending<CajumaConversation> { it.id in pinnedChatIds }.thenByDescending { it.lastMessageAt })
 
+    if (showQrContactDialog) {
+        QrContactDialog(
+            api = api,
+            profile = currentProfile,
+            isChildMode = childMode,
+            onDismiss = { showQrContactDialog = false },
+            onContactRequestCreated = onRefresh
+        )
+    }
+
     Scaffold(
         containerColor = bg,
         topBar = {
@@ -2940,6 +2953,9 @@ private fun CajumaHomeScreen(
                     Text("Conectados siempre ❤️", color = Color.White.copy(alpha = .88f), fontSize = 9.sp)
                 } },
                 actions = {
+                    TextButton(onClick = { showQrContactDialog = true }) {
+                        Text("▦ QR", color = Color.White, fontSize = 11.sp)
+                    }
                     TextButton(onClick = onSwitchMode) {
                         Text(if (cajumaMode == "infantil") "Modo adulto" else "Modo infantil", color = Color.White, fontSize = 11.sp)
                     }
