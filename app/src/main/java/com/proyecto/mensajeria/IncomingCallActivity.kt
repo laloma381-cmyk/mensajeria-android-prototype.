@@ -204,9 +204,8 @@ class IncomingCallActivity : Activity() {
         Thread {
             runCatching {
                 val session = CajumaSessionStore(applicationContext).read() ?: return@runCatching
-                val prefs = getSharedPreferences("cajuma_build_config", MODE_PRIVATE)
-                val baseUrl = prefs.getString("supabase_url", null).orEmpty()
-                val anonKey = prefs.getString("supabase_anon_key", null).orEmpty()
+                val baseUrl = BuildConfig.SUPABASE_URL
+                val anonKey = BuildConfig.SUPABASE_ANON_KEY
                 if (baseUrl.isBlank() || anonKey.isBlank() || session.accessToken.isBlank()) return@runCatching
                 val body = JSONObject().put("call_status", status).toString()
                     .toRequestBody("application/json; charset=utf-8".toMediaType())
