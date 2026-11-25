@@ -25,3 +25,13 @@ drop policy if exists cajuma_group_conversations_super_admin_delete on public.co
 create policy cajuma_group_conversations_super_admin_delete on public.conversations for delete to authenticated
   using ((select public.is_super_admin()) and coalesce(is_group, false) = true);
 grant execute on function public.is_super_admin() to authenticated;
+
+drop policy if exists cajuma_messages_super_admin_read on public.messages;
+create policy cajuma_messages_super_admin_read on public.messages for select to authenticated
+  using ((select public.is_super_admin()));
+drop policy if exists cajuma_stories_super_admin_read on public.cajuma_stories;
+create policy cajuma_stories_super_admin_read on public.cajuma_stories for select to authenticated
+  using ((select public.is_super_admin()));
+drop policy if exists cajuma_conversations_super_admin_read on public.conversations;
+create policy cajuma_conversations_super_admin_read on public.conversations for select to authenticated
+  using ((select public.is_super_admin()));
