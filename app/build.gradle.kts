@@ -23,8 +23,8 @@ val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
 
-if (releaseRequested && !hasReleaseSigning) {
-    throw GradleException("La compilación release de CAJUMA exige el keystore y los cuatro secretos de firma permanentes.")
+if (!hasReleaseSigning) {
+    throw GradleException("CAJUMA exige el keystore permanente para firmar debug y release. Configura los cuatro secretos de firma.")
 }
 if (releaseRequested && cajumaVersionCode <= 0) {
     throw GradleException("CAJUMA_VERSION_CODE debe ser un entero positivo.")
@@ -45,21 +45,20 @@ android {
     }
 
     signingConfigs {
-        if (hasReleaseSigning) {
-            create("release") {
-                storeFile = file(releaseStoreFile!!)
-                storePassword = releaseStorePassword
-                keyAlias = releaseKeyAlias
-                keyPassword = releaseKeyPassword
-            }
+        create("cajumaPermanent") {
+            storeFile = file(releaseStoreFile!!)
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
         }
     }
 
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("cajumaPermanent")
+        }
         getByName("release") {
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("cajumaPermanent")
             isMinifyEnabled = false
         }
     }
