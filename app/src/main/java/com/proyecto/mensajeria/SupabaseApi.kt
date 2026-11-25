@@ -478,19 +478,21 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     suspend fun findUsersByPhoneOrEmail(identifiers: List<String>): List<CajumaDirectoryMatch> = withContext(Dispatchers.IO) {
         val safeIdentifiers = identifiers.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         if (safeIdentifiers.isEmpty()) return@withContext emptyList()
-        if (safeIdentifiers.size > 250) throw IOException("La agenda contiene demasiados identificadores para una sola consulta.")
-        val rows = request("/rest/v1/rpc/match_cajuma_contacts_private", "POST",
-            JSONObject().put("p_identifiers", JSONArray(safeIdentifiers)).toString())?.optJSONArray("data") ?: JSONArray()
         val found = mutableListOf<CajumaDirectoryMatch>()
-        for (i in 0 until rows.length()) {
-            val row = rows.getJSONObject(i)
-            val id = row.optString("id")
-            val matchedIdentifier = row.optString("matched_identifier")
-            if (id.isNotBlank() && matchedIdentifier.isNotBlank()) found.add(CajumaDirectoryMatch(
-                CajumaProfile(id, row.optString("username"),
-                    row.optString("display_name").ifBlank { row.optString("username") }, signedAvatarUrl(row.optString("avatar_url"))),
-                matchedIdentifier
-            ))
+        // Keep each request at 200 identifiers, below the RPC hard limit of 250.
+        for (batch in safeIdentifiers.chunked(200)) {
+            val rows = request("/rest/v1/rpc/match_cajuma_contacts_private", "POST",
+                JSONObject().put("p_identifiers", JSONArray(batch)).toString())?.optJSONArray("data") ?: JSONArray()
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                val id = row.optString("id")
+                val matchedIdentifier = row.optString("matched_identifier")
+                if (id.isNotBlank() && matchedIdentifier.isNotBlank()) found.add(CajumaDirectoryMatch(
+                    CajumaProfile(id, row.optString("username"),
+                        row.optString("display_name").ifBlank { row.optString("username") }, signedAvatarUrl(row.optString("avatar_url"))),
+                    matchedIdentifier
+                ))
+            }
         }
         found.distinctBy { it.profile.id }
     }
@@ -621,8 +623,10 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val row = rows.getJSONObject(i)
             val senderId = row.optString("sender_id")
             val createdAt = row.optString("created_at")
-            val mediaPath = row.optString("media_path")
-            val mediaUrl = if (mediaPath.isBlank()) "" else runCatching { signedMediaUrl(mediaPath) }.getOrDefault("")
+            val mediaPath = row.opt("media_path")?.toString()?.trim()
+                ?.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) }.orEmpty()
+            val mediaUrl = mediaPath.takeIf { it.isNotBlank() }
+                ?.let { path -> runCatching { signedMediaUrl(path) }.getOrDefault("") }.orEmpty()
             CajumaMessage(
                 row.getString("id"), senderId, row.optString("body"), createdAt,
                 imageUrl = mediaUrl, senderName = senderNames[senderId].orEmpty(), mediaPath = mediaPath,
@@ -767,7 +771,11 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
     private fun signedMediaUrl(path: String): String {
-        val encoded = path.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        val safePath = path.trim()
+        if (safePath.isBlank() || safePath.equals("null", ignoreCase = true)) {
+            throw IOException("La ruta del archivo multimedia no es válida.")
+        }
+        val encoded = safePath.split("/").joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
         val signed = request("/storage/v1/object/sign/cajuma-media/$encoded", "POST",
             JSONObject().put("expiresIn", 3600).toString())?.optString("signedURL").orEmpty()
         if (signed.isBlank()) throw IOException("No se pudo generar el enlace de la foto.")
@@ -814,8 +822,10 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             val row = rows.getJSONObject(i)
             val uid = row.getString("user_id")
             val profile = request("/rest/v1/profiles?select=display_name,username&id=eq.$uid&limit=1")?.optJSONArray("data")?.optJSONObject(0)
-            val path = row.optString("media_path")
-            val imageUrl = if (path.isBlank()) "" else runCatching { signedMediaUrl(path) }.getOrDefault("")
+            val path = row.opt("media_path")?.toString()?.trim()
+                ?.takeUnless { it.isBlank() || it.equals("null", ignoreCase = true) }.orEmpty()
+            val imageUrl = path.takeIf { it.isNotBlank() }
+                ?.let { media -> runCatching { signedMediaUrl(media) }.getOrDefault("") }.orEmpty()
             CajumaStory(row.getString("id"), uid, profile?.optString("display_name").orEmpty().ifBlank { profile?.optString("username").orEmpty() },
                 row.optString("story_type"), row.optString("body"), row.optInt("background_index"),
                 imageUrl, row.optString("created_at"))
