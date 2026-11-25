@@ -109,21 +109,20 @@ fun CajumaOwnerAdminScreen(api: SupabaseApi, onBack: () -> Unit) {
                         )
                     )
                     if (tab == 0) {
-                        Text("REGISTROS: ${filtered.size} de ${users.size}", color = AdminMuted, fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 7.dp))
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                            item { Text("REGISTROS: ${filtered.size} de ${users.size}", color = AdminMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                             items(filtered, key = { it.id }) { user ->
                                 AdminUserCard(user, false, user.id == ownerId,
-                                    onRecovery = {}, onToggleStatus = {}, onToggleVip = {}, onDelete = {})
-                                if (user.id != ownerId) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                        TextButton(onClick = {
-                                            scope.launch { busy = true; runCatching { api.adminSetUserVip(user.id, !user.isVip) }
+                                    onRecovery = {}, onToggleStatus = {}, onDelete = {},
+                                    onToggleVip = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching { api.adminSetUserVip(user.id, !user.isVip) }
                                                 .onSuccess { users = users.map { u -> if (u.id == user.id) u.copy(isVip = !user.isVip) else u }; notice = "Estado VIP actualizado." }
-                                                .onFailure { notice = it.message ?: "Error VIP" }; busy = false }
-                                        }) { Text(if (user.isVip) "Quitar VIP" else "Dar VIP") }
-                                    }
-                                }
+                                                .onFailure { notice = it.message ?: "No se pudo actualizar VIP." }
+                                            busy = false
+                                        }
+                                    })
                             }
                         }
                     } else {
@@ -135,14 +134,40 @@ fun CajumaOwnerAdminScreen(api: SupabaseApi, onBack: () -> Unit) {
                                     AdminStat("Activos", overview?.activeUsers ?: 0, Modifier.weight(1f))
                                     AdminStat("Bloqueados", overview?.suspendedUsers ?: 0, Modifier.weight(1f))
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                                    AdminStat("Mensajes", overview?.totalMessages ?: 0, Modifier.weight(1f))
-                                    AdminStat("Denuncias abiertas", overview?.openReports ?: 0, Modifier.weight(1f))
-                                }
-                                Text("DENUNCIAS RECIBIDAS", color = AdminMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+                                Text("SOPORTE Y MODERACIÓN DE CUENTAS", color = AdminBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
                             }
-                            items(reports, key = { it.id }) { report ->
+                            items(filtered, key = { "support:${it.id}" }) { user ->
+                                AdminUserCard(user, true, user.id == ownerId,
+                                    onRecovery = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching { api.adminSendPasswordReset(user.id) }
+                                                .onSuccess { notice = "Recuperación enviada a ${user.email}." }
+                                                .onFailure { notice = it.message ?: "No se pudo enviar recuperación." }
+                                            busy = false
+                                        }
+                                    },
+                                    onToggleStatus = {
+                                        scope.launch {
+                                            busy = true
+                                            runCatching { api.adminToggleUserStatus(user.id, !user.isSuspended) }
+                                                .onSuccess {
+                                                    users = users.map { u -> if (u.id == user.id) u.copy(isSuspended = !user.isSuspended) else u }
+                                                    notice = if (user.isSuspended) "Cuenta desbloqueada." else "Cuenta bloqueada."
+                                                }
+                                                .onFailure { notice = it.message ?: "No se pudo cambiar el estado." }
+                                            busy = false
+                                        }
+                                    },
+                                    onToggleVip = {},
+                                    onDelete = { deleteTarget = user })
+                            }
+                            item {
+                                Text("DENUNCIAS ABIERTAS: ${overview?.openReports ?: 0}", color = AdminBlue, fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
+                            }
+                            items(reports, key = { "report:${it.id}" }) { report ->
                                 Card(colors = CardDefaults.cardColors(containerColor = AdminPanel), shape = RoundedCornerShape(14.dp)) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                         Text(report.reason.ifBlank { "Denuncia sin descripción" }, color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -154,7 +179,6 @@ fun CajumaOwnerAdminScreen(api: SupabaseApi, onBack: () -> Unit) {
                                     }
                                 }
                             }
-                            if (reports.isEmpty()) item { Text("No hay denuncias registradas.", color = AdminMuted, modifier = Modifier.padding(16.dp)) }
                         }
                     }
                 }
