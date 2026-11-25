@@ -83,7 +83,7 @@ fun CajumaOwnerAdminScreen(api: SupabaseApi, onBack: () -> Unit) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = AdminNavy)
             )
         },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+        contentWindowInsets = WindowInsets(0.dp)
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).navigationBarsPadding().padding(horizontal = 12.dp)) {
             TabRow(selectedTabIndex = tab, containerColor = AdminNavy, contentColor = AdminBlue) {
