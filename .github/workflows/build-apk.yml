@@ -48,6 +48,27 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cajuma-signing/cajuma.jks"
           test -s "$RUNNER_TEMP/cajuma-signing/cajuma.jks"
 
+      - name: Resolve permanent signing alias
+        id: signing
+        env:
+          CAJUMA_STORE_FILE: ${{ runner.temp }}/cajuma-signing/cajuma.jks
+          CAJUMA_STORE_PASSWORD: ${{ secrets.CAJUMA_STORE_PASSWORD }}
+          CAJUMA_KEY_ALIAS: ${{ secrets.CAJUMA_KEY_ALIAS }}
+        shell: bash
+        run: |
+          ALIAS="$(printf '%s' "$CAJUMA_KEY_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          if ! keytool -list -keystore "$CAJUMA_STORE_FILE" -storepass "$CAJUMA_STORE_PASSWORD" -alias "$ALIAS" >/dev/null 2>&1; then
+            mapfile -t PRIVATE_ALIASES < <(keytool -list -v -keystore "$CAJUMA_STORE_FILE" -storepass "$CAJUMA_STORE_PASSWORD" 2>/dev/null | awk -F': ' '/Alias name:/{alias=$2} /Entry type: PrivateKeyEntry/{print alias}')
+            if [ "${#PRIVATE_ALIASES[@]}" -ne 1 ]; then
+              echo "::error::El alias configurado no existe y el keystore no contiene exactamente una clave privada identificable."
+              keytool -list -keystore "$CAJUMA_STORE_FILE" -storepass "$CAJUMA_STORE_PASSWORD"
+              exit 1
+            fi
+            ALIAS="${PRIVATE_ALIASES[0]}"
+          fi
+          echo "key_alias=$ALIAS" >> "$GITHUB_OUTPUT"
+          echo "Se ha validado el alias de la clave permanente."
+
       - name: Calculate version code
         id: version
         shell: bash
@@ -59,7 +80,7 @@ jobs:
         env:
           CAJUMA_STORE_FILE: ${{ runner.temp }}/cajuma-signing/cajuma.jks
           CAJUMA_STORE_PASSWORD: ${{ secrets.CAJUMA_STORE_PASSWORD }}
-          CAJUMA_KEY_ALIAS: ${{ secrets.CAJUMA_KEY_ALIAS }}
+          CAJUMA_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
           CAJUMA_KEY_PASSWORD: ${{ secrets.CAJUMA_KEY_PASSWORD }}
           CAJUMA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: gradle --no-daemon clean assembleRelease
