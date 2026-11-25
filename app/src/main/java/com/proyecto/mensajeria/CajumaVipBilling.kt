@@ -109,9 +109,6 @@ private class CajumaVipBillingController(
         val accountHash = MessageDigest.getInstance("SHA-256")
             .digest(uid.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        val account = BillingFlowParams.AccountIdentifiers.newBuilder()
-            .setObfuscatedAccountId(accountHash)
-            .build()
         val product = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(details)
             .build()
