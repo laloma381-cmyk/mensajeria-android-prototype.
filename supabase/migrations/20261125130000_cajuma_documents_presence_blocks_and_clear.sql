@@ -118,7 +118,7 @@ grant select,insert on public.conversation_media to authenticated;
 -- Keep media private. Storage object access must be granted only to authenticated conversation members.
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('cajuma-media','cajuma-media',false,26214400,
- array['image/jpeg','image/png','image/webp','application/pdf','text/plain','application/zip','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+ array['image/jpeg','image/png','image/webp','application/pdf','text/plain','application/zip','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/octet-stream'])
 on conflict(id) do update set public=false,file_size_limit=26214400,allowed_mime_types=excluded.allowed_mime_types;
 drop policy if exists "cajuma media members read" on storage.objects;
 create policy "cajuma media members read" on storage.objects for select to authenticated using (
