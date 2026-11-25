@@ -387,6 +387,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     val chatListState = rememberLazyListState()
     var messageToDelete by remember { mutableStateOf<CajumaMessage?>(null) }
+    var confirmClearConversation by remember { mutableStateOf(false) }
     var messageToForward by remember { mutableStateOf<CajumaMessage?>(null) }
     var fullImageUrl by remember { mutableStateOf<String?>(null) }
     var registerMode by remember { mutableStateOf(false) }
@@ -1741,11 +1742,29 @@ busy = busy,
                                 launchCajumaCall(activity, selected!!.id, name, false)
                             }.onFailure { notice = "No se pudo iniciar la videollamada: ${it.message ?: "error desconocido"}" }
                         }) { Icon(Icons.Default.Videocam, "Videollamada", tint = Color(0xFF145E6E)) }
+                        IconButton(onClick = { confirmClearConversation = true }, enabled = !busy && cajumaMode != "infantil") {
+                            Icon(Icons.Default.Delete, "Vaciar conversación para todos", tint = Color(0xFFB3261E))
+                        }
                         IconButton(onClick = { runTask { messages.clear(); messages.addAll(api.loadMessages(selected!!.id)) } }) {
                             Icon(Icons.Default.Refresh, "Actualizar", tint = Color(0xFF145E6E))
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                )
+                if (confirmClearConversation && selected != null) AlertDialog(
+                    onDismissRequest = { confirmClearConversation = false },
+                    title = { Text("Vaciar conversación para todos") },
+                    text = { Text("Se eliminarán permanentemente todos los mensajes de esta conversación para todos sus participantes. Esta acción no se puede deshacer.") },
+                    confirmButton = { TextButton(onClick = {
+                        val chatId = selected!!.id
+                        confirmClearConversation = false
+                        runTask {
+                            val removed = api.clearConversationForEveryone(chatId)
+                            messages.clear()
+                            notice = "Conversación vaciada para todos. Mensajes eliminados: " + removed
+                        }
+                    }) { Text("Vaciar para todos", color = Color(0xFFB3261E)) } },
+                    dismissButton = { TextButton(onClick = { confirmClearConversation = false }) { Text("Cancelar") } }
                 )
                 LaunchedEffect(selected?.id, messages.size) {
                     if (messages.isNotEmpty()) {
