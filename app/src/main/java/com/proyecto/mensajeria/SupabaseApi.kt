@@ -30,7 +30,7 @@ data class CajumaDirectoryMatch(val profile: CajumaProfile, val matchedIdentifie
 data class CajumaAdminUser(
     val id: String, val email: String, val username: String, val displayName: String,
     val avatarUrl: String, val phone: String, val createdAt: String,
-    val lastSignInAt: String, val isSuspended: Boolean
+    val lastSignInAt: String, val isSuspended: Boolean, val isVip: Boolean = false
 )
 data class CajumaAdminReport(
     val id: String, val reporterName: String, val reportedName: String,
@@ -1065,9 +1065,14 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             CajumaAdminUser(
                 row.optString("user_id"), row.optString("email"), row.optString("username"),
                 row.optString("display_name"), signedAvatarUrl(row.optString("avatar_url")), row.optString("phone"),
-                row.optString("created_at"), row.optString("last_sign_in_at"), row.optBoolean("is_suspended")
+                row.optString("created_at"), row.optString("last_sign_in_at"), row.optBoolean("is_suspended"), row.optBoolean("is_vip")
             )
         }
+    }
+
+    suspend fun adminSetUserVip(userId: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        request("/rest/v1/rpc/admin_set_user_vip", "POST",
+            JSONObject().put("p_user_id", userId).put("p_is_vip", enabled).toString())
     }
 
     suspend fun adminToggleUserStatus(userId: String, suspended: Boolean) = withContext(Dispatchers.IO) {
