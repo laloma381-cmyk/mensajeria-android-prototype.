@@ -25,7 +25,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: cajuma-main-apk
+  group: cajuma-main-apk-final
   cancel-in-progress: false
 
 jobs:
