@@ -48,20 +48,27 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cajuma-signing/cajuma.jks"
           test -s "$RUNNER_TEMP/cajuma-signing/cajuma.jks"
 
+      - name: Calculate version code
+        id: version
+        shell: bash
+        run: |
+          VERSION_CODE=$((GITHUB_RUN_NUMBER + 7))
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
       - name: Compile signed release APK
         env:
           CAJUMA_STORE_FILE: ${{ runner.temp }}/cajuma-signing/cajuma.jks
           CAJUMA_STORE_PASSWORD: ${{ secrets.CAJUMA_STORE_PASSWORD }}
           CAJUMA_KEY_ALIAS: ${{ secrets.CAJUMA_KEY_ALIAS }}
           CAJUMA_KEY_PASSWORD: ${{ secrets.CAJUMA_KEY_PASSWORD }}
-          CAJUMA_VERSION_CODE: ${{ github.run_number + 7 }}
+          CAJUMA_VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: gradle --no-daemon clean assembleRelease
 
       - name: Publish APK in GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: cajuma-v0.7.${{ github.run_number + 7 }}
-          name: CAJUMA 0.7.${{ github.run_number + 7 }}
+          tag_name: cajuma-v0.7.${{ steps.version.outputs.version_code }}
+          name: CAJUMA 0.7.${{ steps.version.outputs.version_code }}
           body: |
             APK de CAJUMA compilada desde main y firmada con el keystore permanente.
             Actualización compatible únicamente con instalaciones firmadas con la misma clave.
