@@ -6,7 +6,7 @@ as $function$
 begin
   if not (select public.is_super_admin()) then raise exception 'Acceso exclusivo para SUPER_ADMIN.' using errcode='42501'; end if;
   return query select u.id,coalesce(nullif(p.email,''),u.email,''),coalesce(p.username,''),
-    coalesce(nullif(p.display_name,''),nullif(p.full_name,''),''),coalesce(p.avatar_url,''),coalesce(p.phone,''),
+    coalesce(nullif(p.display_name,''),nullif(u.raw_user_meta_data->>'full_name',''),nullif(u.raw_user_meta_data->>'name',''),''),coalesce(p.avatar_url,''),coalesce(p.phone,''),
     u.created_at,u.last_sign_in_at,coalesce(p.is_suspended,false),coalesce(p.is_vip,false)
   from auth.users u left join public.profiles p on p.id=u.id order by u.created_at desc;
 end; $function$;
@@ -17,7 +17,7 @@ as $function$
 declare v_updated integer;
 begin
   if not (select public.is_super_admin()) then raise exception 'Acceso exclusivo para SUPER_ADMIN.' using errcode='42501'; end if;
-  if p_user_id=(select auth.uid()) or exists(select 1 from public.profiles p where p.id=p_user_id and (p.is_super_admin is true or p.role='super_admin')) then
+  if p_user_id=(select auth.uid()) or exists(select 1 from public.profiles p where p.id=p_user_id and p.role='super_admin') then
     raise exception 'No puedes modificar el Pase VIP de una cuenta SUPER_ADMIN.' using errcode='42501';
   end if;
   update public.profiles set is_vip=p_is_vip,updated_at=now() where id=p_user_id;
