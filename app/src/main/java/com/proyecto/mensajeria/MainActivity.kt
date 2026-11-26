@@ -1789,11 +1789,6 @@ busy = busy,
                     },
                     navigationIcon = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) } },
                     actions = {
-                    if (!childMode) {
-                        TextButton(onClick = { showCajumaAssistant = true }) {
-                            Text("✨ IA", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
                         TextButton(onClick = {
                             if (cajumaMode == "infantil") {
                                 parentVerificationPurpose = "adult"
@@ -3023,6 +3018,11 @@ private fun CajumaHomeScreen(
                     Text("Conectados siempre ❤️", color = Color.White.copy(alpha = .88f), fontSize = 9.sp)
                 } },
                 actions = {
+                    if (!childMode) {
+                        TextButton(onClick = { showCajumaAssistant = true }) {
+                            Text("✨ IA", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     if (isSuperAdmin) {
                         TextButton(onClick = onToggleAdminMode) {
                             Text(if (adminMode) "Modo Usuario" else "Modo Administrador", color = Color(0xFF9FFFE0), fontSize = 10.sp, fontWeight = FontWeight.Bold)
