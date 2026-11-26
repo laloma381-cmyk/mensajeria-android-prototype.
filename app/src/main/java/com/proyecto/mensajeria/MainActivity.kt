@@ -344,9 +344,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var contactProfileTab by remember { mutableStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var showAdminPanel by remember { mutableStateOf(false) }
-    var showParentVerification by remember { mutableStateOf(false) }
-    var parentVerificationPassword by remember { mutableStateOf("") }
-    var parentVerificationPurpose by remember { mutableStateOf("adult") }
     var pendingMemoryUri by remember { mutableStateOf<Uri?>(null) }
     var showMemoryDestination by remember { mutableStateOf(false) }
     val conversations = remember { mutableStateListOf<CajumaConversation>() }
@@ -455,79 +452,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         }
     }
 
-    fun verifyAdultAndSwitchMode(password: String) {
-        scope.launch {
-            busy = true
-            try {
-                val accountEmail = session?.email.orEmpty().ifBlank { api.user?.email.orEmpty() }
-                val expectedUserId = session?.id ?: api.user?.id
-                    ?: throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
-                if (accountEmail.isBlank()) throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
-                api.signIn(accountEmail, password)
-                val verifiedSession = api.user ?: throw IllegalStateException("No se pudo verificar la cuenta adulta.")
-                if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
-                session = verifiedSession
-                cajumaMode = "adulto"
-                childChatAuthorized = true
-                scope.launch {
-                    runCatching { api.loadMyProfile() }
-                        .onSuccess { if (session?.id == verifiedSession.id) currentProfile = it }
-                }
-                cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
-                showSettings = false
-                showParentVerification = false
-                parentVerificationPassword = ""
-                notice = "Contraseña de adulto verificada. Modo Adulto activado."
-            } catch (e: Exception) {
-                notice = friendlyCajumaError(e)
-            } finally { busy = false }
-        }
-    }
-
-    fun openProtectedSettings() {
-        if (cajumaMode == "infantil") {
-            parentVerificationPurpose = "settings"
-            parentVerificationPassword = ""
-            showParentVerification = true
-        } else showSettings = true
-    }
-
-    fun verifyParentForSettings(passwordValue: String) {
-        scope.launch {
-            busy = true
-            try {
-                val accountEmail = session?.email.orEmpty().ifBlank { api.user?.email.orEmpty() }
-                val expectedUserId = session?.id ?: api.user?.id
-                    ?: throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
-                if (accountEmail.isBlank()) throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
-                api.signIn(accountEmail, passwordValue)
-                val verifiedSession = api.user ?: throw IllegalStateException("No se pudo verificar la cuenta adulta.")
-                if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
-                session = verifiedSession
-                when (parentVerificationPurpose) {
-                    "settings" -> {
-                        showSettings = true
-                        notice = "Verificación parental correcta. Ajustes desbloqueados."
-                    }
-                    "child" -> {
-                        cajumaMode = "infantil"
-                        cajumaPrefs.edit().putString("cajuma_mode", "infantil").apply()
-                        showSettings = false
-                        notice = "Verificación parental correcta. Modo Infantil activado."
-                    }
-                    else -> throw IllegalStateException("Destino de verificación no válido.")
-                }
-                showParentVerification = false
-                parentVerificationPassword = ""
-                scope.launch {
-                    runCatching { api.loadMyProfile() }
-                        .onSuccess { if (session?.id == verifiedSession.id) currentProfile = it }
-                }
-            } catch (e: Exception) {
-                notice = "No se han desbloqueado los ajustes: " + friendlyCajumaError(e)
-            } finally { busy = false }
-        }
-    }
+    fun openProtectedSettings() { showSettings = true }
 
     suspend fun refreshPhoneContacts() {
         isSyncingContacts = true
@@ -1505,7 +1430,6 @@ busy = busy,
                 selectedTab = homeTab,
                 onTabSelected = { homeTab = it },
                 onOpenSettings = { openProtectedSettings() },
-                onSwitchMode = {},
                 onOpenChat = { conversationId ->
                     openingConversationId = conversationId
                     selected = conversations.find { it.id == conversationId }
@@ -2178,41 +2102,6 @@ IconButton(onClick = {
             dismissButton = { TextButton(onClick = { messageToDelete = null }) { Text("Cancelar") } })
     }
 
-    if (showParentVerification) {
-        AlertDialog(
-            onDismissRequest = { if (!busy) { showParentVerification = false; parentVerificationPassword = "" } },
-            title = { Text(when (parentVerificationPurpose) {
-                "settings" -> "Verificación parental"
-                "child" -> "Activar Modo Infantil"
-                else -> "Activar Modo Adulto"
-            }) },
-            text = {
-                Column {
-                    Text("Introduce la contraseña de la cuenta adulta para continuar. Las cuentas que solo usan Google deben configurar una contraseña de CAJUMA antes de activar esta protección.")
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = parentVerificationPassword,
-                        onValueChange = { parentVerificationPassword = it },
-                        label = { Text("Contraseña de adulto") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        enabled = !busy
-                    )
-                    if (notice.isNotBlank()) Text(notice, color = Color(0xFFB3261E), fontSize = 12.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = parentVerificationPassword.isNotBlank() && !busy, onClick = {
-                    if (parentVerificationPurpose == "adult") verifyAdultAndSwitchMode(parentVerificationPassword)
-                    else verifyParentForSettings(parentVerificationPassword)
-                }) { Text(if (busy) "Verificando..." else "Verificar") }
-            },
-            dismissButton = {
-                TextButton(enabled = !busy, onClick = { showParentVerification = false; parentVerificationPassword = "" }) { Text("Cancelar") }
-            }
-        )
-    }
-
     if (showMemoryDestination && pendingMemoryUri != null) {
         AlertDialog(
             onDismissRequest = { showMemoryDestination = false; pendingMemoryUri = null },
@@ -2441,10 +2330,8 @@ private fun CajumaHomeScreen(
     onFamilyChat: (CajumaProfile) -> Unit,
     onFamilyCall: (CajumaProfile, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
-    onSwitchMode: () -> Unit
 ) {
     var cajumaActivitiesOpen by remember { mutableStateOf(false) }
-    val childMode = false
     val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF36A9F5)
     val bg: Color = if (childMode) Color(0xFFEAF9FF) else if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
     val ink = if (childMode) Color(0xFF16434A) else if (isDarkTheme) Color(0xFFF2F6FC) else Color(0xFF0F172A)
@@ -2686,7 +2573,6 @@ IconButton(onClick = onTakePhoto, enabled = !busy) {
                     prefs.edit().putString("app_theme", next).apply()
                     (homeContext as? Activity)?.recreate()
                 },
-                onSwitchMode = onSwitchMode
             )
             Column(Modifier.weight(1f).fillMaxHeight().background(bg)) {
             if (searchVisible && selectedTab == 0) {
@@ -3236,15 +3122,13 @@ private fun CajumaWallpaperCanvas(modifier: Modifier = Modifier, dark: Boolean =
 private fun CajumaSidebar(
     profile: CajumaProfile?,
     selectedTab: Int,
-    childMode: Boolean,
     onTabSelected: (Int) -> Unit,
     onOpenSettings: () -> Unit,
     onToggleTheme: () -> Unit,
-    onSwitchMode: () -> Unit
 ) {
-    val railBg = if (childMode) Color(0xFFFFE8F0) else Color(0xFF0D1B2A)
-    val active = if (childMode) Color(0xFFB34F86) else Color(0xFF36A9F5)
-    val inactive = if (childMode) Color(0xFF815E79) else Color(0xFF9AADC1)
+    val railBg = Color(0xFF0D1B2A)
+    val active = Color(0xFF36A9F5)
+    val inactive = Color(0xFF9AADC1)
     val context = LocalContext.current
     var darkTheme by remember { mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getString("app_theme", "Modo Claro") == "Modo Oscuro") }
     val name = profile?.displayName?.ifBlank { "Mi perfil" } ?: "Mi perfil"
@@ -3257,7 +3141,7 @@ private fun CajumaSidebar(
             if (!profile?.avatarUrl.isNullOrBlank()) AsyncImage(profile!!.avatarUrl, "Mi avatar", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
             Box(Modifier.align(Alignment.BottomEnd).size(11.dp).clip(CircleShape).background(Color(0xFF35C46A)).border(1.dp, railBg, CircleShape))
         }
-        Text(name, color = if (childMode) Color(0xFF713D69) else Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(name, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text("En línea", color = Color(0xFF35C46A), fontSize = 8.sp)
         Spacer(Modifier.height(18.dp))
         val entries = listOf(
