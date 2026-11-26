@@ -34,7 +34,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
         <activity
-            android:name=".CajumaHomeActivity"
+            android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
