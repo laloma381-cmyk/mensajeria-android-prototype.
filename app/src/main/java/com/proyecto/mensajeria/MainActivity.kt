@@ -2781,7 +2781,7 @@ private fun CajumaHomeScreen(
     onOpenSettings: () -> Unit,
     onSwitchMode: () -> Unit
 ) {
-    var cajumaKidsVipOpen by remember { mutableStateOf(false) }
+    var cajumaActivitiesOpen by remember { mutableStateOf(false) }
     val childMode = false
     val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF36A9F5)
     val bg: Color = if (childMode) Color(0xFFEAF9FF) else if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
@@ -3036,7 +3036,7 @@ IconButton(onClick = onTakePhoto, enabled = !busy) {
                 )
             }
             when (selectedTab) {
-                5 -> CajumaDiscoverScreen(onOpenGames = { cajumaKidsVipOpen = true }, onOpenFamily = { onTabSelected(0) })
+                5 -> CajumaDiscoverScreen(onOpenGames = { cajumaActivitiesOpen = true }, onOpenFamily = { onTabSelected(0) })
                 0 -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
                     Spacer(Modifier.height(10.dp))
                     Text("ESTADOS", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
@@ -3383,9 +3383,9 @@ IconButton(onClick = onTakePhoto, enabled = !busy) {
             }
         }
 
-    if (cajumaKidsVipOpen) {
-        Dialog(onDismissRequest = { cajumaKidsVipOpen = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            CajumaKidsZoneVipScreen(api = api, onBack = { cajumaKidsVipOpen = false })
+    if (cajumaActivitiesOpen) {
+        Dialog(onDismissRequest = { cajumaActivitiesOpen = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            CajumaActivitiesScreen(onBack = { cajumaActivitiesOpen = false })
         }
     }
 
