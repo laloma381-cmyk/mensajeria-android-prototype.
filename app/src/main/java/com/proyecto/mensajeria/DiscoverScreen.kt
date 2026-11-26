@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.FamilyRestroom
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,65 +22,131 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun CajumaDiscoverScreen(onOpenKidsZone: () -> Unit) {
-    val navy = Color(0xFF0B1021)
-    val panel = Color(0xFF151C36)
+fun CajumaDiscoverScreen(
+    onOpenKidsZone: () -> Unit,
+    onOpenFamily: () -> Unit = {}
+) {
+    val background = Color(0xFFF4F8FF)
+    val ink = Color(0xFF24304A)
+    val muted = Color(0xFF68758F)
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(navy),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier.fillMaxSize().background(background),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("🌈 Descubrir", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Encuentra espacios para compartir en CAJUMA", color = Color(0xFFB9C6E8), fontSize = 12.sp)
-        }
-        item {
-            DiscoverCard("Canales", "Novedades y publicaciones de tus espacios familiares", "📣", Icons.Default.Explore, panel)
-        }
-        item {
-            DiscoverCard("Grupos", "Explora conversaciones y comunidades familiares", "👨‍👩‍👧‍👦", Icons.Default.Groups, panel)
+            Text("¡Hola! 👋", color = ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Este es tu espacio para imaginar, aprender y divertirte.", color = muted, fontSize = 14.sp)
         }
         item {
             Card(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenKidsZone),
-                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent)
             ) {
                 Column(
                     Modifier.fillMaxWidth().background(
-                        Brush.linearGradient(listOf(Color(0xFF4A2C91), Color(0xFFB23E79), Color(0xFFEF795F)))
-                    ).padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                        Brush.linearGradient(listOf(Color(0xFF6257D9), Color(0xFF9A62D6), Color(0xFFFF8B9B)))
+                    ).padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("EXCLUSIVO PASE VIP", color = Color(0xFFFFF1A8), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("🎨🎮 Zona Infantil VIP", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Pizarra para dibujar, plantillas para colorear y puzzles para jugar sin anuncios.", color = Color.White, fontSize = 12.sp)
-                    Surface(color = Color.White.copy(alpha = .18f), shape = RoundedCornerShape(14.dp)) {
-                        Text("Entrar en la zona infantil  →", color = Color.White, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                    Surface(color = Color.White.copy(alpha = .20f), shape = RoundedCornerShape(50)) {
+                        Text("✨ CAJUMA · TU MUNDO", color = Color.White, fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                    }
+                    Text("¡Crea algo increíble!", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Dibuja, resuelve retos y deja volar tu imaginación.", color = Color.White.copy(alpha = .94f), fontSize = 14.sp)
+                    Button(
+                        onClick = onOpenKidsZone,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF6257D9)),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(Icons.Default.SportsEsports, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Entrar a los juegos", fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
         item {
-            DiscoverCard("Chats en familia", "Continúa tus conversaciones privadas con las personas que conoces", "💬", Icons.Default.Forum, panel)
+            Text("¿Qué te apetece hoy?", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         item {
-            Text("CAJUMA · Sin anuncios ni enlaces externos", color = Color(0xFF8493B8), fontSize = 10.sp)
+            YouthFeatureCard(
+                title = "Juegos y desafíos",
+                subtitle = "Pon a prueba tu ingenio con los puzzles.",
+                emoji = "🧩",
+                icon = Icons.Default.Extension,
+                colors = listOf(Color(0xFFE7F4FF), Color(0xFFDDEBFF)),
+                onClick = onOpenKidsZone
+            )
+        }
+        item {
+            YouthFeatureCard(
+                title = "Dibuja y crea",
+                subtitle = "Usa la pizarra para dar vida a tus ideas.",
+                emoji = "🎨",
+                icon = Icons.Default.Palette,
+                colors = listOf(Color(0xFFFFECF2), Color(0xFFFFE0E9)),
+                onClick = onOpenKidsZone
+            )
+        }
+        item {
+            YouthFeatureCard(
+                title = "Aprende a tu ritmo",
+                subtitle = "Un espacio para la curiosidad y la creatividad.",
+                emoji = "🚀",
+                icon = Icons.Default.School,
+                colors = listOf(Color(0xFFE6F8EF), Color(0xFFD9F2E6)),
+                onClick = onOpenKidsZone
+            )
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenFamily),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D9))
+            ) {
+                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("💛", fontSize = 30.sp)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text("Mi familia", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("Habla con las personas de confianza de tu familia.", color = muted, fontSize = 12.sp)
+                    }
+                    Icon(Icons.Default.FamilyRestroom, null, tint = Color(0xFFB47B20))
+                }
+            }
+        }
+        item {
+            Text("CAJUMA · Un espacio positivo, creativo y seguro.", color = muted, fontSize = 11.sp)
         }
     }
 }
 
 @Composable
-private fun DiscoverCard(title: String, subtitle: String, emoji: String, icon: androidx.compose.ui.graphics.vector.ImageVector, panel: Color) {
-    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(emoji, fontSize = 28.sp)
-            Column(Modifier.weight(1f).padding(start = 13.dp)) {
-                Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(subtitle, color = Color(0xFFB9C6E8), fontSize = 11.sp)
+private fun YouthFeatureCard(
+    title: String,
+    subtitle: String,
+    emoji: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    colors: List<Color>,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().background(Brush.linearGradient(colors)).padding(17.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(emoji, fontSize = 31.sp)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(title, color = Color(0xFF26334D), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(subtitle, color = Color(0xFF586783), fontSize = 12.sp)
             }
-            Icon(icon, null, tint = Color(0xFF2CE6C8))
+            Icon(icon, null, tint = Color(0xFF5363A5))
         }
     }
 }
