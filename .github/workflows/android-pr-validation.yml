@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - "supabase/functions/**"
       - "gradle/**"
       - "*.gradle.kts"
       - "gradle.properties"
