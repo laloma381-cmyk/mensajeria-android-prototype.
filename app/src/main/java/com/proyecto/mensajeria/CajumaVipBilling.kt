@@ -2,6 +2,8 @@ package com.proyecto.mensajeria
 
 import android.app.Activity
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +44,7 @@ private class CajumaVipBillingController(
     private val onReady: (Boolean) -> Unit
 ) {
     private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var productDetails: ProductDetails? = null
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -156,15 +159,19 @@ private class CajumaVipBillingController(
                     val payload = response.body?.string().orEmpty()
                     val json = runCatching { JSONObject(payload) }.getOrNull()
                     if (!response.isSuccessful || json?.optBoolean("verified") != true) {
-                        onMessage(json?.optString("error")?.takeIf { it.isNotBlank() }
-                            ?: "No se pudo verificar el pago. No se activará VIP hasta confirmarlo.")
+                        val errorMessage = json?.optString("error")?.takeIf { it.isNotBlank() }
+                            ?: "No se pudo verificar el pago. No se activará VIP hasta confirmarlo."
+                        mainHandler.post { onMessage(errorMessage) }
                         return@use
                     }
-                    onActivated()
-                    onMessage("¡Pase VIP CAJUMA activado para siempre!")
+                    mainHandler.post {
+                        onActivated()
+                        onMessage("¡Pase VIP CAJUMA activado para siempre!")
+                    }
                 }
             } catch (error: Exception) {
-                onMessage("Compra realizada, pero falta verificarla: ${error.message ?: "error de conexión"}. Abre CAJUMA con conexión para reintentar.")
+                val errorMessage = "Compra realizada, pero falta verificarla: ${error.message ?: "error de conexión"}. Abre CAJUMA con conexión para reintentar."
+                mainHandler.post { onMessage(errorMessage) }
             }
         }.start()
     }
