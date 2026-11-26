@@ -2914,65 +2914,106 @@ private fun CajumaHomeScreen(
     fun sendAssistantMessage(rawMessage: String) {
         val message = rawMessage.trim()
         if (message.isBlank() || assistantLoading) return
+        val previousTurns = assistantMessages.takeLast(10)
         assistantMessages = assistantMessages + CajumaAssistantMessage(message, true)
         assistantLoading = true
         assistantScope.launch {
             val lower = message.lowercase()
-            val reply = try {
-                val isContactSearch = listOf("agenda", "contacto", "contactos", "teléfono", "telefono", "correo", "email").any { lower.contains(it) }
-                val isMessageSearch = listOf("busca mensaje", "buscar mensaje", "busca el mensaje", "mensaje donde", "mensaje que").any { lower.contains(it) }
-                when {
-                    isContactSearch -> {
-                        val permissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(homeContext, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-                        if (!permissionGranted) {
-                            "Para buscar en tu agenda, abre la pestaña Contactos y pulsa «Sincronizar agenda» para conceder el permiso de Android. No enviaré tu agenda a la IA."
+            val localContext = StringBuilder()
+            try {
+                val contactIntent = listOf(
+                    "agenda", "contacto", "contactos", "teléfono", "telefono", "número de",
+                    "numero de", "correo", "email", "llama a", "buscar a", "busca a", "quién es",
+                    "quien es", "datos de"
+                ).any { lower.contains(it) }
+                val messageIntent = listOf(
+                    "mensaje", "mensajes", "conversación", "conversaciones", "chat antiguo",
+                    "qué me dijo", "que me dijo", "dónde hablamos", "donde hablamos"
+                ).any { lower.contains(it) }
+
+                if (contactIntent) {
+                    val permissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+                        homeContext, Manifest.permission.READ_CONTACTS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!permissionGranted) {
+                        localContext.append("La búsqueda de agenda no se pudo realizar: falta el permiso READ_CONTACTS. ")
+                        localContext.append("Indica al usuario que lo conceda desde Contactos > Sincronizar agenda.")
+                    } else {
+                        val deviceContacts = withContext(Dispatchers.IO) { loadCajumaPhoneContacts(homeContext) }
+                        val ignored = setOf(
+                            "busca", "buscar", "encuentra", "localiza", "dime", "dame", "quiero", "necesito",
+                            "agenda", "contacto", "contactos", "teléfono", "telefono", "número", "numero",
+                            "correo", "email", "dirección", "direccion", "datos", "de", "del", "la", "el",
+                            "los", "las", "un", "una", "mi", "mis", "en", "por", "favor", "quién", "quien",
+                            "es", "tienes", "tiene", "hay", "llama", "a", "para", "cuál", "cual", "cuantos",
+                            "cuántos", "dime", "sobre"
+                        )
+                        val terms = lower.split(Regex("[^\\p{L}\\p{N}]+"))
+                            .filter { it.length >= 2 && it !in ignored }.distinct()
+                        val countOnly = lower.contains("cuántos") || lower.contains("cuantos") ||
+                            lower.contains("cuántas") || lower.contains("cuantas")
+                        val matches = if (countOnly && terms.isEmpty()) emptyList() else deviceContacts.filter { contact ->
+                            val haystack = listOf(contact.name) + contact.phones + contact.emails
+                            terms.isNotEmpty() && terms.any { term -> haystack.any { it.contains(term, ignoreCase = true) } }
+                        }.distinctBy { it.id }.take(8)
+                        localContext.append("Resultado de búsqueda local en la agenda del dispositivo. ")
+                        if (countOnly && terms.isEmpty()) {
+                            localContext.append("Total de contactos disponibles: ${deviceContacts.size}.")
+                        } else if (matches.isEmpty()) {
+                            localContext.append("No se encontraron coincidencias para los términos: ${terms.joinToString(", ")}.")
                         } else {
-                            val deviceContacts = withContext(Dispatchers.IO) { loadCajumaPhoneContacts(homeContext) }
-                            val cleaned = message.replace(Regex("(?i)busca|buscar|encuentra|localiza|a |en mi|en la|de mi|agenda|contactos|contacto|teléfono|telefono|correo|email|por favor"), " ").trim()
-                            if (cleaned.isBlank() || lower.contains("cuántos") || lower.contains("cuantos")) {
-                                "He encontrado ${deviceContacts.size} contactos en la agenda de este dispositivo. La búsqueda se realiza localmente."
-                            } else {
-                                val matches = deviceContacts.filter { contact ->
-                                    contact.name.contains(cleaned, ignoreCase = true) ||
-                                        contact.phones.any { it.contains(cleaned, ignoreCase = true) } ||
-                                        contact.emails.any { it.contains(cleaned, ignoreCase = true) }
-                                }.take(8)
-                                if (matches.isEmpty()) "No he encontrado «$cleaned» en la agenda de este dispositivo."
-                                else "He encontrado estos contactos en tu agenda:\n" + matches.joinToString("\n") { contact ->
-                                    buildString {
-                                        append("• ").append(contact.name)
-                                        contact.phones.firstOrNull()?.let { append(" · ").append(it) }
-                                        contact.emails.firstOrNull()?.let { append(" · ").append(it) }
-                                    }
-                                }
+                            localContext.append("Coincidencias (máximo 8):\n")
+                            matches.forEach { contact ->
+                                localContext.append("- ").append(contact.name)
+                                contact.phones.firstOrNull()?.let { localContext.append(" | teléfono: ").append(it) }
+                                contact.emails.firstOrNull()?.let { localContext.append(" | correo: ").append(it) }
+                                localContext.append("\n")
                             }
                         }
                     }
-                    isMessageSearch -> {
-                        val terms = lower.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 4 }
-                            .filterNot { it in setOf("busca", "buscar", "mensaje", "mensajes", "donde", "sobre", "tengo", "hablamos", "quiero") }.distinct()
-                        if (terms.isEmpty()) "Dime alguna palabra que recuerdes del mensaje y lo buscaré en tus conversaciones."
-                        else {
-                            val found = mutableListOf<String>()
-                            for (chat in conversations.take(15)) {
-                                if (found.size >= 5) break
-                                val chatMessages = runCatching { api.loadMessages(chat.id) }.getOrDefault(emptyList())
-                                chatMessages.filter { item -> terms.any { item.body.contains(it, ignoreCase = true) } }
-                                    .take(5 - found.size).forEach { item ->
-                                        found.add("• ${chat.title}: ${item.body.take(180)}")
-                                    }
-                            }
-                            if (found.isEmpty()) "No he encontrado mensajes que coincidan en tus conversaciones recientes."
-                            else "He encontrado estos mensajes:\n" + found.joinToString("\n")
-                        }
-                    }
-                    else -> api.askCajumaAssistant(message)
                 }
+
+                if (messageIntent) {
+                    val ignored = setOf(
+                        "busca", "buscar", "encuentra", "mensaje", "mensajes", "conversación",
+                        "conversaciones", "chat", "chats", "donde", "dónde", "hablamos", "hablé",
+                        "dijo", "dijeron", "qué", "que", "me", "mi", "mis", "sobre", "quiero",
+                        "recuerdo", "recuerdas", "último", "ultima", "última", "últimos", "ultimos"
+                    )
+                    val terms = lower.split(Regex("[^\\p{L}\\p{N}]+"))
+                        .filter { it.length >= 3 && it !in ignored }.distinct()
+                    if (terms.isNotEmpty()) {
+                        val found = mutableListOf<String>()
+                        for (chat in conversations.distinctBy { it.id }.take(30)) {
+                            if (found.size >= 8) break
+                            val chatMessages = runCatching { api.loadMessages(chat.id) }.getOrDefault(emptyList())
+                            chatMessages.filter { item ->
+                                item.body.isNotBlank() && terms.any { item.body.contains(it, ignoreCase = true) }
+                            }.take(8 - found.size).forEach { item ->
+                                found.add("- Chat «${chat.title}»: ${item.body.take(220)}")
+                            }
+                        }
+                        localContext.append("Resultados de búsqueda local en conversaciones accesibles (máximo 8):\n")
+                        localContext.append(if (found.isEmpty()) "No hay coincidencias en los últimos 30 chats consultados."
+                            else found.joinToString("\n"))
+                    } else {
+                        localContext.append("El usuario quiere buscar una conversación o mensaje, pero no aportó palabras clave suficientes.")
+                    }
+                }
+
+                val reply = api.askCajumaAssistant(
+                    message = message,
+                    history = previousTurns,
+                    localContext = localContext.toString().takeIf { it.isNotBlank() }
+                )
+                assistantMessages = assistantMessages + CajumaAssistantMessage(reply, false)
             } catch (error: Exception) {
-                error.message ?: "No he podido completar la consulta. Inténtalo de nuevo."
+                assistantMessages = assistantMessages + CajumaAssistantMessage(
+                    error.message ?: "No he podido completar la consulta. Inténtalo de nuevo.", false
+                )
+            } finally {
+                assistantLoading = false
             }
-            assistantMessages = assistantMessages + CajumaAssistantMessage(reply, false)
-            assistantLoading = false
         }
     }
     LaunchedEffect(api.user?.id) {
@@ -3145,7 +3186,7 @@ private fun CajumaHomeScreen(
                                 Text(media.ownerName.ifBlank { media.fileName.substringBefore("-") }, color = ink, fontSize = 11.sp, maxLines = 1)
                             }
                         }
-                        if (galleryImages.isEmpty()) items(conversations.take(8), key = { "chat-story-" + it.id }) { chat ->
+                        if (galleryImages.isEmpty()) items(conversations.distinctBy { it.id }.take(8), key = { "chat-story-" + it.id }) { chat ->
                             Column(Modifier.width(96.dp).clickable { onOpenChat(chat.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(width = 96.dp, height = 76.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B3548)), contentAlignment = Alignment.Center) {
                                     Text(chat.title.take(1).uppercase(), color = teal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
