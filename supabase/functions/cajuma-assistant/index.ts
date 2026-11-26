@@ -42,12 +42,12 @@ Deno.serve(async (req) => {
   }
   const message = typeof payload.message === "string" ? payload.message.trim() : "";
   if (!message || message.length > 4_000) return json({ error: "Escribe una consulta de hasta 4.000 caracteres." }, 400);
-  const context = typeof payload.context === "string" ? payload.context.trim().slice(0, 10_000) : "";
+  const context = typeof payload.context === "string" ? payload.context.trim().slice(0, 6_000) : "";
   const history = Array.isArray(payload.history)
-    ? payload.history.slice(-10).filter((turn: any) =>
+    ? payload.history.slice(-8).filter((turn: any) =>
         turn && (turn.role === "user" || turn.role === "assistant") &&
         typeof turn.content === "string" && turn.content.trim().length > 0
-      ).map((turn: any) => ({ role: turn.role, content: turn.content.trim().slice(0, 4_000) }))
+      ).map((turn: any) => ({ role: turn.role, content: turn.content.trim().slice(0, 1_200) }))
     : [];
   const input = [
     ...history,
