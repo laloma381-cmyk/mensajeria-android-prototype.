@@ -401,8 +401,8 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val childAuthorizedMembers = remember { mutableStateListOf<CajumaProfile>() }
     val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
     val searchResults = remember { mutableStateListOf<CajumaProfile>() }
-    val initialCajumaMode = cajumaPrefs.getString("cajuma_mode", cajumaPrefs.getString("familink_mode", if (api.user != null) "infantil" else "")).orEmpty()
-    var homeTab by remember { mutableStateOf(if (initialCajumaMode == "infantil") 5 else 0) }
+    val initialCajumaMode = cajumaPrefs.getString("cajuma_mode", cajumaPrefs.getString("familink_mode", "adulto")).orEmpty().ifBlank { "adulto" }
+    var homeTab by remember { mutableStateOf(5) }
     var cajumaMode by remember { mutableStateOf(initialCajumaMode) }
     var childRestMode by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_mode", false)) }
     var manualRestOverrideActive by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_manual_override_active", false)) }
@@ -1429,20 +1429,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 Text("Las cuentas y los mensajes se gestionan de forma segura.",
                     color = loginMuted, fontSize = 11.sp)
             }
-        } else if (cajumaMode.isBlank() && session != null) {
-            CAJUMAModeSelector(
-                displayName = currentProfile?.displayName ?: session?.email?.substringBefore("@").orEmpty(),
-                onSelect = { mode ->
-                    if (mode == "infantil") {
-                        parentVerificationPurpose = "child"
-                        parentVerificationPassword = ""
-                        showParentVerification = true
-                    } else {
-                        cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
-                        cajumaMode = "adulto"
-                    }
-                }
-            )
         } else if (selected == null && showAdminPanel && ownerAdminAvailable) {
             CajumaOwnerAdminScreen(api = api, onBack = { showAdminPanel = false })
         } else if (selected == null && showSettings) {
@@ -1674,17 +1660,7 @@ busy = busy,
                 selectedTab = homeTab,
                 onTabSelected = { homeTab = it },
                 onOpenSettings = { openProtectedSettings() },
-                onSwitchMode = {
-                    if (cajumaMode == "infantil") {
-                        parentVerificationPurpose = "adult"
-                        parentVerificationPassword = ""
-                        showParentVerification = true
-                    } else {
-                        parentVerificationPurpose = "child"
-                        parentVerificationPassword = ""
-                        showParentVerification = true
-                    }
-                },
+                onSwitchMode = {},
                 onOpenChat = { conversationId ->
                     openingConversationId = conversationId
                     selected = conversations.find { it.id == conversationId }
