@@ -1789,6 +1789,11 @@ busy = busy,
                     },
                     navigationIcon = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) } },
                     actions = {
+                    if (!childMode) {
+                        TextButton(onClick = { showCajumaAssistant = true }) {
+                            Text("✨ IA", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                         TextButton(onClick = {
                             if (cajumaMode == "infantil") {
                                 parentVerificationPurpose = "adult"
@@ -2906,6 +2911,75 @@ private fun CajumaHomeScreen(
     var pinnedChatIds by remember { mutableStateOf(pinnedPrefs.getStringSet("pinned_chat_ids", emptySet())?.toSet() ?: emptySet()) }
     var globalAnnouncement by remember { mutableStateOf<CajumaGlobalAnnouncement?>(null) }
     var showGlobalAnnouncement by remember { mutableStateOf(false) }
+    var showCajumaAssistant by remember { mutableStateOf(false) }
+    var assistantLoading by remember { mutableStateOf(false) }
+    var assistantMessages by remember { mutableStateOf<List<CajumaAssistantMessage>>(emptyList()) }
+    val assistantScope = rememberCoroutineScope()
+
+    fun sendAssistantMessage(rawMessage: String) {
+        val message = rawMessage.trim()
+        if (message.isBlank() || assistantLoading) return
+        assistantMessages = assistantMessages + CajumaAssistantMessage(message, true)
+        assistantLoading = true
+        assistantScope.launch {
+            val lower = message.lowercase()
+            val reply = try {
+                val isContactSearch = listOf("agenda", "contacto", "contactos", "teléfono", "telefono", "correo", "email").any { lower.contains(it) }
+                val isMessageSearch = listOf("busca mensaje", "buscar mensaje", "busca el mensaje", "mensaje donde", "mensaje que").any { lower.contains(it) }
+                when {
+                    isContactSearch -> {
+                        val permissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(homeContext, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+                        if (!permissionGranted) {
+                            "Para buscar en tu agenda, primero debes permitir el acceso a Contactos desde CAJUMA. No leeré ni enviaré tu agenda sin ese permiso."
+                        } else {
+                            val deviceContacts = withContext(Dispatchers.IO) { loadCajumaPhoneContacts(homeContext) }
+                            val cleaned = message.replace(Regex("(?i)busca|buscar|encuentra|localiza|a mi|en mi|en la|de mi|agenda|contactos|contacto|teléfono|telefono|correo|email|por favor"), " ").trim()
+                            if (cleaned.isBlank() || lower.contains("cuántos") || lower.contains("cuantos")) {
+                                "He encontrado ${deviceContacts.size} contactos en la agenda de este dispositivo. La búsqueda se realiza localmente."
+                            } else {
+                                val matches = deviceContacts.filter { contact ->
+                                    contact.name.contains(cleaned, ignoreCase = true) ||
+                                        contact.phones.any { it.contains(cleaned, ignoreCase = true) } ||
+                                        contact.emails.any { it.contains(cleaned, ignoreCase = true) }
+                                }.take(8)
+                                if (matches.isEmpty()) "No he encontrado «$cleaned» en la agenda de este dispositivo."
+                                else "He encontrado estos contactos en tu agenda:\n" + matches.joinToString("\n") { contact ->
+                                    buildString {
+                                        append("• ").append(contact.name)
+                                        contact.phones.firstOrNull()?.let { append(" · ").append(it) }
+                                        contact.emails.firstOrNull()?.let { append(" · ").append(it) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    isMessageSearch -> {
+                        val terms = lower.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 4 }
+                            .filterNot { it in setOf("busca", "buscar", "mensaje", "mensajes", "donde", "sobre", "tengo", "hablamos", "quiero") }.distinct()
+                        if (terms.isEmpty()) "Dime alguna palabra que recuerdes del mensaje y lo buscaré en tus conversaciones."
+                        else {
+                            val found = mutableListOf<String>()
+                            for (chat in conversations.take(40)) {
+                                if (found.size >= 5) break
+                                val chatMessages = runCatching { api.loadMessages(chat.id) }.getOrDefault(emptyList())
+                                chatMessages.filter { item -> terms.any { item.body.contains(it, ignoreCase = true) } }
+                                    .take(5 - found.size).forEach { item ->
+                                        found.add("• ${chat.title}: ${item.body.take(180)}")
+                                    }
+                            }
+                            if (found.isEmpty()) "No he encontrado mensajes que coincidan en tus conversaciones recientes."
+                            else "He encontrado estos mensajes:\n" + found.joinToString("\n")
+                        }
+                    }
+                    else -> api.askCajumaAssistant(message)
+                }
+            } catch (error: Exception) {
+                error.message ?: "No he podido completar la consulta. Inténtalo de nuevo."
+            }
+            assistantMessages = assistantMessages + CajumaAssistantMessage(reply, false)
+            assistantLoading = false
+        }
+    }
     LaunchedEffect(api.user?.id) {
         val latest = runCatching { api.loadLatestGlobalAnnouncement() }.getOrNull()
         if (latest != null && pinnedPrefs.getString("last_global_announcement_id_${api.user?.id.orEmpty()}", "") != latest.id) {
@@ -3486,6 +3560,16 @@ private fun CajumaHomeScreen(
                     .clickable { storyMedia = null }.padding(12.dp))
             }
         }
+    }
+
+    if (showCajumaAssistant && !childMode) {
+        CajumaAssistantDialog(
+            messages = assistantMessages,
+            loading = assistantLoading,
+            darkTheme = isDarkTheme,
+            onSend = ::sendAssistantMessage,
+            onDismiss = { showCajumaAssistant = false }
+        )
     }
 
     confirmDelete?.let { chat ->
