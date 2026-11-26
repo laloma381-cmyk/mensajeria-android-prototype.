@@ -37,7 +37,7 @@ val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
 if (releaseRequested && !hasReleaseSigning) {
     throw GradleException("CAJUMA exige el keystore permanente para compilar release. Configura los cuatro secretos de firma.")
 }
-if (releaseRequested && (cajumaVersionCode == null || cajumaVersionCode <= 0)) {
+if (releaseRequested && cajumaVersionCode <= 0) {
     throw GradleException("CAJUMA_VERSION_CODE debe ser un entero positivo.")
 }
 
@@ -49,8 +49,8 @@ android {
         applicationId = "com.proyecto.mensajeria"
         minSdk = 26
         targetSdk = 35
-        versionCode = cajumaVersionCode ?: 7
-        versionName = "0.7.${cajumaVersionCode ?: 7}"
+        versionCode = cajumaVersionCode
+        versionName = "0.7.$cajumaVersionCode"
         buildConfigField("String", "SUPABASE_URL", "\"$cajumaUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$cajumaAnonKey\"")
     }
