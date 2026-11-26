@@ -1230,6 +1230,21 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         )
     }
 
+
+    suspend fun askCajumaAssistant(message: String): String = withContext(Dispatchers.IO) {
+        val current = user ?: throw IOException("Inicia sesión para utilizar CAJUMA IA.")
+        val cleanMessage = message.trim().take(4000)
+        if (cleanMessage.isBlank()) throw IOException("Escribe una pregunta.")
+        val result = request(
+            "/functions/v1/cajuma-assistant",
+            "POST",
+            JSONObject().put("message", cleanMessage).toString(),
+            token = current.accessToken
+        )
+        result?.optString("reply")?.takeIf { it.isNotBlank() }
+            ?: throw IOException(result?.optString("error")?.ifBlank { null } ?: "CAJUMA IA no ha podido responder.")
+    }
+
     suspend fun signOut() = withContext(Dispatchers.IO) {
         val current = user
         try {
