@@ -1240,8 +1240,8 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
         val cleanMessage = message.trim().take(4000)
         if (cleanMessage.isBlank()) throw IOException("Escribe una pregunta.")
         val turns = JSONArray()
-        history.takeLast(10).forEach { turn ->
-            val content = turn.text.trim().take(4000)
+        history.takeLast(8).forEach { turn ->
+            val content = turn.text.trim().take(1200)
             if (content.isNotBlank()) {
                 turns.put(JSONObject()
                     .put("role", if (turn.fromUser) "user" else "assistant")
@@ -1252,7 +1252,7 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
             .put("message", cleanMessage)
             .put("history", turns)
         localContext?.trim()?.takeIf { it.isNotBlank() }?.let {
-            payload.put("context", it.take(10000))
+            payload.put("context", it.take(6000))
         }
         val result = request(
             "/functions/v1/cajuma-assistant",
