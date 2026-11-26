@@ -71,11 +71,6 @@ fun CajumaSettingsScreen(
     familyMembers: List<CajumaProfile> = emptyList(),
     childStars: Int = 0,
     onChildStarsChanged: (Int) -> Unit = {},
-    onRequestAdultMode: (String) -> Unit = {},
-    onRequestChildMode: (String) -> Unit = {},
-    parentVerificationMessage: String = "",
-    parentVerificationBusy: Boolean = false,
-    parentVerificationSucceeded: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -86,10 +81,6 @@ fun CajumaSettingsScreen(
     var fontSize by remember { mutableStateOf(prefs.getString("chat_font_size", "Mediano").orEmpty()) }
     var wallpaper by remember { mutableStateOf(prefs.getString("chat_wallpaper", "Crema WhatsApp").orEmpty()) }
     var appTheme by remember { mutableStateOf(prefs.getString("app_theme", "Modo Claro").orEmpty()) }
-    var childModeEnabled by remember { mutableStateOf(prefs.getString("cajuma_mode", prefs.getString("familink_mode", "adulto")) == "infantil") }
-    var showAdultModeAuth by remember { mutableStateOf(false) }
-    var adultAuthPurpose by remember { mutableStateOf("disable") }
-    var adultModePassword by remember { mutableStateOf("") }
     var primaryFamilyId by remember { mutableStateOf(prefs.getString("cajuma_primary_family_contact", "").orEmpty()) }
     var goodnightStart by remember { mutableStateOf(prefs.getString("cajuma_goodnight_start", "20:30").orEmpty()) }
     var goodnightEnd by remember { mutableStateOf(prefs.getString("cajuma_goodnight_end", "07:00").orEmpty()) }
@@ -292,16 +283,6 @@ fun CajumaSettingsScreen(
             }
 
             SettingsSection("Control parental CAJUMA", Icons.Default.Lock) {
-                SettingsToggle("Perfil Infantil", childModeEnabled) { enabled ->
-                    if (enabled) {
-                        adultAuthPurpose = "enable"
-                        adultModePassword = ""
-                        showAdultModeAuth = true
-                    } else {
-                        adultAuthPurpose = "disable"
-                        showAdultModeAuth = true
-                    }
-                }
                 Text("Contactos Autorizados (Solo familia)", color = SettingsInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Text("Solo aparecen contactos cuya solicitud familiar ya ha sido aceptada. No se pueden añadir cuentas desde esta lista.", color = SettingsMuted, fontSize = 11.sp)
                 if (familyMembers.isEmpty()) {
@@ -334,13 +315,6 @@ fun CajumaSettingsScreen(
                     listOf("06:00", "06:30", "07:00", "07:30", "08:00", "08:30")) {
                     goodnightEnd = it; prefs.edit().putString("cajuma_goodnight_end", it).apply()
                 }
-                Text("Recompensas (estrellas)", color = SettingsInk, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("⭐ $childStars", color = Color(0xFFFFD45C), fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onChildStarsChanged(-1) }, enabled = childStars > 0) { Text("−") }
-                    TextButton(onClick = { onChildStarsChanged(1) }, enabled = childStars < 999) { Text("+") }
-                }
-                Text("Las estrellas se guardan en este dispositivo y las gestiona el adulto responsable.", color = SettingsMuted, fontSize = 11.sp)
             }
 
             SettingsSection("Permisos de llamadas y segundo plano", Icons.Default.Notifications) {
@@ -448,7 +422,7 @@ fun CajumaSettingsScreen(
                 SettingsAction("Cerrar sesión en este teléfono", "Salir de CAJUMA") { confirmLogout = true }
             }
             SettingsSection("Ayuda", Icons.Default.Info) {
-                SettingsAction("Ayuda y preguntas frecuentes", "Preguntas sobre chats, contactos, privacidad y Modo Infantil") { showHelpDialog = true }
+                SettingsAction("Ayuda y preguntas frecuentes", "Preguntas sobre chats, contactos y privacidad") { showHelpDialog = true }
             }
             SettingsSection("Acerca de", Icons.Default.Info) {
                 val packageInfo = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull() }
@@ -483,7 +457,7 @@ fun CajumaSettingsScreen(
                 Spacer(Modifier.height(10.dp))
                 Text("¿Cómo sincronizo mis contactos?\nPulsa Sincronizar agenda del teléfono y concede el permiso de contactos. CAJUMA compara los datos mediante identificadores privados.", color = SettingsInk)
                 Spacer(Modifier.height(10.dp))
-                Text("¿Qué hace el Modo Infantil?\nLimita los chats a familiares con solicitud aceptada. Los cambios de adulto requieren verificación parental.", color = SettingsInk)
+                Text("¿Cómo se protege a los menores?\nCAJUMA ofrece controles de privacidad y contactos autorizados sin cambiar la interfaz común.", color = SettingsInk)
                 Spacer(Modifier.height(10.dp))
                 Text("¿Cómo recibo mensajes?\nPermite las notificaciones de CAJUMA y mantén conexión a Internet.", color = SettingsInk)
                 Spacer(Modifier.height(10.dp))
@@ -493,42 +467,6 @@ fun CajumaSettingsScreen(
             }
         },
         confirmButton = { TextButton(onClick = { showHelpDialog = false }) { Text("Cerrar") } }
-    )
-
-    LaunchedEffect(parentVerificationSucceeded) {
-        if (parentVerificationSucceeded) {
-            showAdultModeAuth = false
-            adultModePassword = ""
-        }
-    }
-    if (showAdultModeAuth) AlertDialog(
-        onDismissRequest = { if (!parentVerificationBusy) { showAdultModeAuth = false; adultModePassword = "" } },
-        title = { Text("Verificación de adulto") },
-        text = {
-            Column {
-                Text(if (adultAuthPurpose == "enable")
-                    "Verifica la contraseña de la cuenta adulta antes de activar el Perfil Infantil. Esto garantiza que el adulto podrá salir después."
-                    else "Introduce la contraseña de la cuenta adulta para desactivar el Perfil Infantil.")
-                if (parentVerificationMessage.isNotBlank()) Text(parentVerificationMessage, color = Color(0xFFB3261E), fontSize = 12.sp)
-                OutlinedTextField(
-                    value = adultModePassword,
-                    onValueChange = { adultModePassword = it },
-                    label = { Text("Contraseña de adulto") },
-                    singleLine = true,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    enabled = !parentVerificationBusy
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = adultModePassword.isNotBlank() && !busy, onClick = {
-                val password = adultModePassword
-                if (adultAuthPurpose == "enable") onRequestChildMode(password) else onRequestAdultMode(password)
-            }) { Text(if (adultAuthPurpose == "enable") "Verificar y activar" else "Verificar y desactivar") }
-        },
-        dismissButton = {
-            TextButton(enabled = !parentVerificationBusy, onClick = { showAdultModeAuth = false; adultModePassword = "" }) { Text("Cancelar") }
-        }
     )
 
     if (passwordDialog) AlertDialog(
