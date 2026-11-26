@@ -106,7 +106,7 @@ fun CajumaAssistantDialog(
                     ) { Icon(Icons.AutoMirrored.Filled.Send, "Enviar", tint = Color.White) }
                 }
                 Spacer(Modifier.height(7.dp))
-                Text("Tus búsquedas de agenda y mensajes se procesan en el dispositivo. No envío tu agenda completa a la IA.", color = muted, fontSize = 10.sp)
+                Text("La agenda y los mensajes se buscan primero en el dispositivo. Solo se comparte con la IA el resultado necesario para responder a tu petición.", color = muted, fontSize = 10.sp)
             }
         }
     }
