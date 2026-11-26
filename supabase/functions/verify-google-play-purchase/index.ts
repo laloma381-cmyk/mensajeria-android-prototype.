@@ -128,6 +128,24 @@ Deno.serve(async (req: Request) => {
       return json({ error: "La compra no está vinculada a la cuenta CAJUMAV que inició el pago." }, 403);
     }
 
+    // Acknowledge with Google Play before granting the permanent entitlement.
+    // If acknowledgement fails, leave the purchase unrecorded so the client can
+    // retry verification on its next launch; never grant VIP for an unacknowledged purchase.
+    if (purchase.acknowledgementState !== "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED") {
+      const ackResponse = await fetch(
+        `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName)}/purchases/products/${encodedProductId}/tokens/${encodedPurchaseToken}:acknowledge`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${googleToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      if (!ackResponse.ok) {
+        console.error("Google Play acknowledgement failed", ackResponse.status, await ackResponse.text());
+        return json({ error: "Google Play confirmó el pago, pero no se pudo completar el acuse. Se reintentará antes de activar VIP." }, 503);
+      }
+    }
+
     const { error: insertError } = await service.from("user_purchases").upsert({
       user_id: userId,
       product_id: product.id,
@@ -138,18 +156,6 @@ Deno.serve(async (req: Request) => {
       otorgado_por_admin: false,
     }, { onConflict: "user_id,product_id", ignoreDuplicates: true });
     if (insertError) throw insertError;
-
-    if (purchase.acknowledgementState !== "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED") {
-      const ackResponse = await fetch(
-        `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(packageName)}/purchases/products/${encodedProductId}/tokens/${encodedPurchaseToken}:acknowledge`,
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${googleToken}`, "Content-Type": "application/json" },
-          body: JSON.stringify({}),
-        },
-      );
-      if (!ackResponse.ok) return json({ verified: true, acknowledged: false, message: "Compra verificada; Google Play aún debe confirmar el acuse." }, 202);
-    }
 
     return json({ verified: true, productId, message: "Compra verificada y pack desbloqueado." });
   } catch (error) {
