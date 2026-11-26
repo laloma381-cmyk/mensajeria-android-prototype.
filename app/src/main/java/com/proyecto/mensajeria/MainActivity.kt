@@ -2565,7 +2565,6 @@ IconButton(onClick = onTakePhoto, enabled = !busy) {
             CajumaSidebar(
                 profile = currentProfile,
                 selectedTab = selectedTab,
-                childMode = childMode,
                 onTabSelected = onTabSelected,
                 onOpenSettings = onOpenSettings,
                 onToggleTheme = {
