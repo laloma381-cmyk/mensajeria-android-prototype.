@@ -3025,7 +3025,7 @@ private fun CajumaHomeScreen(
                 )
             }
             when (selectedTab) {
-                5 -> CajumaDiscoverScreen(onOpenKidsZone = { cajumaKidsVipOpen = true })
+                5 -> CajumaDiscoverScreen(onOpenKidsZone = { cajumaKidsVipOpen = true }, isDarkTheme = isDarkTheme)
                 0 -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
                     Spacer(Modifier.height(10.dp))
                     Text("ESTADOS", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
