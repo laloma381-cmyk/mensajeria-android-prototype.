@@ -36,7 +36,7 @@ fun CajumaDiscoverScreen(
     ) {
         item {
             Text("¡Hola! 👋", color = ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Este es tu espacio para imaginar, aprender y divertirte.", color = muted, fontSize = 14.sp)
+            Text("Tu espacio para hablar, crear y compartir.", color = muted, fontSize = 14.sp)
         }
         item {
             Card(
@@ -78,7 +78,7 @@ fun CajumaDiscoverScreen(
                 emoji = "🧩",
                 icon = Icons.Default.Extension,
                 colors = listOf(Color(0xFFE7F4FF), Color(0xFFDDEBFF)),
-                onClick = onOpenKidsZone
+                onClick = onOpenGames
             )
         }
         item {
@@ -88,7 +88,7 @@ fun CajumaDiscoverScreen(
                 emoji = "🎨",
                 icon = Icons.Default.Palette,
                 colors = listOf(Color(0xFFFFECF2), Color(0xFFFFE0E9)),
-                onClick = onOpenKidsZone
+                onClick = onOpenGames
             )
         }
         item {
@@ -98,7 +98,7 @@ fun CajumaDiscoverScreen(
                 emoji = "🚀",
                 icon = Icons.Default.School,
                 colors = listOf(Color(0xFFE6F8EF), Color(0xFFD9F2E6)),
-                onClick = onOpenKidsZone
+                onClick = onOpenGames
             )
         }
         item {
@@ -111,7 +111,7 @@ fun CajumaDiscoverScreen(
                     Text("💛", fontSize = 30.sp)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
                         Text("Mi familia", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Text("Habla con las personas de confianza de tu familia.", color = muted, fontSize = 12.sp)
+                        Text("Conecta con tus familiares y amigos.", color = muted, fontSize = 12.sp)
                     }
                     Icon(Icons.Default.FamilyRestroom, null, tint = Color(0xFFB47B20))
                 }
