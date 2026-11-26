@@ -740,6 +740,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 putExtra(CajumaRealtimeForegroundService.EXTRA_URL, BuildConfig.SUPABASE_URL)
                 putExtra(CajumaRealtimeForegroundService.EXTRA_KEY, BuildConfig.SUPABASE_ANON_KEY)
                 putExtra(CajumaRealtimeForegroundService.EXTRA_TOKEN, current.accessToken)
+                putExtra(CajumaRealtimeForegroundService.EXTRA_USER_ID, current.id)
             }
             runCatching {
                 if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(serviceIntent)
