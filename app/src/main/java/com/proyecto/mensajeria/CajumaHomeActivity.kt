@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -92,7 +93,7 @@ private fun Header(tab: String) {
 }
 
 @Composable
-private fun ChatsScreen(chats: List<DemoChat>, onOpen: (String) -> Unit) {
+private fun ColumnScope.ChatsScreen(chats: List<DemoChat>, onOpen: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
         Surface(shape = RoundedCornerShape(18.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
@@ -144,7 +145,7 @@ private fun ChatScreen(name: String, messages: List<ChatMessage>, onBack: () -> 
 }
 
 @Composable
-private fun CallsScreen(notify: (String) -> Unit) {
+private fun ColumnScope.CallsScreen(notify: (String) -> Unit) {
     Column(Modifier.weight(1f).fillMaxWidth().padding(18.dp)) {
         Surface(color = Color.White, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
@@ -165,7 +166,7 @@ private fun CallsScreen(notify: (String) -> Unit) {
 }
 
 @Composable
-private fun AiScreen() {
+private fun ColumnScope.AiScreen() {
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("¡Hola! Soy CAJUMA IA. Puedo ayudarte con ideas, dudas y consejos para navegar con seguridad. La conexión con el asistente inteligente estará disponible al configurar el servicio.") }
     Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
@@ -183,7 +184,7 @@ private fun AiScreen() {
 }
 
 @Composable
-private fun FamilyScreen(notify: (String) -> Unit) {
+private fun ColumnScope.FamilyScreen(notify: (String) -> Unit) {
     Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf("🛡️  Contactos autorizados" to "Solo personas aprobadas podrán contactar contigo.", "🔒  Privacidad" to "Tu perfil y tus conversaciones deben estar protegidos.", "🚩  Bloquear y denunciar" to "Pide ayuda si alguien te incomoda.", "👨‍👩‍👧  Espacio familiar" to "Herramientas para acompañar y proteger.").forEach { (title, desc) ->
             Surface(color = Color.White, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().clickable { notify("Esta opción formará parte del panel de seguridad familiar.") }) {
