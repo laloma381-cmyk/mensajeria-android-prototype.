@@ -2933,7 +2933,7 @@ private fun CajumaHomeScreen(
                             "Para buscar en tu agenda, primero debes permitir el acceso a Contactos desde CAJUMA. No leeré ni enviaré tu agenda sin ese permiso."
                         } else {
                             val deviceContacts = withContext(Dispatchers.IO) { loadCajumaPhoneContacts(homeContext) }
-                            val cleaned = message.replace(Regex("(?i)busca|buscar|encuentra|localiza|a mi|en mi|en la|de mi|agenda|contactos|contacto|teléfono|telefono|correo|email|por favor"), " ").trim()
+                            val cleaned = message.replace(Regex("(?i)busca|buscar|encuentra|localiza|a |en mi|en la|de mi|agenda|contactos|contacto|teléfono|telefono|correo|email|por favor"), " ").trim()
                             if (cleaned.isBlank() || lower.contains("cuántos") || lower.contains("cuantos")) {
                                 "He encontrado ${deviceContacts.size} contactos en la agenda de este dispositivo. La búsqueda se realiza localmente."
                             } else {
