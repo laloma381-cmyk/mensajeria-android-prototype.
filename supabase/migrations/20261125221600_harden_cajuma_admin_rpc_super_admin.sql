@@ -17,7 +17,7 @@ as $function$
 declare v_updated integer;
 begin
   if not (select public.is_super_admin()) then raise exception 'Acceso exclusivo para SUPER_ADMIN.' using errcode='42501'; end if;
-  if p_user_id=(select auth.uid()) or exists(select 1 from public.profiles p where p.id=p_user_id and (p.is_super_admin is true or p.role='super_admin')) then
+  if p_user_id=(select auth.uid()) or exists(select 1 from public.profiles p where p.id=p_user_id and p.role='super_admin') then
     raise exception 'No puedes modificar el Pase VIP de una cuenta SUPER_ADMIN.' using errcode='42501';
   end if;
   update public.profiles set is_vip=p_is_vip,updated_at=now() where id=p_user_id;
