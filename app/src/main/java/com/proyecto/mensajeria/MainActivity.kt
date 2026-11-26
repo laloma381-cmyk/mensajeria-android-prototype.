@@ -519,7 +519,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             runTask {
                 if (session?.id != accountId || selected?.id != chatId) throw SecurityException("La cuenta o conversación cambió. Vuelve a seleccionar el archivo.")
                 if (cajumaMode == "infantil" && (!childChatAuthorized || childRestMode || !api.isConversationAllowedForChild(chatId))) {
-                    throw SecurityException("No puedes adjuntar archivos en este chat durante el Modo Infantil o el descanso.")
+                    throw SecurityException("No puedes adjuntar archivos en este chat durante el horario de descanso o sin autorización familiar.")
                 }
                 val uploaded = api.uploadConversationFile(context, chatId, uri)
                 messages.add(uploaded)
@@ -871,7 +871,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 }.onFailure {
                     if (session?.id == accountId) {
                         childAuthorizedMembers.clear()
-                        notice = "No se pudieron validar los Contactos Autorizados. El Modo Infantil bloqueará los chats hasta recuperar la lista."
+                        notice = "No se pudieron validar los Contactos Autorizados. La protección de contactos bloqueará los chats hasta recuperar la lista."
                     }
                 }
             }
@@ -2332,6 +2332,7 @@ private fun CajumaHomeScreen(
     onOpenSettings: () -> Unit,
 ) {
     var cajumaActivitiesOpen by remember { mutableStateOf(false) }
+    val childMode = false // Solo existe una interfaz; se conserva este valor para compatibilidad visual.
     val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF36A9F5)
     val bg: Color = if (childMode) Color(0xFFEAF9FF) else if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
     val ink = if (childMode) Color(0xFF16434A) else if (isDarkTheme) Color(0xFFF2F6FC) else Color(0xFF0F172A)
