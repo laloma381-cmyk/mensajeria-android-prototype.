@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun CajumaDiscoverScreen(
-    onOpenKidsZone: () -> Unit,
+    onOpenGames: () -> Unit,
     onOpenFamily: () -> Unit = {}
 ) {
     val background = Color(0xFFF4F8FF)
@@ -54,16 +54,16 @@ fun CajumaDiscoverScreen(
                         Text("✨ CAJUMA · TU MUNDO", color = Color.White, fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
                     }
-                    Text("¡Crea algo increíble!", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Dibuja, resuelve retos y deja volar tu imaginación.", color = Color.White.copy(alpha = .94f), fontSize = 14.sp)
+                    Text("¡Crea, juega y comparte!", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Juega, dibuja y comparte tus ideas con toda la comunidad.", color = Color.White.copy(alpha = .94f), fontSize = 14.sp)
                     Button(
-                        onClick = onOpenKidsZone,
+                        onClick = onOpenGames,
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF6257D9)),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Icon(Icons.Default.SportsEsports, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Entrar a los juegos", fontWeight = FontWeight.Bold)
+                        Text("Explorar actividades", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -73,7 +73,7 @@ fun CajumaDiscoverScreen(
         }
         item {
             YouthFeatureCard(
-                title = "Juegos y desafíos",
+                title = "Retos y puzles",
                 subtitle = "Pon a prueba tu ingenio con los puzzles.",
                 emoji = "🧩",
                 icon = Icons.Default.Extension,
@@ -83,7 +83,7 @@ fun CajumaDiscoverScreen(
         }
         item {
             YouthFeatureCard(
-                title = "Dibuja y crea",
+                title = "Pizarra creativa",
                 subtitle = "Usa la pizarra para dar vida a tus ideas.",
                 emoji = "🎨",
                 icon = Icons.Default.Palette,
@@ -93,7 +93,7 @@ fun CajumaDiscoverScreen(
         }
         item {
             YouthFeatureCard(
-                title = "Aprende a tu ritmo",
+                title = "Descubre y aprende",
                 subtitle = "Un espacio para la curiosidad y la creatividad.",
                 emoji = "🚀",
                 icon = Icons.Default.School,
