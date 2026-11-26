@@ -1766,20 +1766,7 @@ busy = busy,
                     },
                     navigationIcon = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) } },
                     actions = {
-                        TextButton(onClick = {
-                            if (cajumaMode == "infantil") {
-                                parentVerificationPurpose = "adult"
-                                parentVerificationPassword = ""
-                                showParentVerification = true
-                            } else {
-                                parentVerificationPurpose = "child"
-                                parentVerificationPassword = ""
-                                showParentVerification = true
-                            }
-                        }) {
-                            Text(if (cajumaMode == "infantil") "Adulto" else "Infantil", color = Color(0xFF145E6E), fontSize = 11.sp)
-                        }
-                        IconButton(onClick = {
+IconButton(onClick = {
                             runCatching {
                                 val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
                                 val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
@@ -2856,7 +2843,7 @@ private fun CajumaHomeScreen(
     onSwitchMode: () -> Unit
 ) {
     var cajumaKidsVipOpen by remember { mutableStateOf(false) }
-    val childMode = cajumaMode == "infantil"
+    val childMode = false
     val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF36A9F5)
     val bg: Color = if (childMode) Color(0xFFEAF9FF) else if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
     val ink = if (childMode) Color(0xFF16434A) else if (isDarkTheme) Color(0xFFF2F6FC) else Color(0xFF0F172A)
@@ -3032,24 +3019,17 @@ private fun CajumaHomeScreen(
                         else listOf(Color(0xFF081321), Color(0xFF142B45)))),
                 windowInsets = WindowInsets(0.dp),
                 title = { Column {
-                    Text(if (cajumaMode == "infantil") "¡Hola, familia!" else "Mensajes", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("CAJUMA", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Conectados siempre ❤️", color = Color.White.copy(alpha = .88f), fontSize = 9.sp)
                 } },
                 actions = {
-                    if (!childMode) {
-                        TextButton(onClick = { showCajumaAssistant = true }) {
-                            Text("✨ IA", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    TextButton(onClick = { showCajumaAssistant = true }) { Text("✨ IA", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     if (isSuperAdmin) {
                         TextButton(onClick = onToggleAdminMode) {
                             Text(if (adminMode) "Modo Usuario" else "Modo Administrador", color = Color(0xFF9FFFE0), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    TextButton(onClick = onSwitchMode) {
-                        Text(if (cajumaMode == "infantil") "Modo adulto" else "Modo infantil", color = Color.White, fontSize = 11.sp)
-                    }
-                    IconButton(onClick = onTakePhoto, enabled = !busy) {
+IconButton(onClick = onTakePhoto, enabled = !busy) {
                         Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color.White)
                     }
                     IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) searchText = "" }) {
