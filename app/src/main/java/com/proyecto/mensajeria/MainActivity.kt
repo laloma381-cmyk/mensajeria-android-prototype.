@@ -401,8 +401,9 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val childAuthorizedMembers = remember { mutableStateListOf<CajumaProfile>() }
     val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
     val searchResults = remember { mutableStateListOf<CajumaProfile>() }
-    var homeTab by remember { mutableStateOf(0) }
-    var cajumaMode by remember { mutableStateOf(cajumaPrefs.getString("cajuma_mode", cajumaPrefs.getString("familink_mode", if (api.user != null) "adulto" else "")).orEmpty()) }
+    val initialCajumaMode = cajumaPrefs.getString("cajuma_mode", cajumaPrefs.getString("familink_mode", if (api.user != null) "infantil" else "")).orEmpty()
+    var homeTab by remember { mutableStateOf(if (initialCajumaMode == "infantil") 5 else 0) }
+    var cajumaMode by remember { mutableStateOf(initialCajumaMode) }
     var childRestMode by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_mode", false)) }
     var manualRestOverrideActive by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_manual_override_active", false)) }
     var manualRestOverrideEnabled by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_manual_override_enabled", false)) }
@@ -3140,7 +3141,7 @@ private fun CajumaHomeScreen(
                 )
             }
             when (selectedTab) {
-                5 -> CajumaDiscoverScreen(onOpenKidsZone = { cajumaKidsVipOpen = true })
+                5 -> CajumaDiscoverScreen(onOpenKidsZone = { cajumaKidsVipOpen = true }, onOpenFamily = { onTabSelected(0) })
                 0 -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
                     Spacer(Modifier.height(10.dp))
                     Text("ESTADOS", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
