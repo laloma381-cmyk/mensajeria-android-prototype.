@@ -401,7 +401,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val childAuthorizedMembers = remember { mutableStateListOf<CajumaProfile>() }
     val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
     val searchResults = remember { mutableStateListOf<CajumaProfile>() }
-    val initialCajumaMode = cajumaPrefs.getString("cajuma_mode", cajumaPrefs.getString("familink_mode", "adulto")).orEmpty().ifBlank { "adulto" }
+    val initialCajumaMode = "adulto" // CAJUMA usa una única interfaz para todas las edades.
     var homeTab by remember { mutableStateOf(5) }
     var cajumaMode by remember { mutableStateOf(initialCajumaMode) }
     var childRestMode by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_mode", false)) }
@@ -1438,12 +1438,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 onChildStarsChanged = { delta ->
                     childStars = (childStars + delta).coerceIn(0, 999)
                     cajumaPrefs.edit().putInt("cajuma_stars", childStars).apply()
-                },
-                onRequestAdultMode = { password -> notice = ""; verifyAdultAndSwitchMode(password) },
-                onRequestChildMode = { password ->
-                    parentVerificationPurpose = "child"
-                    notice = ""
-                    verifyParentForSettings(password)
                 },
                 parentVerificationMessage = notice,
                 parentVerificationBusy = busy,
@@ -2553,58 +2547,6 @@ IconButton(onClick = {
     }
 }
 
-
-
-@Composable
-private fun CAJUMAModeSelector(displayName: String, onSelect: (String) -> Unit) {
-    val ink = Color(0xFF172B32)
-    val teal = Color(0xFF145E6E)
-    Column(
-        Modifier.fillMaxSize().background(Color(0xFFF4F7FA)).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(Modifier.size(82.dp).clip(RoundedCornerShape(26.dp)).background(teal), contentAlignment = Alignment.Center) {
-            Text("♥", color = Color.White, fontSize = 42.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(18.dp))
-        Text("CAJUMA", color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text("Conectados siempre ❤️", color = teal, fontSize = 15.sp)
-        Spacer(Modifier.height(10.dp))
-        Text("Hola, $displayName", color = ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-        Text("¿Cómo quieres entrar?", color = Color(0xFF718187), fontSize = 14.sp)
-        Spacer(Modifier.height(26.dp))
-        Card(
-            Modifier.fillMaxWidth().height(112.dp).clickable { onSelect("infantil") },
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8F0)),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Row(Modifier.fillMaxSize().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("🧒", fontSize = 34.sp)
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Modo Infantil", color = Color(0xFF713D69), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("Una experiencia sencilla y visual", color = Color(0xFF815E79), fontSize = 12.sp)
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Card(
-            Modifier.fillMaxWidth().height(112.dp).clickable { onSelect("adulto") },
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Row(Modifier.fillMaxSize().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("👨", fontSize = 34.sp)
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Modo Adulto", color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("Conversaciones y gestión familiar", color = Color(0xFF718187), fontSize = 12.sp)
-                }
-            }
-        }
-    }
-}
 
 
 @OptIn(ExperimentalMaterial3Api::class)
