@@ -2955,7 +2955,7 @@ private fun CajumaHomeScreen(
                         val matches = if (countOnly && terms.isEmpty()) emptyList() else deviceContacts.filter { contact ->
                             val haystack = listOf(contact.name) + contact.phones + contact.emails
                             terms.isNotEmpty() && terms.any { term -> haystack.any { it.contains(term, ignoreCase = true) } }
-                        }.distinctBy { it.id }.take(8)
+                        }.distinctBy { it.contactId }.take(8)
                         localContext.append("Resultado de búsqueda local en la agenda del dispositivo. ")
                         if (countOnly && terms.isEmpty()) {
                             localContext.append("Total de contactos disponibles: ${deviceContacts.size}.")
