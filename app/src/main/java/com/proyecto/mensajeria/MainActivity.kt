@@ -1439,9 +1439,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     childStars = (childStars + delta).coerceIn(0, 999)
                     cajumaPrefs.edit().putInt("cajuma_stars", childStars).apply()
                 },
-                parentVerificationMessage = notice,
-                parentVerificationBusy = busy,
-                parentVerificationSucceeded = notice.startsWith("Verificación parental correcta") || notice.startsWith("Contraseña de adulto verificada"),
                 onBack = { showSettings = false },
                 onProfileUpdated = { currentProfile = it },
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; showSettings = false; conversations.clear(); familyMembers.clear() } } },
