@@ -3560,7 +3560,7 @@ IconButton(onClick = onTakePhoto, enabled = !busy) {
         }
     }
 
-    if (showCajumaAssistant && !childMode) {
+    if (showCajumaAssistant) {
         CajumaAssistantDialog(
             messages = assistantMessages,
             loading = assistantLoading,
@@ -3686,10 +3686,5 @@ private fun CajumaSidebar(
             modifier = Modifier.height(30.dp).width(48.dp).graphicsLayer(scaleX = 0.78f, scaleY = 0.78f),
             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = active)
         )
-        Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onSwitchMode).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("🧒", fontSize = 16.sp)
-            Text("Modo Infantil", color = inactive, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        }
     }
 }
