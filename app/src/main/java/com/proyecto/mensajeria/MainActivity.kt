@@ -2925,7 +2925,7 @@ private fun CajumaHomeScreen(
                     isContactSearch -> {
                         val permissionGranted = androidx.core.content.ContextCompat.checkSelfPermission(homeContext, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
                         if (!permissionGranted) {
-                            "Para buscar en tu agenda, primero debes permitir el acceso a Contactos desde CAJUMA. No leeré ni enviaré tu agenda sin ese permiso."
+                            "Para buscar en tu agenda, abre la pestaña Contactos y pulsa «Sincronizar agenda» para conceder el permiso de Android. No enviaré tu agenda a la IA."
                         } else {
                             val deviceContacts = withContext(Dispatchers.IO) { loadCajumaPhoneContacts(homeContext) }
                             val cleaned = message.replace(Regex("(?i)busca|buscar|encuentra|localiza|a |en mi|en la|de mi|agenda|contactos|contacto|teléfono|telefono|correo|email|por favor"), " ").trim()
@@ -2954,7 +2954,7 @@ private fun CajumaHomeScreen(
                         if (terms.isEmpty()) "Dime alguna palabra que recuerdes del mensaje y lo buscaré en tus conversaciones."
                         else {
                             val found = mutableListOf<String>()
-                            for (chat in conversations.take(40)) {
+                            for (chat in conversations.take(15)) {
                                 if (found.size >= 5) break
                                 val chatMessages = runCatching { api.loadMessages(chat.id) }.getOrDefault(emptyList())
                                 chatMessages.filter { item -> terms.any { item.body.contains(it, ignoreCase = true) } }
