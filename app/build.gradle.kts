@@ -4,7 +4,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val releaseRequested = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+// Explicit variant tasks (e.g. assembleRelease) and aggregate packaging tasks
+// (build/assemble/bundle) must enforce production signing. Debug-only tasks
+// remain available locally without the production keystore.
+val releaseRequested = gradle.startParameter.taskNames.any { requestedTask ->
+    val taskName = requestedTask.substringAfterLast(':')
+    taskName.contains("Release", ignoreCase = true) ||
+        taskName.equals("build", ignoreCase = true) ||
+        taskName.equals("assemble", ignoreCase = true) ||
+        taskName.equals("bundle", ignoreCase = true)
+}
 val cajumaVersionCode = System.getenv("CAJUMA_VERSION_CODE")?.toIntOrNull()
     ?: if (releaseRequested) throw GradleException("CAJUMA_VERSION_CODE es obligatorio para compilar release.")
        else 7
@@ -23,8 +32,10 @@ val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
 
-if (!hasReleaseSigning) {
-    throw GradleException("CAJUMA exige el keystore permanente para firmar debug y release. Configura los cuatro secretos de firma.")
+// A local debug build must remain possible without production signing secrets.
+// Release and aggregate packaging builds still require the permanent keystore.
+if (releaseRequested && !hasReleaseSigning) {
+    throw GradleException("CAJUMA exige el keystore permanente para compilar release. Configura los cuatro secretos de firma.")
 }
 if (releaseRequested && cajumaVersionCode <= 0) {
     throw GradleException("CAJUMA_VERSION_CODE debe ser un entero positivo.")
@@ -45,20 +56,25 @@ android {
     }
 
     signingConfigs {
-        create("cajumaPermanent") {
-            storeFile = file(releaseStoreFile!!)
-            storePassword = releaseStorePassword
-            keyAlias = releaseKeyAlias
-            keyPassword = releaseKeyPassword
+        if (hasReleaseSigning) {
+            create("cajumaPermanent") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("cajumaPermanent")
+            // Use Android's standard debug keystore for local development.
+            signingConfig = signingConfigs.getByName("debug")
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("cajumaPermanent")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("cajumaPermanent")
+            }
             isMinifyEnabled = false
         }
     }
