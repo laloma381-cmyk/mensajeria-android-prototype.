@@ -4,7 +4,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val releaseRequested = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+// Explicit variant tasks (e.g. assembleRelease) and aggregate packaging tasks
+// (build/assemble/bundle) must enforce production signing. Debug-only tasks
+// remain available locally without the production keystore.
+val releaseRequested = gradle.startParameter.taskNames.any { requestedTask ->
+    val taskName = requestedTask.substringAfterLast(':')
+    taskName.contains("Release", ignoreCase = true) ||
+        taskName.equals("build", ignoreCase = true) ||
+        taskName.equals("assemble", ignoreCase = true) ||
+        taskName.equals("bundle", ignoreCase = true)
+}
 val cajumaVersionCode = System.getenv("CAJUMA_VERSION_CODE")?.toIntOrNull()
     ?: if (releaseRequested) throw GradleException("CAJUMA_VERSION_CODE es obligatorio para compilar release.")
        else 7
@@ -24,11 +33,11 @@ val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
 
 // A local debug build must remain possible without production signing secrets.
-// Release builds still require the permanent keystore to preserve the app identity.
+// Release and aggregate packaging builds still require the permanent keystore.
 if (releaseRequested && !hasReleaseSigning) {
     throw GradleException("CAJUMA exige el keystore permanente para compilar release. Configura los cuatro secretos de firma.")
 }
-if (releaseRequested && cajumaVersionCode <= 0) {
+if (releaseRequested && (cajumaVersionCode == null || cajumaVersionCode <= 0)) {
     throw GradleException("CAJUMA_VERSION_CODE debe ser un entero positivo.")
 }
 
@@ -40,8 +49,8 @@ android {
         applicationId = "com.proyecto.mensajeria"
         minSdk = 26
         targetSdk = 35
-        versionCode = cajumaVersionCode
-        versionName = "0.7.$cajumaVersionCode"
+        versionCode = cajumaVersionCode ?: 7
+        versionName = "0.7.${cajumaVersionCode ?: 7}"
         buildConfigField("String", "SUPABASE_URL", "\"$cajumaUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$cajumaAnonKey\"")
     }
