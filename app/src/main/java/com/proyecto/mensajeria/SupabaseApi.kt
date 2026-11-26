@@ -1231,14 +1231,33 @@ class SupabaseApi(context: Context, private val projectUrl: String, private val 
     }
 
 
-    suspend fun askCajumaAssistant(message: String): String = withContext(Dispatchers.IO) {
+    suspend fun askCajumaAssistant(
+        message: String,
+        history: List<CajumaAssistantMessage> = emptyList(),
+        localContext: String? = null
+    ): String = withContext(Dispatchers.IO) {
         val current = user ?: throw IOException("Inicia sesión para utilizar CAJUMA IA.")
         val cleanMessage = message.trim().take(4000)
         if (cleanMessage.isBlank()) throw IOException("Escribe una pregunta.")
+        val turns = JSONArray()
+        history.takeLast(10).forEach { turn ->
+            val content = turn.text.trim().take(4000)
+            if (content.isNotBlank()) {
+                turns.put(JSONObject()
+                    .put("role", if (turn.fromUser) "user" else "assistant")
+                    .put("content", content))
+            }
+        }
+        val payload = JSONObject()
+            .put("message", cleanMessage)
+            .put("history", turns)
+        localContext?.trim()?.takeIf { it.isNotBlank() }?.let {
+            payload.put("context", it.take(10000))
+        }
         val result = request(
             "/functions/v1/cajuma-assistant",
             "POST",
-            JSONObject().put("message", cleanMessage).toString(),
+            payload.toString(),
             token = current.accessToken
         )
         result?.optString("reply")?.takeIf { it.isNotBlank() }
