@@ -20,23 +20,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun CajumaDiscoverScreen(onOpenKidsZone: () -> Unit) {
-    val navy = Color(0xFF0B1021)
-    val panel = Color(0xFF151C36)
+fun CajumaDiscoverScreen(onOpenKidsZone: () -> Unit, isDarkTheme: Boolean) {
+    val background = if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
+    val panel = if (isDarkTheme) Color(0xFF17283D) else Color.White
+    val ink = if (isDarkTheme) Color(0xFFF2F6FC) else Color(0xFF0F172A)
+    val muted = if (isDarkTheme) Color(0xFF9AADC1) else Color(0xFF475569)
+    val accent = Color(0xFF36A9F5)
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(navy),
+        modifier = Modifier.fillMaxSize().background(background),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("🌈 Descubrir", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Encuentra espacios para compartir en CAJUMA", color = Color(0xFFB9C6E8), fontSize = 12.sp)
+            Text("🌈 Descubrir", color = ink, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Encuentra espacios para compartir en CAJUMA", color = muted, fontSize = 12.sp)
         }
         item {
-            DiscoverCard("Canales", "Novedades y publicaciones de tus espacios familiares", "📣", Icons.Default.Explore, panel)
+            DiscoverCard("Canales", "Novedades y publicaciones de tus espacios familiares", "📣", Icons.Default.Explore, panel, ink, muted, accent)
         }
         item {
-            DiscoverCard("Grupos", "Explora conversaciones y comunidades familiares", "👨‍👩‍👧‍👦", Icons.Default.Groups, panel)
+            DiscoverCard("Grupos", "Explora conversaciones y comunidades familiares", "👨‍👩‍👧‍👦", Icons.Default.Groups, panel, ink, muted, accent)
         }
         item {
             Card(
@@ -61,24 +64,24 @@ fun CajumaDiscoverScreen(onOpenKidsZone: () -> Unit) {
             }
         }
         item {
-            DiscoverCard("Chats en familia", "Continúa tus conversaciones privadas con las personas que conoces", "💬", Icons.Default.Forum, panel)
+            DiscoverCard("Chats en familia", "Continúa tus conversaciones privadas con las personas que conoces", "💬", Icons.Default.Forum, panel, ink, muted, accent)
         }
         item {
-            Text("CAJUMA · Sin anuncios ni enlaces externos", color = Color(0xFF8493B8), fontSize = 10.sp)
+            Text("CAJUMA · Sin anuncios ni enlaces externos", color = muted, fontSize = 10.sp)
         }
     }
 }
 
 @Composable
-private fun DiscoverCard(title: String, subtitle: String, emoji: String, icon: androidx.compose.ui.graphics.vector.ImageVector, panel: Color) {
+private fun DiscoverCard(title: String, subtitle: String, emoji: String, icon: androidx.compose.ui.graphics.vector.ImageVector, panel: Color, ink: Color, muted: Color, accent: Color) {
     Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(emoji, fontSize = 28.sp)
             Column(Modifier.weight(1f).padding(start = 13.dp)) {
-                Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(subtitle, color = Color(0xFFB9C6E8), fontSize = 11.sp)
+                Text(title, color = ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(subtitle, color = muted, fontSize = 12.sp)
             }
-            Icon(icon, null, tint = Color(0xFF2CE6C8))
+            Icon(icon, null, tint = accent)
         }
     }
 }
