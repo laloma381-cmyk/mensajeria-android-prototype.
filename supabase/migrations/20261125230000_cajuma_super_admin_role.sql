@@ -2,6 +2,13 @@
 alter table public.profiles
   add column if not exists role text not null default 'user';
 
+-- The initial schema constrains role to ('user','admin'). Extend that constraint
+-- before promoting the owner, otherwise setting 'super_admin' aborts this migration.
+alter table public.profiles
+  drop constraint if exists profiles_role_check;
+alter table public.profiles
+  add constraint profiles_role_check check (role in ('user', 'admin', 'super_admin'));
+
 -- Promote the already-established owner record on the server, never in the Android client.
 update public.profiles p
 set role = 'super_admin', is_admin = true
@@ -28,6 +35,19 @@ drop trigger if exists protect_profile_role on public.profiles;
 create trigger protect_profile_role
 before update of role on public.profiles
 for each row execute function public.prevent_profile_role_escalation();
+
+-- The owner policy created earlier required role='user', which would block
+-- every later profile edit after this account is promoted to super_admin.
+drop policy if exists "owner update own admin profile" on public.profiles;
+create policy "owner update own admin profile" on public.profiles
+for update to authenticated
+using (id = (select auth.uid()) and is_admin is true)
+with check (
+  id = (select auth.uid())
+  and is_admin is true
+  and role = 'super_admin'
+  and is_suspended = false
+);
 
 create or replace function public.is_super_admin()
 returns boolean
