@@ -68,7 +68,7 @@ android {
 
     buildTypes {
         getByName("debug") {
-            // Use Android's standard debug keystore for local development.
+            matchingFallbacks += listOf("release")
             signingConfig = signingConfigs.getByName("debug")
         }
         getByName("release") {
