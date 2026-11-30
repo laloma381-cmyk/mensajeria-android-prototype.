@@ -43,60 +43,25 @@ private data class CajumaInkStroke(val points: List<Offset>, val color: Color, v
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CajumaKidsZoneVipScreen(api: SupabaseApi, onBack: () -> Unit) {
-    val context = LocalContext.current
-    var vip by remember(api.user?.id) { mutableStateOf(false) }
-    var checked by remember(api.user?.id) { mutableStateOf(false) }
+fun CajumaActivitiesScreen(onBack: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
-    LaunchedEffect(api.user?.id) {
-        vip = withContext(Dispatchers.IO) {
-            runCatching {
-                val user = api.user ?: return@runCatching false
-                val request = Request.Builder()
-                    .url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/rest/v1/profiles?id=eq.${user.id}&select=is_vip")
-                    .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
-                    .header("Authorization", "Bearer ${user.accessToken}")
-                    .get().build()
-                OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
-                    .newCall(request).execute().use { response ->
-                        response.isSuccessful && JSONArray(response.body?.string().orEmpty())
-                            .optJSONObject(0)?.optBoolean("is_vip") == true
-                    }
-            }.getOrDefault(false)
-        }
-        checked = true
-    }
     Scaffold(
-        containerColor = Color(0xFF0B1021),
+        containerColor = Color(0xFFF4F8FF),
         topBar = {
             TopAppBar(
-                title = { Text("🎨🎮 Zona Infantil VIP", color = Color.White, fontWeight = FontWeight.Bold) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("‹ Volver", color = Color(0xFF2CE6C8)) } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF151C36))
+                title = { Text("Actividades CAJUMA", color = Color(0xFF24304A), fontWeight = FontWeight.Bold) },
+                navigationIcon = { TextButton(onClick = onBack) { Text("‹ Volver", color = Color(0xFF6257D9)) } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF4F8FF))
             )
         }
     ) { padding ->
-        if (!checked) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Color(0xFF2CE6C8))
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            TabRow(selectedTabIndex = tab, containerColor = Color.White, contentColor = Color(0xFF6257D9)) {
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("🎨 Pizarra", color = Color(0xFF24304A)) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("🧩 Puzles", color = Color(0xFF24304A)) })
             }
-        } else if (!vip) {
-            Column(Modifier.fillMaxSize().padding(padding).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Un espacio creativo para pequeños artistas", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("Vista previa: dibujo, coloreado y rompecabezas. Desbloquea el acceso permanente con un único pago.", color = Color(0xFFB9C6E8))
-                Text("🎨 Pizarra táctil · 🧩 Plantillas · 🎮 Puzzles 3×3 y 4×4", color = Color(0xFF2CE6C8))
-                CajumaVipPassCard(api, onVipActivated = { vip = true })
-                Text("Sin anuncios, sin enlaces externos y sin compras dentro de los juegos.", color = Color(0xFF9AA9CD), fontSize = 11.sp)
-            }
-        } else {
-            Column(Modifier.fillMaxSize().padding(padding)) {
-                TabRow(selectedTabIndex = tab, containerColor = Color(0xFF151C36), contentColor = Color(0xFF2CE6C8)) {
-                    Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("🎨 Dibujar", color = Color.White) })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("🎮 Puzzle", color = Color.White) })
-                }
-                if (tab == 0) CajumaDrawingBoard()
-                else CajumaPuzzleGame()
-            }
+            if (tab == 0) CajumaDrawingBoard()
+            else CajumaPuzzleGame()
         }
     }
 }

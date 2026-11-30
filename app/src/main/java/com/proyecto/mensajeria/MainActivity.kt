@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.proyecto.mensajeria
 
 import android.graphics.Bitmap
@@ -344,9 +346,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     var contactProfileTab by remember { mutableStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var showAdminPanel by remember { mutableStateOf(false) }
-    var showParentVerification by remember { mutableStateOf(false) }
-    var parentVerificationPassword by remember { mutableStateOf("") }
-    var parentVerificationPurpose by remember { mutableStateOf("adult") }
     var pendingMemoryUri by remember { mutableStateOf<Uri?>(null) }
     var showMemoryDestination by remember { mutableStateOf(false) }
     val conversations = remember { mutableStateListOf<CajumaConversation>() }
@@ -401,8 +400,9 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
     val childAuthorizedMembers = remember { mutableStateListOf<CajumaProfile>() }
     val contactRequests = remember { mutableStateListOf<CajumaContactRequest>() }
     val searchResults = remember { mutableStateListOf<CajumaProfile>() }
-    var homeTab by remember { mutableStateOf(0) }
-    var cajumaMode by remember { mutableStateOf(cajumaPrefs.getString("cajuma_mode", cajumaPrefs.getString("familink_mode", if (api.user != null) "adulto" else "")).orEmpty()) }
+    val initialCajumaMode = cajumaPrefs.getString("cajuma_mode", cajumaPrefs.getString("familink_mode", "adulto")).orEmpty().ifBlank { "adulto" } // Preferencia heredada para protecciones, nunca para cambiar la interfaz.
+    var homeTab by remember { mutableStateOf(5) }
+    var cajumaMode by remember { mutableStateOf(initialCajumaMode) }
     var childRestMode by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_mode", false)) }
     var manualRestOverrideActive by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_manual_override_active", false)) }
     var manualRestOverrideEnabled by remember { mutableStateOf(cajumaPrefs.getBoolean("child_rest_manual_override_enabled", false)) }
@@ -454,79 +454,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
         }
     }
 
-    fun verifyAdultAndSwitchMode(password: String) {
-        scope.launch {
-            busy = true
-            try {
-                val accountEmail = session?.email.orEmpty().ifBlank { api.user?.email.orEmpty() }
-                val expectedUserId = session?.id ?: api.user?.id
-                    ?: throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
-                if (accountEmail.isBlank()) throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
-                api.signIn(accountEmail, password)
-                val verifiedSession = api.user ?: throw IllegalStateException("No se pudo verificar la cuenta adulta.")
-                if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
-                session = verifiedSession
-                cajumaMode = "adulto"
-                childChatAuthorized = true
-                scope.launch {
-                    runCatching { api.loadMyProfile() }
-                        .onSuccess { if (session?.id == verifiedSession.id) currentProfile = it }
-                }
-                cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
-                showSettings = false
-                showParentVerification = false
-                parentVerificationPassword = ""
-                notice = "Contraseña de adulto verificada. Modo Adulto activado."
-            } catch (e: Exception) {
-                notice = friendlyCajumaError(e)
-            } finally { busy = false }
-        }
-    }
-
-    fun openProtectedSettings() {
-        if (cajumaMode == "infantil") {
-            parentVerificationPurpose = "settings"
-            parentVerificationPassword = ""
-            showParentVerification = true
-        } else showSettings = true
-    }
-
-    fun verifyParentForSettings(passwordValue: String) {
-        scope.launch {
-            busy = true
-            try {
-                val accountEmail = session?.email.orEmpty().ifBlank { api.user?.email.orEmpty() }
-                val expectedUserId = session?.id ?: api.user?.id
-                    ?: throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
-                if (accountEmail.isBlank()) throw IllegalStateException("No se ha podido identificar la cuenta adulta.")
-                api.signIn(accountEmail, passwordValue)
-                val verifiedSession = api.user ?: throw IllegalStateException("No se pudo verificar la cuenta adulta.")
-                if (verifiedSession.id != expectedUserId) throw IllegalStateException("La verificación no corresponde a la cuenta actual.")
-                session = verifiedSession
-                when (parentVerificationPurpose) {
-                    "settings" -> {
-                        showSettings = true
-                        notice = "Verificación parental correcta. Ajustes desbloqueados."
-                    }
-                    "child" -> {
-                        cajumaMode = "infantil"
-                        cajumaPrefs.edit().putString("cajuma_mode", "infantil").apply()
-                        showSettings = false
-                        notice = "Verificación parental correcta. Modo Infantil activado."
-                    }
-                    else -> throw IllegalStateException("Destino de verificación no válido.")
-                }
-                showParentVerification = false
-                parentVerificationPassword = ""
-                scope.launch {
-                    runCatching { api.loadMyProfile() }
-                        .onSuccess { if (session?.id == verifiedSession.id) currentProfile = it }
-                }
-            } catch (e: Exception) {
-                notice = "No se han desbloqueado los ajustes: " + friendlyCajumaError(e)
-            } finally { busy = false }
-        }
-    }
+    fun openProtectedSettings() { showSettings = true }
 
     suspend fun refreshPhoneContacts() {
         isSyncingContacts = true
@@ -593,7 +521,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
             runTask {
                 if (session?.id != accountId || selected?.id != chatId) throw SecurityException("La cuenta o conversación cambió. Vuelve a seleccionar el archivo.")
                 if (cajumaMode == "infantil" && (!childChatAuthorized || childRestMode || !api.isConversationAllowedForChild(chatId))) {
-                    throw SecurityException("No puedes adjuntar archivos en este chat durante el Modo Infantil o el descanso.")
+                    throw SecurityException("No puedes adjuntar archivos en este chat durante el horario de descanso o sin autorización familiar.")
                 }
                 val uploaded = api.uploadConversationFile(context, chatId, uri)
                 messages.add(uploaded)
@@ -945,7 +873,7 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 }.onFailure {
                     if (session?.id == accountId) {
                         childAuthorizedMembers.clear()
-                        notice = "No se pudieron validar los Contactos Autorizados. El Modo Infantil bloqueará los chats hasta recuperar la lista."
+                        notice = "No se pudieron validar los Contactos Autorizados. La protección de contactos bloqueará los chats hasta recuperar la lista."
                     }
                 }
             }
@@ -1428,20 +1356,6 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                 Text("Las cuentas y los mensajes se gestionan de forma segura.",
                     color = loginMuted, fontSize = 11.sp)
             }
-        } else if (cajumaMode.isBlank() && session != null) {
-            CAJUMAModeSelector(
-                displayName = currentProfile?.displayName ?: session?.email?.substringBefore("@").orEmpty(),
-                onSelect = { mode ->
-                    if (mode == "infantil") {
-                        parentVerificationPurpose = "child"
-                        parentVerificationPassword = ""
-                        showParentVerification = true
-                    } else {
-                        cajumaPrefs.edit().putString("cajuma_mode", "adulto").apply()
-                        cajumaMode = "adulto"
-                    }
-                }
-            )
         } else if (selected == null && showAdminPanel && ownerAdminAvailable) {
             CajumaOwnerAdminScreen(api = api, onBack = { showAdminPanel = false })
         } else if (selected == null && showSettings) {
@@ -1452,167 +1366,12 @@ private fun CajumaApp(authCallback: Uri?, notificationConversationId: String?, o
                     childStars = (childStars + delta).coerceIn(0, 999)
                     cajumaPrefs.edit().putInt("cajuma_stars", childStars).apply()
                 },
-                onRequestAdultMode = { password -> notice = ""; verifyAdultAndSwitchMode(password) },
-                onRequestChildMode = { password ->
-                    parentVerificationPurpose = "child"
-                    notice = ""
-                    verifyParentForSettings(password)
-                },
-                parentVerificationMessage = notice,
-                parentVerificationBusy = busy,
-                parentVerificationSucceeded = notice.startsWith("Verificación parental correcta") || notice.startsWith("Contraseña de adulto verificada"),
                 onBack = { showSettings = false },
                 onProfileUpdated = { currentProfile = it },
                 onSignOut = { runTask { try { api.signOut() } finally { session = null; selected = null; showSettings = false; conversations.clear(); familyMembers.clear() } } },
                 onThemeChanged = { (context as? Activity)?.recreate() },
                 isAdmin = ownerAdminAvailable,
                 onOpenAdmin = { if (ownerAdminAvailable) showAdminPanel = true }
-            )
-        } else if (cajumaMode == "infantil" && session != null && childRestMode) {
-            CajumaKidsHomeScreen(
-                profile = currentProfile, stars = childStars, restMode = true, notice = notice,
-                onFamilyChat = { notice = "Modo descanso activo." },
-                onAudio = { notice = "Modo descanso activo." },
-                onPhoto = { notice = "Modo descanso activo." },
-                onDrawing = { _, _, _ -> notice = "Modo descanso activo." },
-                onHeart = { notice = "Modo descanso activo." },
-                onSos = { notice = "Si necesitas ayuda urgente, pide ayuda a un adulto o llama a emergencias." },
-                onLove = { notice = "Modo descanso activo." },
-                onGoodNight = { },
-                onOpenSettings = { openProtectedSettings() },
-                onAdultMode = { passwordValue -> verifyAdultAndSwitchMode(passwordValue) }
-            )
-        } else if (selected == null && cajumaMode == "infantil" && session != null) {
-            CajumaKidsHomeScreen(
-                profile = currentProfile,
-                stars = childStars,
-                restMode = childRestMode,
-                notice = notice,
-                onFamilyChat = {
-                    val adult = preferredAuthorizedAdult()
-                    if (adult == null) notice = "Aún no hay familiares autorizados. Un adulto debe aprobar primero un contacto familiar."
-                    else runTask {
-                        val chat = api.createDirectConversation(adult.username)
-                        conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
-                        selected = chat; messages.clear(); messages.addAll(api.loadMessages(chat.id))
-                    }
-                },
-                onAudio = {
-                    val adult = preferredAuthorizedAdult()
-                    if (adult == null) notice = "No hay un familiar autorizado para enviar el audio."
-                    else runTask {
-                        val chat = api.createDirectConversation(adult.username)
-                        conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
-                        selected = chat
-                        messages.clear()
-                        messages.addAll(api.loadMessages(chat.id))
-                        if (selected?.id == chat.id && cajumaMode == "infantil" && !childRestMode) {
-                            pendingChildAudioChatId = chat.id
-                            audioPermission.launch(Manifest.permission.RECORD_AUDIO)
-                        } else notice = "La grabación se ha cancelado porque el chat ya no está abierto."
-                    }
-                },
-                onPhoto = { useCamera ->
-                    val adult = preferredAuthorizedAdult()
-                    if (adult == null) notice = "No hay un familiar autorizado para enviar la foto."
-                    else runTask {
-                        val chat = api.createDirectConversation(adult.username)
-                        conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
-                        selected = chat; messages.clear(); messages.addAll(api.loadMessages(chat.id))
-                        if (useCamera) launchCamera("chat") else {
-                             pendingImageConversationId = selected?.id
-                             pendingImageAccountId = session?.id
-                             imagePicker.launch("image/*")
-                         }
-                    }
-                },
-                onDrawing = { strokes, canvasWidth, canvasHeight ->
-                    val adult = preferredAuthorizedAdult()
-                    if (adult == null) notice = "No hay un familiar autorizado para recibir el dibujo."
-                    else runTask {
-                        val chat = api.createDirectConversation(adult.username)
-                        val sourceWidth = canvasWidth.coerceAtLeast(1)
-                        val sourceHeight = canvasHeight.coerceAtLeast(1)
-                        val exportWidth = 900
-                        val exportHeight = (exportWidth.toFloat() * sourceHeight / sourceWidth).toInt().coerceAtLeast(1)
-                        val bitmap = Bitmap.createBitmap(exportWidth, exportHeight, Bitmap.Config.ARGB_8888)
-                        val canvas = AndroidCanvas(bitmap)
-                        canvas.drawColor(AndroidColor.WHITE)
-                        val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                            style = AndroidPaint.Style.STROKE; strokeWidth = 12f
-                            strokeCap = AndroidPaint.Cap.ROUND; strokeJoin = AndroidPaint.Join.ROUND
-                        }
-                        strokes.forEach { (strokeColor, points) ->
-                            if (points.isNotEmpty()) {
-                                paint.color = strokeColor
-                                val path = AndroidPath().apply {
-                                    moveTo(points.first().x * exportWidth / sourceWidth, points.first().y * exportHeight / sourceHeight)
-                                }
-                                points.drop(1).forEach {
-                                    path.lineTo(it.x * exportWidth / sourceWidth, it.y * exportHeight / sourceHeight)
-                                }
-                                canvas.drawPath(path, paint)
-                            }
-                        }
-                        val file = File(context.cacheDir, "cajuma_drawing_${System.currentTimeMillis()}.jpg")
-                        try {
-                            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                            api.uploadConversationImage(context, chat.id, Uri.fromFile(file), "Dibujo")
-                        } finally {
-                            bitmap.recycle()
-                            runCatching { file.delete() }
-                        }
-                        selected = chat; conversations.removeAll { it.id == chat.id }; conversations.add(0, chat)
-                        messages.clear(); messages.addAll(api.loadMessages(chat.id))
-                        notice = "Dibujo enviado a tu familiar."
-                    }
-                },
-                onHeart = {
-                    val adult = preferredAuthorizedAdult()
-                    if (adult == null) notice = "No hay un familiar autorizado para recibir tu corazón."
-                    else runTask {
-                        val chat = api.createDirectConversation(adult.username)
-                        api.sendMessage(chat.id, "❤️ ¡Te quiero mucho!")
-                        childStars = (childStars + 1).coerceAtMost(999)
-                        cajumaPrefs.edit().putInt("cajuma_stars", childStars).apply()
-                        notice = "¡Corazón enviado!"
-                    }
-                },
-                onSos = {
-                    val adult = preferredAuthorizedAdult()
-                    if (adult == null) notice = "No hay un familiar autorizado para recibir el aviso SOS."
-                    else runTask {
-                        val chat = api.createDirectConversation(adult.username)
-                        api.sendMessage(chat.id, "🚨 Necesito ayuda. ¿Puedes contactar conmigo, por favor?", messageType = "sos")
-                         notice = "Aviso prioritario enviado a tu familiar autorizado."
-                         conversations.removeAll { it.id == chat.id }
-                         conversations.add(0, chat.copy(lastMessage = "🚨 Solicitud de ayuda", lastMessageAt = java.time.Instant.now().toString()))
-                         selected = chat
-                         runCatching { messages.clear(); messages.addAll(api.loadMessages(chat.id)) }
-                         runCatching { val latest = api.loadConversations(); conversations.clear(); conversations.addAll(latest) }
-                    }
-                },
-                onLove = {
-                    val adult = preferredAuthorizedAdult()
-                    if (adult == null) notice = "No hay un familiar autorizado para recibir tu mensaje."
-                    else runTask {
-                        val chat = api.createDirectConversation(adult.username)
-                        api.sendMessage(chat.id, "❤️ ¡Te quiero mucho!")
-                        notice = "Mensaje cariñoso enviado a tu familiar."
-                    }
-                },
-                onGoodNight = {
-                    manualRestOverrideActive = true
-                    manualRestOverrideEnabled = !childRestMode
-                    childRestMode = manualRestOverrideEnabled
-                    cajumaPrefs.edit()
-                        .putBoolean("child_rest_manual_override_active", true)
-                        .putBoolean("child_rest_manual_override_enabled", manualRestOverrideEnabled)
-                        .putBoolean("child_rest_mode", childRestMode)
-                        .apply()
-                },
-                onOpenSettings = { openProtectedSettings() },
-                onAdultMode = { password -> verifyAdultAndSwitchMode(password) }
             )
         } else if (selected == null && openingConversationId != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Cargando chat...", color = Color(0xFF718187)) }
@@ -1673,17 +1432,6 @@ busy = busy,
                 selectedTab = homeTab,
                 onTabSelected = { homeTab = it },
                 onOpenSettings = { openProtectedSettings() },
-                onSwitchMode = {
-                    if (cajumaMode == "infantil") {
-                        parentVerificationPurpose = "adult"
-                        parentVerificationPassword = ""
-                        showParentVerification = true
-                    } else {
-                        parentVerificationPurpose = "child"
-                        parentVerificationPassword = ""
-                        showParentVerification = true
-                    }
-                },
                 onOpenChat = { conversationId ->
                     openingConversationId = conversationId
                     selected = conversations.find { it.id == conversationId }
@@ -1789,20 +1537,7 @@ busy = busy,
                     },
                     navigationIcon = { IconButton(onClick = { selected = null }) { Icon(Icons.Default.ArrowBack, "Volver", tint = Color(0xFF172B32)) } },
                     actions = {
-                        TextButton(onClick = {
-                            if (cajumaMode == "infantil") {
-                                parentVerificationPurpose = "adult"
-                                parentVerificationPassword = ""
-                                showParentVerification = true
-                            } else {
-                                parentVerificationPurpose = "child"
-                                parentVerificationPassword = ""
-                                showParentVerification = true
-                            }
-                        }) {
-                            Text(if (cajumaMode == "infantil") "Adulto" else "Infantil", color = Color(0xFF145E6E), fontSize = 11.sp)
-                        }
-                        IconButton(onClick = {
+IconButton(onClick = {
                             runCatching {
                                 val activity = context as? Activity ?: throw IllegalStateException("No se pudo abrir la llamada.")
                                 val name = currentProfile?.displayName?.takeIf { it.isNotBlank() } ?: session?.email?.substringBefore("@") ?: "Usuario CAJUMA"
@@ -2369,41 +2104,6 @@ busy = busy,
             dismissButton = { TextButton(onClick = { messageToDelete = null }) { Text("Cancelar") } })
     }
 
-    if (showParentVerification) {
-        AlertDialog(
-            onDismissRequest = { if (!busy) { showParentVerification = false; parentVerificationPassword = "" } },
-            title = { Text(when (parentVerificationPurpose) {
-                "settings" -> "Verificación parental"
-                "child" -> "Activar Modo Infantil"
-                else -> "Activar Modo Adulto"
-            }) },
-            text = {
-                Column {
-                    Text("Introduce la contraseña de la cuenta adulta para continuar. Las cuentas que solo usan Google deben configurar una contraseña de CAJUMA antes de activar esta protección.")
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = parentVerificationPassword,
-                        onValueChange = { parentVerificationPassword = it },
-                        label = { Text("Contraseña de adulto") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        enabled = !busy
-                    )
-                    if (notice.isNotBlank()) Text(notice, color = Color(0xFFB3261E), fontSize = 12.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = parentVerificationPassword.isNotBlank() && !busy, onClick = {
-                    if (parentVerificationPurpose == "adult") verifyAdultAndSwitchMode(parentVerificationPassword)
-                    else verifyParentForSettings(parentVerificationPassword)
-                }) { Text(if (busy) "Verificando..." else "Verificar") }
-            },
-            dismissButton = {
-                TextButton(enabled = !busy, onClick = { showParentVerification = false; parentVerificationPassword = "" }) { Text("Cancelar") }
-            }
-        )
-    }
-
     if (showMemoryDestination && pendingMemoryUri != null) {
         AlertDialog(
             onDismissRequest = { showMemoryDestination = false; pendingMemoryUri = null },
@@ -2592,250 +2292,6 @@ busy = busy,
 
 
 @Composable
-private fun CAJUMAModeSelector(displayName: String, onSelect: (String) -> Unit) {
-    val ink = Color(0xFF172B32)
-    val teal = Color(0xFF145E6E)
-    Column(
-        Modifier.fillMaxSize().background(Color(0xFFF4F7FA)).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(Modifier.size(82.dp).clip(RoundedCornerShape(26.dp)).background(teal), contentAlignment = Alignment.Center) {
-            Text("♥", color = Color.White, fontSize = 42.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(18.dp))
-        Text("CAJUMA", color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text("Conectados siempre ❤️", color = teal, fontSize = 15.sp)
-        Spacer(Modifier.height(10.dp))
-        Text("Hola, $displayName", color = ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-        Text("¿Cómo quieres entrar?", color = Color(0xFF718187), fontSize = 14.sp)
-        Spacer(Modifier.height(26.dp))
-        Card(
-            Modifier.fillMaxWidth().height(112.dp).clickable { onSelect("infantil") },
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8F0)),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Row(Modifier.fillMaxSize().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("🧒", fontSize = 34.sp)
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Modo Infantil", color = Color(0xFF713D69), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("Una experiencia sencilla y visual", color = Color(0xFF815E79), fontSize = 12.sp)
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Card(
-            Modifier.fillMaxWidth().height(112.dp).clickable { onSelect("adulto") },
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Row(Modifier.fillMaxSize().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("👨", fontSize = 34.sp)
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text("Modo Adulto", color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("Conversaciones y gestión familiar", color = Color(0xFF718187), fontSize = 12.sp)
-                }
-            }
-        }
-    }
-}
-
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CajumaKidsHomeScreen(
-    profile: CajumaProfile?,
-    stars: Int,
-    restMode: Boolean,
-    notice: String = "",
-    onFamilyChat: () -> Unit,
-    onAudio: () -> Unit,
-    onPhoto: (Boolean) -> Unit,
-    onDrawing: (List<Pair<Int, List<Offset>>>, Int, Int) -> Unit,
-    onHeart: () -> Unit,
-    onLove: () -> Unit,
-    onSos: () -> Unit,
-    onGoodNight: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onAdultMode: (String) -> Unit
-) {
-    val blue = Color(0xFF0878D8)
-    val childName = profile?.takeIf { it.hasDisplayName }?.displayName?.trim()?.takeIf { it.isNotBlank() }
-    var drawingOpen by remember { mutableStateOf(false) }
-    var photoSourceOpen by remember { mutableStateOf(false) }
-    var sosConfirmOpen by remember { mutableStateOf(false) }
-    var adultExitConfirmOpen by remember { mutableStateOf(false) }
-    var adultExitPassword by remember { mutableStateOf("") }
-    val strokes = remember { mutableStateListOf<Pair<Int, List<Offset>>>() }
-    var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
-    var drawingCanvasWidth by remember { mutableIntStateOf(0) }
-    var drawingCanvasHeight by remember { mutableIntStateOf(0) }
-    var drawingColor by remember { mutableIntStateOf(AndroidColor.rgb(30, 116, 220)) }
-    var activeStrokeColor by remember { mutableIntStateOf(AndroidColor.rgb(30, 116, 220)) }
-    if (restMode) {
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF082B59), Color(0xFF07162F)))).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text("🌙", fontSize = 72.sp)
-            Text("Buenas noches", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Descansa. Tu familia está cerca.", color = Color.White.copy(alpha = .85f), fontSize = 16.sp)
-            Spacer(Modifier.height(24.dp))
-            TextButton(onClick = onOpenSettings) {
-                Text("Ajustes para adultos", color = Color.White, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        return
-    }
-    Scaffold(containerColor = Color(0xFFF3F7FF), topBar = {
-        Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF0756A8), Color(0xFF1686D9))))
-            .statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(54.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                if (!profile?.avatarUrl.isNullOrBlank()) AsyncImage(profile!!.avatarUrl, "Avatar del perfil", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                else Text(childName?.take(1)?.uppercase() ?: "🙂", color = blue, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(if (childName != null) "Hola, $childName 👋" else "¡Hola! 👋", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("● Conectado/a", color = Color(0xFFD9FBE8), fontSize = 12.sp)
-            }
-            Text("⭐ $stars", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Person, "Ajustes", tint = Color.White) }
-        }
-    }, bottomBar = {
-        Column(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onLove, modifier = Modifier.weight(1f)) {
-                    Text("Te quiero mucho ❤️", color = Color(0xFFB72D79), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                }
-                Button(onClick = onGoodNight, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF182D66)), shape = RoundedCornerShape(18.dp)) {
-                    Text("🌙 Buenas Noches", color = Color.White, fontSize = 12.sp)
-                }
-            }
-            TextButton(onClick = { adultExitConfirmOpen = true }, modifier = Modifier.align(Alignment.End)) { Text("Salir del Modo Infantil", color = Color(0xFF55708B), fontSize = 11.sp) }
-        }
-    }) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val minTile = if (maxWidth >= 600.dp) 220.dp else 145.dp
-            Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                if (notice.isNotBlank()) Text(notice, color = Color(0xFFB3261E), fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
-                Text("¿Qué quieres hacer?", color = Color(0xFF173A61), fontSize = 19.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 10.dp))
-                LazyVerticalGrid(columns = GridCells.Adaptive(minSize = minTile), modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { KidsActionTile("Hablar con Familia", "💬", Color(0xFF1685E8), onFamilyChat) }
-                    item { KidsActionTile("Enviar Audio", "🎙️", Color(0xFF23B66D), onAudio) }
-                    item { KidsActionTile("Mandar Foto", "📷", Color(0xFF8954D8), { photoSourceOpen = true }) }
-                    item { KidsActionTile("Enviar Dibujo", "🎨", Color(0xFFF39A24), { drawingOpen = true }) }
-                    item { KidsActionTile("Enviar Corazón", "❤️", Color(0xFFE94E9B), onHeart) }
-                    item { KidsActionTile("SOS Ayuda", "🆘", Color(0xFFD93636), { sosConfirmOpen = true }) }
-                }
-            }
-        }
-    }
-    if (sosConfirmOpen) {
-        AlertDialog(
-            onDismissRequest = { sosConfirmOpen = false },
-            title = { Text("¿Necesitas ayuda?") },
-            text = { Text("Se enviará un aviso urgente a tu familiar autorizado. Pulsa enviar solo si necesitas ayuda.") },
-            confirmButton = { TextButton(onClick = { sosConfirmOpen = false; onSos() }) { Text("Enviar SOS") } },
-            dismissButton = { TextButton(onClick = { sosConfirmOpen = false }) { Text("Cancelar") } }
-        )
-    }
-    if (adultExitConfirmOpen) {
-        AlertDialog(
-            onDismissRequest = { adultExitConfirmOpen = false },
-            title = { Text("Salir del Modo Infantil") },
-            text = {
-                Column {
-                    Text("Un adulto debe introducir la contraseña de su cuenta para salir del Modo Infantil.")
-                    if (notice.isNotBlank()) Text(notice, color = Color(0xFFB3261E), fontSize = 12.sp)
-                    OutlinedTextField(
-                        value = adultExitPassword,
-                        onValueChange = { adultExitPassword = it },
-                        label = { Text("Contraseña de adulto") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = adultExitPassword.isNotBlank(), onClick = {
-                    onAdultMode(adultExitPassword)
-                }) { Text("Verificar y salir") }
-            },
-            dismissButton = { TextButton(onClick = { adultExitConfirmOpen = false; adultExitPassword = "" }) { Text("Seguir en Modo Infantil") } }
-        )
-    }
-    if (photoSourceOpen) {
-        AlertDialog(onDismissRequest = { photoSourceOpen = false },
-            title = { Text("Mandar Foto") },
-            text = { Text("¿Quieres hacer una foto o elegir una imagen de la galería?") },
-            confirmButton = { TextButton(onClick = { photoSourceOpen = false; onPhoto(true) }) { Text("Abrir cámara") } },
-            dismissButton = { TextButton(onClick = { photoSourceOpen = false; onPhoto(false) }) { Text("Elegir galería") } }
-        )
-    }
-    if (drawingOpen) {
-        AlertDialog(onDismissRequest = { drawingOpen = false; strokes.clear(); activeStroke = emptyList() },
-            title = { Text("Mi dibujo") },
-            text = {
-                Column {
-                    Text("Dibuja con el dedo y envíalo a tu familia.", fontSize = 12.sp)
-                    Canvas(Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
-                        .onSizeChanged { size -> drawingCanvasWidth = size.width; drawingCanvasHeight = size.height }
-                        .pointerInput(drawingOpen) {
-                            detectDragGestures(
-                                onDragStart = { start -> activeStrokeColor = drawingColor; activeStroke = listOf(start) },
-                                onDrag = { change, _ -> activeStroke = activeStroke + change.position; change.consume() },
-                                onDragEnd = { if (activeStroke.isNotEmpty()) strokes.add(activeStrokeColor to activeStroke); activeStroke = emptyList() }
-                            )
-                        }) {
-                        (strokes.toList() + listOf(activeStrokeColor to activeStroke)).forEach { (strokeColor, points) ->
-                            if (points.size > 1) {
-                                val path = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(points.first().x, points.first().y)
-                                    points.drop(1).forEach { lineTo(it.x, it.y) }
-                                }
-                                drawPath(path, Color(strokeColor), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 8f))
-                            }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        listOf(AndroidColor.RED, AndroidColor.rgb(30, 116, 220), AndroidColor.rgb(35, 170, 90), AndroidColor.rgb(245, 160, 30), AndroidColor.BLACK)
-                            .forEach { color ->
-                                Box(Modifier.size(32.dp).clip(CircleShape).background(Color(color))
-                                    .border(if (drawingColor == color) 3.dp else 1.dp, if (drawingColor == color) Color.DarkGray else Color.LightGray, CircleShape)
-                                    .clickable { drawingColor = color })
-                            }
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { strokes.clear(); activeStroke = emptyList() }) { Text("Borrar dibujo") }
-                    }
-                }
-            },
-            confirmButton = { TextButton(enabled = strokes.isNotEmpty() && drawingCanvasWidth > 0 && drawingCanvasHeight > 0, onClick = {
-                onDrawing(strokes.toList(), drawingCanvasWidth, drawingCanvasHeight)
-                drawingOpen = false
-                strokes.clear()
-            }) { Text("Enviar dibujo") } },
-            dismissButton = { TextButton(onClick = { drawingOpen = false; strokes.clear() }) { Text("Cancelar") } }
-        )
-    }
-}
-
-@Composable
-private fun KidsActionTile(title: String, symbol: String, color: Color, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth().height(142.dp), shape = RoundedCornerShape(25.dp),
-        colors = CardDefaults.cardColors(containerColor = color), elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)) {
-        Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(symbol, fontSize = 37.sp)
-            Spacer(Modifier.height(5.dp))
-            Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
-@Composable
 private fun CajumaHomeScreen(
     api: SupabaseApi,
     conversations: List<CajumaConversation>,
@@ -2876,10 +2332,9 @@ private fun CajumaHomeScreen(
     onFamilyChat: (CajumaProfile) -> Unit,
     onFamilyCall: (CajumaProfile, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
-    onSwitchMode: () -> Unit
 ) {
-    var cajumaKidsVipOpen by remember { mutableStateOf(false) }
-    val childMode = cajumaMode == "infantil"
+    var cajumaActivitiesOpen by remember { mutableStateOf(false) }
+    val childMode = false // Solo existe una interfaz; se conserva este valor para compatibilidad visual.
     val teal = if (childMode) Color(0xFF83D9F6) else Color(0xFF36A9F5)
     val bg: Color = if (childMode) Color(0xFFEAF9FF) else if (isDarkTheme) Color(0xFF081321) else Color(0xFFF4F7FA)
     val ink = if (childMode) Color(0xFF16434A) else if (isDarkTheme) Color(0xFFF2F6FC) else Color(0xFF0F172A)
@@ -3055,24 +2510,17 @@ private fun CajumaHomeScreen(
                         else listOf(Color(0xFF081321), Color(0xFF142B45)))),
                 windowInsets = WindowInsets(0.dp),
                 title = { Column {
-                    Text(if (cajumaMode == "infantil") "¡Hola, familia!" else "Mensajes", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("CAJUMA", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Conectados siempre ❤️", color = Color.White.copy(alpha = .88f), fontSize = 9.sp)
                 } },
                 actions = {
-                    if (!childMode) {
-                        TextButton(onClick = { showCajumaAssistant = true }) {
-                            Text("✨ IA", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    TextButton(onClick = { showCajumaAssistant = true }) { Text("✨ IA", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     if (isSuperAdmin) {
                         TextButton(onClick = onToggleAdminMode) {
                             Text(if (adminMode) "Modo Usuario" else "Modo Administrador", color = Color(0xFF9FFFE0), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    TextButton(onClick = onSwitchMode) {
-                        Text(if (cajumaMode == "infantil") "Modo adulto" else "Modo infantil", color = Color.White, fontSize = 11.sp)
-                    }
-                    IconButton(onClick = onTakePhoto, enabled = !busy) {
+IconButton(onClick = onTakePhoto, enabled = !busy) {
                         Icon(Icons.Outlined.PhotoCamera, "Hacer foto", tint = Color.White)
                     }
                     IconButton(onClick = { searchVisible = !searchVisible; if (!searchVisible) searchText = "" }) {
@@ -3119,7 +2567,6 @@ private fun CajumaHomeScreen(
             CajumaSidebar(
                 profile = currentProfile,
                 selectedTab = selectedTab,
-                childMode = childMode,
                 onTabSelected = onTabSelected,
                 onOpenSettings = onOpenSettings,
                 onToggleTheme = {
@@ -3128,7 +2575,6 @@ private fun CajumaHomeScreen(
                     prefs.edit().putString("app_theme", next).apply()
                     (homeContext as? Activity)?.recreate()
                 },
-                onSwitchMode = onSwitchMode
             )
             Column(Modifier.weight(1f).fillMaxHeight().background(bg)) {
             if (searchVisible && selectedTab == 0) {
@@ -3140,7 +2586,7 @@ private fun CajumaHomeScreen(
                 )
             }
             when (selectedTab) {
-                5 -> CajumaDiscoverScreen(onOpenKidsZone = { cajumaKidsVipOpen = true })
+                5 -> CajumaDiscoverScreen(onOpenGames = { cajumaActivitiesOpen = true }, onOpenFamily = { onTabSelected(0) })
                 0 -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
                     Spacer(Modifier.height(10.dp))
                     Text("ESTADOS", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
@@ -3487,9 +2933,9 @@ private fun CajumaHomeScreen(
             }
         }
 
-    if (cajumaKidsVipOpen) {
-        Dialog(onDismissRequest = { cajumaKidsVipOpen = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            CajumaKidsZoneVipScreen(api = api, onBack = { cajumaKidsVipOpen = false })
+    if (cajumaActivitiesOpen) {
+        Dialog(onDismissRequest = { cajumaActivitiesOpen = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            CajumaActivitiesScreen(onBack = { cajumaActivitiesOpen = false })
         }
     }
 
@@ -3603,7 +3049,7 @@ private fun CajumaHomeScreen(
         }
     }
 
-    if (showCajumaAssistant && !childMode) {
+    if (showCajumaAssistant) {
         CajumaAssistantDialog(
             messages = assistantMessages,
             loading = assistantLoading,
@@ -3678,15 +3124,13 @@ private fun CajumaWallpaperCanvas(modifier: Modifier = Modifier, dark: Boolean =
 private fun CajumaSidebar(
     profile: CajumaProfile?,
     selectedTab: Int,
-    childMode: Boolean,
     onTabSelected: (Int) -> Unit,
     onOpenSettings: () -> Unit,
     onToggleTheme: () -> Unit,
-    onSwitchMode: () -> Unit
 ) {
-    val railBg = if (childMode) Color(0xFFFFE8F0) else Color(0xFF0D1B2A)
-    val active = if (childMode) Color(0xFFB34F86) else Color(0xFF36A9F5)
-    val inactive = if (childMode) Color(0xFF815E79) else Color(0xFF9AADC1)
+    val railBg = Color(0xFF0D1B2A)
+    val active = Color(0xFF36A9F5)
+    val inactive = Color(0xFF9AADC1)
     val context = LocalContext.current
     var darkTheme by remember { mutableStateOf(context.getSharedPreferences("cajuma_preferences", 0).getString("app_theme", "Modo Claro") == "Modo Oscuro") }
     val name = profile?.displayName?.ifBlank { "Mi perfil" } ?: "Mi perfil"
@@ -3699,7 +3143,7 @@ private fun CajumaSidebar(
             if (!profile?.avatarUrl.isNullOrBlank()) AsyncImage(profile!!.avatarUrl, "Mi avatar", Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
             Box(Modifier.align(Alignment.BottomEnd).size(11.dp).clip(CircleShape).background(Color(0xFF35C46A)).border(1.dp, railBg, CircleShape))
         }
-        Text(name, color = if (childMode) Color(0xFF713D69) else Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(name, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text("En línea", color = Color(0xFF35C46A), fontSize = 8.sp)
         Spacer(Modifier.height(18.dp))
         val entries = listOf(
@@ -3729,10 +3173,5 @@ private fun CajumaSidebar(
             modifier = Modifier.height(30.dp).width(48.dp).graphicsLayer(scaleX = 0.78f, scaleY = 0.78f),
             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = active)
         )
-        Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onSwitchMode).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("🧒", fontSize = 16.sp)
-            Text("Modo Infantil", color = inactive, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        }
     }
 }
